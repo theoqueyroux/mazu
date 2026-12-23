@@ -53,11 +53,14 @@ type release struct {
 type listing struct {
 	title  title
 	offers []offer
+	usual  servarr.Preference // The limits that the rejections come from.
 	at     time.Time
 }
 
 // list asks the indexers, which the service must be awake for.
-func (s *server) list(ctx context.Context, from catalog, wanted target) (listing, error) {
+func (s *server) list(
+	ctx context.Context, from catalog, wanted target, usual servarr.Preference,
+) (listing, error) {
 	if err := s.checkIndexers(ctx, from); err != nil {
 		return listing{}, err
 	}
@@ -87,7 +90,7 @@ func (s *server) list(ctx context.Context, from catalog, wanted target) (listing
 	slices.SortStableFunc(offers, func(a, b offer) int {
 		return min(len(a.Rejections), 1) - min(len(b.Rejections), 1)
 	})
-	found := listing{title: opened, offers: offers, at: time.Now()}
+	found := listing{title: opened, offers: offers, usual: usual, at: time.Now()}
 	s.listings.Store(wanted, found)
 	return found, nil
 }

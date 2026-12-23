@@ -73,6 +73,7 @@ type server struct {
 	listings  store[target, listing]
 	proposals store[string, proposal]
 	questions sync.Map       // What agree asked, by ID.
+	titles    sync.Map       // A lock for each title, for lockTitle.
 	grabbing  sync.Mutex     // Two downloads of one title must see each other in the queue.
 	starting  sync.WaitGroup // Downloads that must not be cut off half way.
 }

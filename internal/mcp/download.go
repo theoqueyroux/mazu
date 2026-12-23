@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -194,8 +195,8 @@ func (p proposal) question() string {
 		name += " Not everything that you asked for is available."
 	}
 	return fmt.Sprintf("Download %s Your limit is %d GB per film. The audio is a guess from the "+
-		"names of the releases. Subtitles are looked for once the video is in the library, and may "+
-		"not exist.", name, p.usual.MaxGigabytes)
+		"names of the releases, and another one can change the size. Subtitles are looked for once "+
+		"the video is in the library, and may not exist.", name, p.usual.MaxGigabytes)
 }
 
 // propose finds what can be downloaded and remembers it under a new ID. It starts nothing.
@@ -216,9 +217,10 @@ func (s *server) propose(
 		return proposal{}, err
 	}
 	defer done()
+	defer s.lockTitle(wanted)()
 	found, ok := s.listings.get(wanted)
-	if !ok || time.Since(found.at) > listingAge {
-		if found, err = s.list(ctx, from, wanted); err != nil {
+	if !ok || time.Since(found.at) > listingAge || found.usual != usual {
+		if found, err = s.list(ctx, from, wanted, usual); err != nil {
 			return proposal{}, err
 		}
 	}
@@ -228,7 +230,7 @@ func (s *server) propose(
 	}
 	offers, beyond, err := choose(found.offers, taken)
 	if err != nil {
-		s.withdraw(ctx, proposal{wanted: wanted, title: found.title})
+		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, err
 	}
 	proposed := proposal{
@@ -278,7 +280,7 @@ func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, 
 // series may be there. Radarr and Sonarr can only search for what is in their library.
 func (s *server) withdraw(ctx context.Context, refused proposal) {
 	s.proposals.Delete(refused.id)
-	if !refused.title.added || s.proposesOtherSeason(refused) {
+	if !refused.title.added {
 		return
 	}
 	from := s.catalogs[refused.wanted.kind]
@@ -287,12 +289,31 @@ func (s *server) withdraw(ctx context.Context, refused proposal) {
 		return // The title stays, but nothing looks for it.
 	}
 	defer done()
+	defer s.lockTitle(refused.wanted)()
+	s.forget(ctx, from, refused)
+}
+
+// forget takes the title of refused out of the library if nothing else needs it. The caller holds
+// the lock of the title, and its service is awake.
+func (s *server) forget(ctx context.Context, from catalog, refused proposal) {
+	if !refused.title.added || s.proposesOtherSeason(refused) {
+		return
+	}
 	s.grabbing.Lock()
 	defer s.grabbing.Unlock()
 	if needed, err := from.needed(ctx, refused.title.id); err == nil && !needed {
 		s.listings.Delete(refused.wanted)
 		from.Forget(ctx, refused.title.id) // The same goes for a failure here.
 	}
+}
+
+// lockTitle lets one request at a time search for a title, whatever the season: a search changes
+// the quality profile of the title and then restores it.
+func (s *server) lockTitle(wanted target) (unlock func()) {
+	wanted.season = 0
+	lock, _ := s.titles.LoadOrStore(wanted, new(sync.Mutex))
+	lock.(*sync.Mutex).Lock()
+	return lock.(*sync.Mutex).Unlock
 }
 
 // proposesOtherSeason reports whether the user can still agree to another season of the series.
