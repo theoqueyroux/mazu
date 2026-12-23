@@ -61,6 +61,9 @@ func (s Service) Unit() string { return "projpira-" + s.Name + ".service" }
 // Socket is the systemd unit that listens on Port.
 func (s Service) Socket() string { return "projpira-" + s.Name + ".socket" }
 
+// HoldUnit is the systemd unit that keeps the service up until it is idle.
+func (s Service) HoldUnit() string { return "projpira-" + s.Name + "-hold.service" }
+
 // Sockets lists the socket units of every service.
 func Sockets() []string {
 	units := make([]string, len(Services))
@@ -102,7 +105,7 @@ func Units(host Host) (map[string][]byte, error) {
 			s.Socket():                "service.socket",
 			prefix + "-check.service": "check.service",
 			prefix + "-proxy.service": "proxy.service",
-			prefix + "-hold.service":  "hold.service",
+			s.HoldUnit():              "hold.service",
 		} {
 			if err := render(units, unit, name, host, s); err != nil {
 				return nil, err
