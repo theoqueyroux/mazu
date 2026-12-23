@@ -18,15 +18,15 @@ var libraries = []library{
 	{name: "Series", kind: "tvshows", path: "/media/library/series"},
 }
 
-// libraryOptions keeps Jellyfin from writing next to the media, which is mounted read-only,
-// and from watching or decoding it in the background.
+// libraryOptions makes Jellyfin watch the media for new files, but not write next to it, because
+// it is mounted read-only, nor decode it in the background.
 var libraryOptions = map[string]any{
+	"EnableRealtimeMonitor":          true,
 	"SaveLocalMetadata":              false,
 	"MetadataSavers":                 []string{},
 	"SaveSubtitlesWithMedia":         false,
 	"SaveLyricsWithMedia":            false,
 	"SaveTrickplayWithMedia":         false,
-	"EnableRealtimeMonitor":          false,
 	"EnableChapterImageExtraction":   false,
 	"EnableTrickplayImageExtraction": false,
 }

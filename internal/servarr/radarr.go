@@ -23,10 +23,6 @@ func NewRadarr(baseURL, key string) *Radarr {
 		unknownItems:  "includeUnknownMovieItems",
 		refresh:       "RefreshMovie",
 		isNew:         "isNewMovie",
-		events: map[string]any{
-			"onDownload": true, "onUpgrade": true, "onRename": true,
-			"onMovieDelete": true, "onMovieFileDelete": true,
-		},
 	}}
 }
 

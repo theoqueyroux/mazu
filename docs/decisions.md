@@ -20,7 +20,6 @@
 - Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.
 - qBittorrent runs without the image's entrypoint, which falls back to a web UI without login.
 - Uploading to a peer keeps qBittorrent awake, waiting for one does not; seeding ends at ratio 1.
-- No VPN option for qBittorrent: containers see no host interface, so a dropped VPN would leak.
 - qBittorrent publishes no peer port, so it only connects outwards and nothing faces the network.
 - API keys reach containers through `secrets/<service>.env` (0600), named by the Compose file.
   `docker inspect` shows them, to nobody but the user, who can read the files anyway.
@@ -29,5 +28,5 @@
 - A held back or blocked queue item counts as idle; a stalled download counts as busy.
 - Jellyfin's wizard runs once in a container without a network; the server refuses to start before.
 - Jellyfin's official image runs unprivileged; a wrapper skips an ffmpeg probe that takes 1.5 s.
-- Jellyfin scans as it wakes, so files that arrive while it sleeps need not wake it.
+- Jellyfin scans as it wakes and watches the library while awake, so nothing has to notify it.
 - Jellyfin trusts no proxy headers; a paused film keeps it up for 30 minutes.

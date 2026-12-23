@@ -21,18 +21,16 @@ type library struct {
 	unknownItems  string
 	refresh       string // The command that completes a new title.
 	isNew         string
-	events        map[string]any // The changes that Jellyfin hears about.
 }
 
 // Setup is what Sonarr and Radarr need to know about the other services.
 type Setup struct {
 	Login       Login
 	QBittorrent Login
-	JellyfinKey string // Empty when Jellyfin should not be told about new files.
 }
 
-// Configure sets up the login, imports, the media folder, qBittorrent and Jellyfin. It is
-// safe to repeat. qBittorrent must be awake, and Jellyfin too when it has a key.
+// Configure sets up the login, imports, the media folder and qBittorrent. It is
+// safe to repeat. qBittorrent must be awake.
 func (l *library) Configure(ctx context.Context, setup Setup) error {
 	if err := l.setLogin(ctx, setup.Login); err != nil {
 		return fmt.Errorf("set the login: %w", err)
@@ -50,12 +48,6 @@ func (l *library) Configure(ctx context.Context, setup Setup) error {
 	}
 	if err := l.ensure(ctx, l.qbittorrent(setup.QBittorrent)); err != nil {
 		return fmt.Errorf("connect to qBittorrent: %w", err)
-	}
-	if setup.JellyfinKey == "" {
-		return nil
-	}
-	if err := l.ensure(ctx, l.jellyfin(setup.JellyfinKey)); err != nil {
-		return fmt.Errorf("connect to Jellyfin: %w", err)
 	}
 	return nil
 }
@@ -86,18 +78,6 @@ func (l *library) qbittorrent(login Login) provider {
 			l.categoryField: l.category,
 		},
 		defaults: map[string]any{"name": "qBittorrent", "enable": true},
-	}
-}
-
-func (l *library) jellyfin(key string) provider {
-	defaults := map[string]any{"name": "Jellyfin"}
-	maps.Copy(defaults, l.events)
-	return provider{
-		path:           "/notification",
-		implementation: "MediaBrowser",
-		addressField:   "host",
-		fields:         map[string]any{"host": "jellyfin", "port": 8096, "apiKey": key},
-		defaults:       defaults,
 	}
 }
 

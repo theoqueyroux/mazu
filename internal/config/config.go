@@ -23,6 +23,8 @@ type Config struct {
 	Password string
 	// APIKeys maps a service to the key projpira generated for it.
 	APIKeys map[string]string
+	// JellyfinKey is made by Jellyfin itself, which accepts no other.
+	JellyfinKey string
 }
 
 // Store reads and writes the configuration in one directory.
@@ -64,16 +66,16 @@ func (s Store) Save(config Config) error {
 	return files.Write(s.path(), content, 0o600)
 }
 
-// New returns a configuration for media with fresh credentials for services.
-func New(media string, services []string) Config {
+// New returns a configuration for media with fresh credentials.
+func New(media string) Config {
 	config := Config{Media: media, Password: rand.Text(), APIKeys: map[string]string{}}
-	config.AddKeys(services)
+	config.AddKeys()
 	return config
 }
 
-// AddKeys generates a key for each service that has none, such as after an update.
-func (c *Config) AddKeys(services []string) {
-	for _, service := range services {
+// AddKeys generates a key for each service that has none, such as one a new version adds.
+func (c *Config) AddKeys() {
+	for service := range KeyVariables {
 		if c.APIKeys[service] == "" {
 			c.APIKeys[service] = newKey()
 		}
@@ -85,4 +87,26 @@ func newKey() string {
 	key := make([]byte, 16)
 	rand.Read(key) // Never fails: crypto/rand crashes the program instead.
 	return hex.EncodeToString(key)
+}
+
+// KeyVariables names the services that take a generated API key, and the variable it is in.
+var KeyVariables = map[string]string{
+	"bazarr":   "DYNACONF_AUTH__APIKEY",
+	"prowlarr": "PROWLARR__AUTH__APIKEY",
+	"radarr":   "RADARR__AUTH__APIKEY",
+	"sonarr":   "SONARR__AUTH__APIKEY",
+}
+
+// EnvironmentFiles returns what Compose reads next to its file, keyed by relative path.
+func (c Config) EnvironmentFiles() map[string][]byte {
+	environment := map[string][]byte{".env": fmt.Appendf(nil, "PROJPIRA_MEDIA='%s'\n", c.Media)}
+	for service, variable := range KeyVariables {
+		// Bazarr parses the value and needs the inner quotes to see text in a key of digits.
+		value := c.APIKeys[service]
+		if service == "bazarr" {
+			value = `'"` + value + `"'`
+		}
+		environment["secrets/"+service+".env"] = fmt.Appendf(nil, "%s=%s\n", variable, value)
+	}
+	return environment
 }

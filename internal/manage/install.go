@@ -35,24 +35,43 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.writeFiles(ctx, configuration); err != nil {
 		return err
 	}
-	if err := m.compose(ctx, "pull", "--quiet"); err != nil {
-		return err
-	}
-	if err := m.seed(ctx, configuration); err != nil {
-		return err
-	}
 	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
 		return err
 	}
-	if err := m.startWiring(ctx); err != nil {
+	if err := m.whileHolding(ctx, func() error {
+		return m.setUpServices(ctx, configuration)
+	}, stack.DockerUnit); err != nil {
 		return err
 	}
 	if err := m.Up(ctx); err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "Log in to every service as %s; the password is in %s\n\n",
+	fmt.Fprintf(m.out, "\nLog in to every service as %s; the password is in %s\n\n",
 		config.Username, m.store.PasswordFile())
 	return m.Status(ctx)
+}
+
+func (m *Manager) setUpServices(ctx context.Context, configuration config.Config) error {
+	fmt.Fprintln(m.out, "Downloading the services...")
+	if err := m.compose(ctx, nil, "pull"); err != nil {
+		return err
+	}
+	fmt.Fprintln(m.out, "Creating the accounts...")
+	if err := m.createAccounts(ctx, configuration); err != nil {
+		return err
+	}
+	fmt.Fprintln(m.out, "Connecting the services to each other...")
+	return m.whileHolding(ctx, func() error {
+		return m.wire(ctx, configuration)
+	}, serviceUnits()...)
+}
+
+func serviceUnits() []string {
+	units := make([]string, len(stack.Services))
+	for i, s := range stack.Services {
+		units[i] = s.Unit()
+	}
+	return units
 }
 
 // configure loads the saved configuration, or creates it on the first install.
@@ -74,7 +93,7 @@ func (m *Manager) configure(options InstallOptions) (config.Config, error) {
 	if err := media.Prepare(saved.Media); err != nil {
 		return config.Config{}, err
 	}
-	saved.AddKeys(serviceNames())
+	saved.AddKeys()
 	return saved, m.store.Save(saved)
 }
 
@@ -90,7 +109,7 @@ func (m *Manager) createConfiguration(path string) (config.Config, error) {
 	if err := media.Prepare(path); err != nil {
 		return config.Config{}, err
 	}
-	created := config.New(path, serviceNames())
+	created := config.New(path)
 	return created, m.store.Save(created)
 }
 
@@ -113,14 +132,6 @@ func (m *Manager) askMediaPath() (string, error) {
 	return strings.TrimSpace(line), nil
 }
 
-func serviceNames() []string {
-	names := make([]string, len(stack.Services))
-	for i, s := range stack.Services {
-		names[i] = s.Name
-	}
-	return names
-}
-
 func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) error {
 	if err := m.installBinary(); err != nil {
 		return err
@@ -131,6 +142,11 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 	}
 	if err := files.Write(m.paths.compose(), compose, 0o644); err != nil {
 		return err
+	}
+	for name, content := range configuration.EnvironmentFiles() {
+		if err := files.Write(filepath.Join(m.paths.data, name), content, 0o600); err != nil {
+			return err
+		}
 	}
 	mounts, err := qbittorrent.MountSpec(configuration.Media)
 	if err != nil {
@@ -180,7 +196,7 @@ func (m *Manager) units(ctx context.Context, mediaPath string) (map[string][]byt
 	if err != nil {
 		return nil, err
 	}
-	compose := append([]string{dockerCommand}, m.composeArgs("--progress", "quiet")...)
+	compose := append([]string{dockerCommand}, m.composeArgs()...)
 	return stack.Units(stack.Host{
 		Binary:      m.paths.binary,
 		Compose:     strings.Join(compose, " "),

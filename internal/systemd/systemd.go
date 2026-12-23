@@ -2,10 +2,11 @@
 package systemd
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -77,22 +78,43 @@ func MountUnit(ctx context.Context, path string) (string, error) {
 	return strings.TrimSpace(string(name)), nil
 }
 
-// RunTransient runs command in a transient unit with the given systemd-run options, sends
-// its output to out and waits for it.
-func RunTransient(ctx context.Context, out io.Writer, options []string, command ...string) error {
-	args := append([]string{"--user", "--quiet", "--collect", "--wait", "--pipe",
-		"--job-mode=replace"}, options...)
-	process := exec.CommandContext(ctx, "systemd-run", append(args, command...)...)
-	process.Env = environment()
-	process.Stdout, process.Stderr = out, os.Stderr
-	if err := process.Run(); err != nil {
-		return fmt.Errorf("%s: %w", strings.Join(command, " "), err)
-	}
-	return nil
-}
-
 // environment names the runtime directory of the user manager, which SSH and terminal
 // multiplexers do not always set.
 func environment() []string {
 	return append(os.Environ(), fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", os.Getuid()))
+}
+
+// Hold keeps units active until the returned function is called or this process ends.
+func Hold(ctx context.Context, units ...string) (release func() error, err error) {
+	all := strings.Join(units, " ")
+	process := exec.CommandContext(ctx, "systemd-run", append(transientOptions(),
+		"--property=Requires="+all, "--property=After="+all,
+		"/bin/sh", "-c", "echo held; exec cat")...)
+	process.Env = environment()
+	process.Stderr = os.Stderr
+	stdin, err := process.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := process.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := process.Start(); err != nil {
+		return nil, err
+	}
+	// The line arrives once the units are active; without them, the output just ends.
+	if _, err := bufio.NewReader(stdout).ReadString('\n'); err != nil {
+		return nil, fmt.Errorf("start %s: %w; to see why, run:\n"+
+			"  journalctl --user --since -5min", all, errors.Join(err, process.Wait()))
+	}
+	return func() error { return errors.Join(stdin.Close(), process.Wait()) }, nil
+}
+
+// transientOptions run a command in a unit of its own, connected to this process, that also
+// starts units which are about to stop.
+func transientOptions() []string {
+	return []string{
+		"--user", "--quiet", "--collect", "--wait", "--pipe", "--job-mode=replace",
+	}
 }

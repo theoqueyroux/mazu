@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -61,6 +62,9 @@ func CheckMounted(path string) error {
 func check(path string) error {
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("the media path must be absolute, got %q", path)
+	}
+	if strings.ContainsAny(path, "'\\\n") {
+		return fmt.Errorf("the media path %q contains a quote, backslash or line break", path)
 	}
 	unmounted, err := unmountedPoint(path)
 	if err != nil {

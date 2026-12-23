@@ -1,0 +1,76 @@
+package manage
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/theoqueyroux/projpira/internal/activity"
+	"github.com/theoqueyroux/projpira/internal/bazarr"
+	"github.com/theoqueyroux/projpira/internal/config"
+	"github.com/theoqueyroux/projpira/internal/jellyfin"
+	"github.com/theoqueyroux/projpira/internal/qbittorrent"
+	"github.com/theoqueyroux/projpira/internal/servarr"
+	"github.com/theoqueyroux/projpira/internal/stack"
+)
+
+// clients talk to the containers directly, past the proxies that would wake them.
+type clients struct {
+	jellyfin    *jellyfin.Client
+	sonarr      *servarr.Sonarr
+	radarr      *servarr.Radarr
+	prowlarr    *servarr.Prowlarr
+	bazarr      *bazarr.Bazarr
+	qbittorrent *qbittorrent.Client
+}
+
+func newClients(configuration config.Config) (clients, error) {
+	downloader, err := qbittorrent.NewClient(
+		address("qbittorrent"), config.Username, configuration.Password)
+	if err != nil {
+		return clients{}, err
+	}
+	keys := configuration.APIKeys
+	return clients{
+		jellyfin:    jellyfin.New(address("jellyfin"), configuration.JellyfinKey),
+		sonarr:      servarr.NewSonarr(address("sonarr"), keys["sonarr"]),
+		radarr:      servarr.NewRadarr(address("radarr"), keys["radarr"]),
+		prowlarr:    servarr.NewProwlarr(address("prowlarr"), keys["prowlarr"]),
+		bazarr:      bazarr.New(address("bazarr"), keys["bazarr"]),
+		qbittorrent: downloader,
+	}, nil
+}
+
+func address(service string) string {
+	return fmt.Sprintf("http://127.0.0.1:%d", stack.ByName(service).ContainerPort())
+}
+
+// activity returns the most cautious answer of the service and of those that finish its work.
+func (c clients) activity(ctx context.Context, service string) (activity.State, error) {
+	switch service {
+	case "jellyfin":
+		return c.jellyfin.Activity(ctx)
+	case "prowlarr":
+		return c.prowlarr.Activity(ctx)
+	case "bazarr":
+		return c.bazarr.Activity(ctx)
+	case "qbittorrent":
+		return c.qbittorrent.Activity(ctx)
+	case "sonarr":
+		return c.withDownloads(ctx, c.sonarr.Activity)
+	case "radarr":
+		return c.withDownloads(ctx, c.radarr.Activity)
+	default:
+		return activity.Unknown, fmt.Errorf("no activity check for %q", service)
+	}
+}
+
+// withDownloads asks qBittorrent first: Sonarr and Radarr learn of a download with a delay,
+// and have to stay up to import it.
+func (c clients) withDownloads(
+	ctx context.Context, own func(context.Context) (activity.State, error),
+) (activity.State, error) {
+	if state, err := c.qbittorrent.Activity(ctx); err != nil || !state.MayStop() {
+		return state, err
+	}
+	return own(ctx)
+}

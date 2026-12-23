@@ -39,15 +39,13 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	switch { // Two are for the systemd units, so usage leaves them out.
+	switch { // Three are for the systemd units, so usage leaves them out.
 	case args[0] == "run" && len(args) == 2:
 		return manager.Run(ctx, args[1])
 	case args[0] == "install":
 		return install(ctx, manager, args[1:])
 	case args[0] == "hold" && len(args) == 2:
 		return manager.Hold(ctx, args[1])
-	case args[0] == "wire":
-		return manager.Wire(ctx)
 	case args[0] == "release-docker":
 		return manager.ReleaseDocker(ctx)
 	}

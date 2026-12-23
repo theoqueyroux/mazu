@@ -22,10 +22,6 @@ func NewSonarr(baseURL, key string) *Sonarr {
 		unknownItems:  "includeUnknownSeriesItems",
 		refresh:       "RefreshSeries",
 		isNew:         "isNewSeries",
-		events: map[string]any{
-			"onDownload": true, "onUpgrade": true, "onRename": true,
-			"onSeriesDelete": true, "onEpisodeFileDelete": true,
-		},
 	}}
 }
 

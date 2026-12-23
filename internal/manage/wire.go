@@ -1,58 +1,32 @@
 package manage
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"strings"
+	"sync"
 
+	"github.com/theoqueyroux/projpira/internal/bazarr"
 	"github.com/theoqueyroux/projpira/internal/config"
 	"github.com/theoqueyroux/projpira/internal/docker"
+	"github.com/theoqueyroux/projpira/internal/jellyfin"
 	"github.com/theoqueyroux/projpira/internal/qbittorrent"
+	"github.com/theoqueyroux/projpira/internal/servarr"
 	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
 )
 
-// startWiring runs Wire in a transient unit that keeps every service up until it ends.
-func (m *Manager) startWiring(ctx context.Context) error {
-	units := make([]string, len(stack.Services))
-	for i, s := range stack.Services {
-		units[i] = s.Unit()
-	}
-	all := strings.Join(units, " ")
-	return systemd.RunTransient(ctx, m.out, []string{
-		"--unit=projpira-wire", "--property=Requires=" + all, "--property=After=" + all,
-	}, m.paths.binary, "wire")
+// createAccounts gives qBittorrent and Jellyfin their login before anyone can reach them.
+// Neither takes one from its environment, and both must be stopped the first time.
+func (m *Manager) createAccounts(ctx context.Context, configuration config.Config) error {
+	return parallel(
+		func() error { return m.seedQBittorrent(ctx, configuration) },
+		func() error { return m.setUpJellyfin(ctx, configuration) },
+	)
 }
 
-// Wire connects the running services to each other. Every step may run again.
-func (m *Manager) Wire(ctx context.Context) error {
-	configuration, err := m.store.Load()
-	if err != nil {
-		return err
-	}
-	downloader, err := newDownloader(configuration)
-	if err != nil {
-		return err
-	}
-	if err := downloader.EnsureCategories(ctx); err != nil {
-		return fmt.Errorf("set up qBittorrent: %w", err)
-	}
-	return nil
-}
-
-func newDownloader(configuration config.Config) (*qbittorrent.Client, error) {
-	return qbittorrent.NewClient(
-		address("qbittorrent"), config.Username, configuration.Password)
-}
-
-// address is where projpira itself reaches a service, past the proxy that would wake it.
-func address(service string) string {
-	return fmt.Sprintf("http://127.0.0.1:%d", stack.ByName(service).ContainerPort())
-}
-
-// seed writes the login of qBittorrent, which takes it from nowhere but its own files.
-func (m *Manager) seed(ctx context.Context, configuration config.Config) error {
-	if err := m.compose(ctx, "--progress", "quiet", "create", "qbittorrent"); err != nil {
+func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Config) error {
+	if err := m.compose(ctx, nil, "create", "qbittorrent"); err != nil {
 		return err
 	}
 	archive, err := qbittorrent.ConfigArchive(config.Username, configuration.Password)
@@ -61,4 +35,76 @@ func (m *Manager) seed(ctx context.Context, configuration config.Config) error {
 	}
 	return docker.NewClient().Extract(ctx, stack.Project+"-qbittorrent-1",
 		"/config", "/config/qBittorrent/qBittorrent.conf", archive)
+}
+
+func (m *Manager) setUpJellyfin(ctx context.Context, configuration config.Config) error {
+	input, err := jellyfin.SetupInput(config.Username, configuration.Password)
+	if err != nil {
+		return err
+	}
+	return m.compose(ctx, bytes.NewReader(input),
+		"run", "--rm", "--no-TTY", "jellyfin-setup")
+}
+
+// wire connects the running services to each other. Every step may run again.
+func (m *Manager) wire(ctx context.Context, configuration config.Config) error {
+	clients, err := newClients(configuration)
+	if err != nil {
+		return err
+	}
+	return parallel(
+		func() error { return m.wireJellyfin(ctx, configuration) },
+		func() error { return clients.wireDownloads(ctx, configuration) },
+	)
+}
+
+func (m *Manager) wireJellyfin(ctx context.Context, configuration config.Config) error {
+	if configuration.JellyfinKey == "" {
+		key, err := jellyfin.Login(
+			ctx, address("jellyfin"), config.Username, configuration.Password)
+		if err != nil {
+			return err
+		}
+		configuration.JellyfinKey = key
+		if err := m.store.Save(configuration); err != nil {
+			return err
+		}
+	}
+	return jellyfin.New(address("jellyfin"), configuration.JellyfinKey).Configure(ctx)
+}
+
+// wireDownloads goes from qBittorrent outwards, because each service tests its connection
+// to the previous ones before it saves them.
+func (c clients) wireDownloads(ctx context.Context, configuration config.Config) error {
+	if err := c.qbittorrent.EnsureCategories(ctx); err != nil {
+		return fmt.Errorf("set up qBittorrent: %w", err)
+	}
+	login := servarr.Login{Username: config.Username, Password: configuration.Password}
+	setup := servarr.Setup{Login: login, QBittorrent: login}
+	keys := configuration.APIKeys
+	err := parallel(
+		func() error { return c.sonarr.Configure(ctx, setup) },
+		func() error { return c.radarr.Configure(ctx, setup) },
+	)
+	if err != nil {
+		return fmt.Errorf("set up Sonarr and Radarr: %w", err)
+	}
+	if err := c.prowlarr.Configure(ctx, login, keys["sonarr"], keys["radarr"]); err != nil {
+		return fmt.Errorf("set up Prowlarr: %w", err)
+	}
+	return c.bazarr.Configure(ctx, bazarr.Setup{
+		Username: config.Username, Password: configuration.Password,
+		SonarrKey: keys["sonarr"], RadarrKey: keys["radarr"],
+	})
+}
+
+// parallel runs every step at once and returns all their errors.
+func parallel(steps ...func() error) error {
+	failures := make([]error, len(steps))
+	var group sync.WaitGroup
+	for i, step := range steps {
+		group.Go(func() { failures[i] = step() })
+	}
+	group.Wait()
+	return errors.Join(failures...)
 }

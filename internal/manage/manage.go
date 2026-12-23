@@ -37,15 +37,18 @@ func New(out io.Writer) (*Manager, error) {
 }
 
 func (m *Manager) composeArgs(args ...string) []string {
-	return append([]string{"compose", "--file", m.paths.compose()}, args...)
+	return append(
+		[]string{"compose", "--progress", "quiet", "--file", m.paths.compose()}, args...)
 }
 
-func (m *Manager) compose(ctx context.Context, args ...string) error {
+// compose runs `docker compose` on the rootless daemon. Input may be nil. What the command
+// prints only matters when it fails.
+func (m *Manager) compose(ctx context.Context, input io.Reader, args ...string) error {
 	command := exec.CommandContext(ctx, "docker", m.composeArgs(args...)...)
 	command.Env = append(os.Environ(), "DOCKER_HOST="+docker.Host())
-	command.Stdout, command.Stderr = m.out, os.Stderr
-	if err := command.Run(); err != nil {
-		return fmt.Errorf("docker compose %s: %w", strings.Join(args, " "), err)
+	command.Stdin = input
+	if output, err := command.CombinedOutput(); err != nil {
+		return fmt.Errorf("docker compose %s: %w\n%s", strings.Join(args, " "), err, output)
 	}
 	return nil
 }
@@ -75,13 +78,9 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if err := m.Down(ctx); err != nil {
 		return err
 	}
-	if err := systemd.Run(ctx, "start", "docker.service"); err != nil {
-		return err
-	}
-	if err := m.compose(ctx, "down"); err != nil {
-		return err
-	}
-	if err := m.ReleaseDocker(ctx); err != nil {
+	if err := m.whileHolding(ctx, func() error {
+		return m.compose(ctx, nil, "down")
+	}, stack.DockerUnit); err != nil {
 		return err
 	}
 	units, err := filepath.Glob(filepath.Join(m.paths.units, "projpira-*"))
@@ -98,6 +97,15 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	_, err = fmt.Fprintf(m.out, "Removed. The service configuration stays in Docker volumes "+
 		"and %s, and your media was not touched.\n", m.paths.data)
 	return err
+}
+
+// whileHolding runs step while units are kept active.
+func (m *Manager) whileHolding(ctx context.Context, step func() error, units ...string) error {
+	release, err := systemd.Hold(ctx, units...)
+	if err != nil {
+		return err
+	}
+	return errors.Join(step(), release())
 }
 
 // ReleaseDocker stops the daemon unless it runs containers projpira did not create.

@@ -36,6 +36,20 @@ in
   };
 
   networking.hostName = "projpira-vm";
+
+  # Test downloads must not join the public BitTorrent network.
+  networking.nftables = {
+    enable = true;
+    tables.no-dht = {
+      family = "inet";
+      content = ''
+        chain output {
+          type filter hook output priority filter;
+          udp dport != { 53, 67, 123 } oifname "eth0" drop
+        }
+      '';
+    };
+  };
   users.users.tester = {
     isNormalUser = true;
     linger = true;
