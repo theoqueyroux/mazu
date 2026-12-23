@@ -10,3 +10,7 @@
 - Units reset Docker's start counter before stopping it; its unit allows three starts a minute.
 - `XDG_RUNTIME_DIR` is ignored: SSH and terminal multiplexers may point it elsewhere.
 - Uninstall keeps the configuration volumes; media is never touched.
+- Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.
+- qBittorrent runs without the image's entrypoint, which falls back to a web UI without login.
+- No VPN option for qBittorrent: containers see no host interface, so a dropped VPN would leak.
+- qBittorrent publishes no peer port, so it only connects outwards and nothing faces the network.

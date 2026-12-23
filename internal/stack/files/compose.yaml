@@ -27,5 +27,27 @@ services:
       start_period: 1m
       start_interval: 200ms
 
+  qbittorrent:
+    <<: *hardening
+    image: ghcr.io/home-operations/qbittorrent:5.3.1@sha256:fcdbc4ac4a66d8c205ac67e4fe1b578158aaee0a50369c3d04918977f4f359c4
+    # Root here is the host user, so downloads belong to them.
+    user: "0:0"
+    # The image's own entrypoint falls back to a configuration that lets private networks log in.
+    entrypoint: [/app/qbittorrent-nox]
+    ports: ["127.0.0.1:18080:8080"]
+    volumes:
+      # The image gives /config to another user, so its ownership must not be copied.
+      - { type: volume, source: qbittorrent, target: /config, volume: { nocopy: true } }
+    # Mounts the media folder's downloads as noexec, which neither binds nor volumes can do.
+    devices: [projpira/media=downloads]
+    tmpfs: ["/tmp:mode=1777,noexec,nosuid,nodev"]
+    stop_grace_period: 1m
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:8080/"]
+      interval: 5m
+      start_period: 1m
+      start_interval: 200ms
+
 volumes:
   prowlarr:
+  qbittorrent:
