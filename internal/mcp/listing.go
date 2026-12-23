@@ -137,13 +137,12 @@ func (s *server) checkIndexers(ctx context.Context, from catalog) error {
 func describeAll(offers []offer, limit int64) []release {
 	releases := make([]release, len(offers))
 	for i, o := range offers {
-		releases[i] = o.describe()
-		releases[i].Warnings = o.warnings(limit)
+		releases[i] = o.describe(limit)
 	}
 	return releases
 }
 
-func (o offer) describe() release {
+func (o offer) describe(limit int64) release {
 	languages := make([]string, len(o.Languages))
 	for i, language := range o.Languages {
 		languages[i] = language.Name
@@ -153,6 +152,7 @@ func (o offer) describe() release {
 		Seeders: o.Seeders, Languages: languages,
 		Episodes: o.Release.Episodes, FullSeason: o.FullSeason,
 		Name: o.Title, Indexer: clean(o.Indexer), Rejections: o.Rejections,
+		Warnings: o.warnings(limit),
 	}
 }
 

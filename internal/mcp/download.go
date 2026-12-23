@@ -268,9 +268,10 @@ func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, 
 	}
 	var others []offer
 	for _, o := range offers {
+		conflict := checkFree(o, taken)
 		switch {
-		case checkFree(o, taken) != nil:
-			err = checkFree(o, taken)
+		case conflict != nil:
+			err = conflict
 		case len(o.Rejections) == 0:
 			chosen = append(chosen, o)
 		case o.Seeders > 0 && o.Quality.Resolution > 0:

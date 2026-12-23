@@ -122,7 +122,7 @@ func (s *server) downloads(
 	downloads := []download{}
 	for i, k := range kinds {
 		for _, torrent := range torrents {
-			if torrent.Category == s.catalogs[k].service() {
+			if torrent.Category == apps[i].Name {
 				downloads = append(downloads, known[i].describe(k, torrent, apps[i]))
 			}
 		}

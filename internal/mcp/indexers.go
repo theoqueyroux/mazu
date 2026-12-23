@@ -81,7 +81,7 @@ func (s *server) testIndexer(ctx context.Context, in indexerInput) (testOutput, 
 		return testOutput{}, err
 	}
 	defer done()
-	found, err := s.findIndexer(ctx, s.Prowlarr.AddedIndexers, in.ID)
+	found, err := findIndexer(ctx, s.Prowlarr.AddedIndexers, in.ID)
 	if err != nil {
 		return testOutput{}, err
 	}
@@ -108,7 +108,7 @@ func (s *server) addIndexer(
 		return nil, changeOutput{}, err
 	}
 	defer done()
-	found, err := s.findIndexer(ctx, s.Prowlarr.AvailableIndexers, in.ID)
+	found, err := findIndexer(ctx, s.Prowlarr.AvailableIndexers, in.ID)
 	if err != nil {
 		return nil, changeOutput{}, err
 	}
@@ -148,7 +148,7 @@ func (s *server) addIndexer(
 	}, nil
 }
 
-func (s *server) findIndexer(
+func findIndexer(
 	ctx context.Context, list func(context.Context) ([]servarr.Indexer, error), id string,
 ) (servarr.Indexer, error) {
 	known, err := list(ctx)
