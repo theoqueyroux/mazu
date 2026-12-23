@@ -100,9 +100,11 @@ func environment() []string {
 // Hold keeps units active until the returned function is called or this process ends.
 func Hold(ctx context.Context, units ...string) (release func() error, err error) {
 	all := strings.Join(units, " ")
-	process := exec.CommandContext(ctx, "systemd-run", append(transientOptions(),
+	process := exec.CommandContext(ctx, "systemd-run",
+		// A unit of its own, connected to this process, that also starts units about to stop.
+		"--user", "--quiet", "--collect", "--wait", "--pipe", "--job-mode=replace",
 		"--property=Requires="+all, "--property=After="+all,
-		"/bin/sh", "-c", "echo held; exec cat")...)
+		"/bin/sh", "-c", "echo held; exec cat")
 	process.Env = environment()
 	process.Stderr = os.Stderr
 	// Ctrl-C reaches the whole process group of the terminal; the caller decides when to let go.
@@ -134,12 +136,4 @@ func HandOver(ctx context.Context, unit, hold string) error {
 		return err
 	}
 	return Run(ctx, "start", hold)
-}
-
-// transientOptions run a command in a unit of its own, connected to this process, that also
-// starts units which are about to stop.
-func transientOptions() []string {
-	return []string{
-		"--user", "--quiet", "--collect", "--wait", "--pipe", "--job-mode=replace",
-	}
 }
