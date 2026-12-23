@@ -88,19 +88,11 @@ func (b *Bazarr) post(ctx context.Context, path string, form url.Values) error {
 
 type jobStatus string
 
-const (
-	jobPending   jobStatus = "pending"
-	jobRunning   jobStatus = "running"
-	jobFailed    jobStatus = "failed"
-	jobCanceled  jobStatus = "canceled"
-	jobCompleted jobStatus = "completed"
-)
-
 func (s jobStatus) activity() activity.State {
 	switch s {
-	case jobPending, jobRunning:
+	case "pending", "running":
 		return activity.Busy
-	case jobFailed, jobCanceled, jobCompleted:
+	case "failed", "canceled", "completed":
 		return activity.Idle
 	default:
 		return activity.Unknown
