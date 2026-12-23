@@ -3,6 +3,7 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -12,7 +13,7 @@ import (
 
 const usage = `Usage: projpira <command>
 
-  install    set up every service and start listening for its first use
+  install    set up every service: install [--media <path>]
   up         listen for connections and start services on demand
   down       stop every service and stop listening
   status     show each service, its state and its address
@@ -22,7 +23,6 @@ const usage = `Usage: projpira <command>
 type command func(m *manage.Manager, ctx context.Context) error
 
 var commands = map[string]command{
-	"install":   (*manage.Manager).Install,
 	"up":        (*manage.Manager).Up,
 	"down":      (*manage.Manager).Down,
 	"status":    (*manage.Manager).Status,
@@ -39,9 +39,13 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	switch { // These two are for the systemd units, so usage leaves them out.
+	switch { // Two are for the systemd units, so usage leaves them out.
 	case args[0] == "run" && len(args) == 2:
 		return manager.Run(ctx, args[1])
+	case args[0] == "install":
+		return install(ctx, manager, args[1:])
+	case args[0] == "hold" && len(args) == 2:
+		return manager.Hold(ctx, args[1])
 	case args[0] == "release-docker":
 		return manager.ReleaseDocker(ctx)
 	}
@@ -50,4 +54,17 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 		return fmt.Errorf("unknown command %q\n%s", args, usage)
 	}
 	return run(manager, ctx)
+}
+
+func install(ctx context.Context, manager *manage.Manager, args []string) error {
+	var options manage.InstallOptions
+	flags := flag.NewFlagSet("install", flag.ContinueOnError)
+	flags.StringVar(&options.Media, "media", "", "directory for downloads and videos")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("install: unexpected argument %q", flags.Arg(0))
+	}
+	return manager.Install(ctx, options)
 }

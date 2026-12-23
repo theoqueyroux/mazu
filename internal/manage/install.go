@@ -1,0 +1,176 @@
+package manage
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/theoqueyroux/projpira/internal/config"
+	"github.com/theoqueyroux/projpira/internal/files"
+	"github.com/theoqueyroux/projpira/internal/host"
+	"github.com/theoqueyroux/projpira/internal/media"
+	"github.com/theoqueyroux/projpira/internal/stack"
+	"github.com/theoqueyroux/projpira/internal/systemd"
+)
+
+// InstallOptions are the choices the user makes on the command line.
+type InstallOptions struct{ Media string }
+
+// Install checks the host, writes every file, downloads the images, wires the services
+// together and starts listening. Running it again repairs an installation.
+func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
+	if err := host.Check(ctx); err != nil {
+		return err
+	}
+	configuration, err := m.configure(options)
+	if err != nil {
+		return err
+	}
+	if err := m.writeFiles(ctx, configuration); err != nil {
+		return err
+	}
+	if err := m.compose(ctx, "pull", "--quiet"); err != nil {
+		return err
+	}
+	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
+		return err
+	}
+	if err := m.Up(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintf(m.out, "Log in to every service as %s; the password is in %s\n\n",
+		config.Username, m.store.PasswordFile())
+	return m.Status(ctx)
+}
+
+// configure loads the saved configuration, or creates it on the first install.
+func (m *Manager) configure(options InstallOptions) (config.Config, error) {
+	saved, err := m.store.Load()
+	if errors.Is(err, config.ErrNotInstalled) {
+		return m.createConfiguration(options.Media)
+	}
+	if err != nil {
+		return config.Config{}, err
+	}
+	if options.Media != "" && filepath.Clean(options.Media) != saved.Media {
+		return config.Config{}, fmt.Errorf("media is already in %s and projpira never moves it; "+
+			"run install without --media to keep that path", saved.Media)
+	}
+	if err := media.CheckMounted(saved.Media); err != nil {
+		return config.Config{}, err
+	}
+	if err := media.Prepare(saved.Media); err != nil {
+		return config.Config{}, err
+	}
+	saved.AddKeys(serviceNames())
+	return saved, m.store.Save(saved)
+}
+
+func (m *Manager) createConfiguration(path string) (config.Config, error) {
+	if path == "" {
+		asked, err := m.askMediaPath()
+		if err != nil {
+			return config.Config{}, err
+		}
+		path = asked
+	}
+	path = filepath.Clean(path)
+	if err := media.Prepare(path); err != nil {
+		return config.Config{}, err
+	}
+	created := config.New(path, serviceNames())
+	return created, m.store.Save(created)
+}
+
+var errNoMediaPath = errors.New(
+	"choose where videos are stored: projpira install --media <path>")
+
+func (m *Manager) askMediaPath() (string, error) {
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.Mode()&os.ModeCharDevice == 0 {
+		return "", errNoMediaPath
+	}
+	fmt.Fprint(m.out, "Directory for downloads and videos, such as /mnt/hdd/media: ")
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil {
+		return "", errNoMediaPath
+	}
+	return strings.TrimSpace(line), nil
+}
+
+func serviceNames() []string {
+	names := make([]string, len(stack.Services))
+	for i, s := range stack.Services {
+		names[i] = s.Name
+	}
+	return names
+}
+
+func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) error {
+	if err := m.installBinary(); err != nil {
+		return err
+	}
+	compose, err := stack.ComposeFile()
+	if err != nil {
+		return err
+	}
+	if err := files.Write(m.paths.compose(), compose, 0o644); err != nil {
+		return err
+	}
+	units, err := m.units(ctx, configuration.Media)
+	if err != nil {
+		return err
+	}
+	for name, content := range units {
+		if err := files.Write(filepath.Join(m.paths.units, name), content, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Manager) installBinary() error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	content, err := os.ReadFile(self)
+	if err != nil {
+		return err
+	}
+	return files.Write(m.paths.binary, content, 0o755)
+}
+
+func (m *Manager) units(ctx context.Context, mediaPath string) (map[string][]byte, error) {
+	proxy, err := host.SocketProxy()
+	if err != nil {
+		return nil, err
+	}
+	dockerCommand, err := exec.LookPath("docker")
+	if err != nil {
+		return nil, err
+	}
+	point, err := media.MountPoint(mediaPath)
+	if err != nil {
+		return nil, err
+	}
+	mount, err := systemd.MountUnit(ctx, point)
+	if err != nil {
+		return nil, err
+	}
+	compose := append([]string{dockerCommand}, m.composeArgs("--progress", "quiet")...)
+	return stack.Units(stack.Host{
+		Binary:      m.paths.binary,
+		Compose:     strings.Join(compose, " "),
+		SocketProxy: proxy,
+		MediaMount:  mount,
+	})
+}

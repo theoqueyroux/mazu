@@ -12,3 +12,8 @@
 - Units reset Docker's start counter before stopping it; its unit allows three starts a minute.
 - `XDG_RUNTIME_DIR` is ignored: SSH and terminal multiplexers may point it elsewhere.
 - Uninstall keeps the configuration volumes; media is never touched.
+- Sockets and services that need media are bound to its mount unit and `UpheldBy` it, so systemd
+  closes them when the disk goes away and opens them when it returns, without polling.
+- A marker file on the media disk tells the real disk from an empty mount point.
+- When the last connection ends, a hold unit keeps the service up until it reports being idle.
+- One account and one generated password serve every service; both stay in a file of mode 0600.

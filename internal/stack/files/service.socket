@@ -1,9 +1,20 @@
 [Unit]
 Description=projpira {{.Service.Name}} on-demand listener
+{{- if .Service.NeedsMedia}}
+BindsTo={{.MediaMount}}
+After={{.MediaMount}}
+{{- end}}
 
 [Socket]
 ListenStream=127.0.0.1:{{.Service.Port}}
 Service=projpira-{{.Service.Name}}-proxy.service
+# Drops waiting connections when a start fails, or they would trigger it until systemd gives up.
+FlushPending=yes
 
 [Install]
+{{- if .Service.NeedsMedia}}
+# Listens again as soon as the media disk is back.
+UpheldBy={{.MediaMount}}
+{{- else}}
 WantedBy=sockets.target
+{{- end}}

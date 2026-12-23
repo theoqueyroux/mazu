@@ -66,3 +66,13 @@ func output(ctx context.Context, args ...string) (string, error) {
 	}
 	return stdout.String(), nil
 }
+
+// MountUnit returns the name of the mount unit for the mount point path.
+func MountUnit(ctx context.Context, path string) (string, error) {
+	command := exec.CommandContext(ctx, "systemd-escape", "--path", "--suffix=mount", path)
+	name, err := command.Output()
+	if err != nil {
+		return "", fmt.Errorf("systemd-escape %s: %w", path, err)
+	}
+	return strings.TrimSpace(string(name)), nil
+}

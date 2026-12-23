@@ -12,8 +12,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/theoqueyroux/projpira/internal/config"
 	"github.com/theoqueyroux/projpira/internal/docker"
-	"github.com/theoqueyroux/projpira/internal/host"
+	"github.com/theoqueyroux/projpira/internal/files"
+	"github.com/theoqueyroux/projpira/internal/media"
 	"github.com/theoqueyroux/projpira/internal/stack"
 	"github.com/theoqueyroux/projpira/internal/systemd"
 )
@@ -22,6 +24,7 @@ import (
 type Manager struct {
 	out   io.Writer
 	paths paths
+	store config.Store
 }
 
 // New returns a Manager that reports to out.
@@ -30,79 +33,7 @@ func New(out io.Writer) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Manager{out: out, paths: paths}, nil
-}
-
-// Install checks the host, writes every file, downloads the images and starts listening.
-func (m *Manager) Install(ctx context.Context) error {
-	if err := host.Check(ctx); err != nil {
-		return err
-	}
-	if err := m.writeFiles(); err != nil {
-		return err
-	}
-	if err := m.compose(ctx, "pull", "--quiet"); err != nil {
-		return err
-	}
-	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
-		return err
-	}
-	if err := m.Up(ctx); err != nil {
-		return err
-	}
-	return m.Status(ctx)
-}
-
-func (m *Manager) writeFiles() error {
-	if err := m.installBinary(); err != nil {
-		return err
-	}
-	compose, err := stack.ComposeFile()
-	if err != nil {
-		return err
-	}
-	if err := writeFile(m.paths.compose(), compose, 0o644); err != nil {
-		return err
-	}
-	units, err := m.units()
-	if err != nil {
-		return err
-	}
-	for name, content := range units {
-		if err := writeFile(filepath.Join(m.paths.units, name), content, 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (m *Manager) installBinary() error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	content, err := os.ReadFile(self)
-	if err != nil {
-		return err
-	}
-	return writeFile(m.paths.binary, content, 0o755)
-}
-
-func (m *Manager) units() (map[string][]byte, error) {
-	proxy, err := host.SocketProxy()
-	if err != nil {
-		return nil, err
-	}
-	dockerCommand, err := exec.LookPath("docker")
-	if err != nil {
-		return nil, err
-	}
-	compose := append([]string{dockerCommand}, m.composeArgs("--progress", "quiet")...)
-	return stack.Units(stack.Commands{
-		Binary:      m.paths.binary,
-		Compose:     strings.Join(compose, " "),
-		SocketProxy: proxy,
-	})
+	return &Manager{out: out, paths: paths, store: config.Store{Directory: paths.data}}, nil
 }
 
 func (m *Manager) composeArgs(args ...string) []string {
@@ -121,6 +52,10 @@ func (m *Manager) compose(ctx context.Context, args ...string) error {
 
 // Up starts listening now and after every reboot. The daemon stops until the first use.
 func (m *Manager) Up(ctx context.Context) error {
+	// Clears the marks of earlier failures, which would keep a socket closed.
+	if err := systemd.Run(ctx, "reset-failed", "projpira-*"); err != nil {
+		return err
+	}
 	units := append([]string{"enable", "--now", stack.SettleUnit}, stack.Sockets()...)
 	return systemd.Run(ctx, units...)
 }
@@ -132,10 +67,9 @@ func (m *Manager) Down(ctx context.Context) error {
 	return errors.Join(err, systemd.Run(ctx, "stop", stack.DockerUnit))
 }
 
-// Uninstall removes everything projpira installed except the configuration volumes.
+// Uninstall removes everything projpira installed except the configuration and the media.
 func (m *Manager) Uninstall(ctx context.Context) error {
-	units, err := m.units()
-	if err != nil {
+	if _, err := m.store.Load(); err != nil {
 		return err
 	}
 	if err := m.Down(ctx); err != nil {
@@ -150,14 +84,19 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if err := m.ReleaseDocker(ctx); err != nil {
 		return err
 	}
-	files := []string{m.paths.compose(), m.paths.binary}
-	for name := range units {
-		files = append(files, filepath.Join(m.paths.units, name))
-	}
-	if err := removeFiles(files...); err != nil {
+	units, err := filepath.Glob(filepath.Join(m.paths.units, "projpira-*"))
+	if err != nil {
 		return err
 	}
-	return systemd.Run(ctx, "daemon-reload")
+	if err := files.Remove(append(units, m.paths.compose(), m.paths.binary)...); err != nil {
+		return err
+	}
+	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(m.out, "Removed. The service configuration stays in Docker volumes "+
+		"and %s, and your media was not touched.\n", m.paths.data)
+	return err
 }
 
 // ReleaseDocker stops the daemon unless it runs containers projpira did not create.
@@ -182,6 +121,10 @@ func (m *Manager) ReleaseDocker(ctx context.Context) error {
 
 // Status prints the state and address of every service without waking any of them.
 func (m *Manager) Status(ctx context.Context) error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
 	names := make([]string, 0, 2*len(stack.Services))
 	for _, s := range stack.Services {
 		names = append(names, s.Socket(), s.Unit())
@@ -196,5 +139,11 @@ func (m *Manager) Status(ctx context.Context) error {
 		state := stateOf(units[2*i], units[2*i+1])
 		fmt.Fprintf(table, "%s\t%s\thttp://127.0.0.1:%d\n", s.Name, state, s.Port)
 	}
-	return table.Flush()
+	if err := table.Flush(); err != nil {
+		return err
+	}
+	if err := media.CheckMounted(configuration.Media); err != nil {
+		fmt.Fprintf(m.out, "\nServices that need the media disk are off: %v\n", err)
+	}
+	return nil
 }

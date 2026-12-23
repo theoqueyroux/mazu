@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep projpira {{.Service.Name}} running while it is busy
+Requires=projpira-{{.Service.Name}}.service
+After=projpira-{{.Service.Name}}.service
+
+[Service]
+Type=exec
+ExecStart={{.Binary}} hold {{.Service.Name}}
+Restart=on-failure
+RestartSec=10s

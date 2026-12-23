@@ -11,11 +11,12 @@ import (
 // Project is the Compose project name; Docker labels every container with it.
 const Project = "projpira"
 
-// SettleUnit stops the daemon after boot or install unless something needs it.
-const SettleUnit = "projpira-settle.service"
-
-// DockerUnit keeps the rootless daemon running while any service needs it.
-const DockerUnit = "projpira-docker.service"
+const (
+	// DockerUnit keeps the rootless daemon running while any service needs it.
+	DockerUnit = "projpira-docker.service"
+	// SettleUnit stops the daemon after boot or install unless something needs it.
+	SettleUnit = "projpira-settle.service"
+)
 
 //go:embed files
 var files embed.FS
@@ -26,6 +27,10 @@ var templates = template.Must(template.ParseFS(files, "files/*.service", "files/
 type Service struct {
 	Name string
 	Port int
+	// NeedsMedia is set for services that only run while the media disk is mounted.
+	NeedsMedia bool
+	// Needs names the services this one calls; they start with it and stay up for it.
+	Needs []string
 }
 
 // Services lists every service in the Compose file.
@@ -42,8 +47,6 @@ func (s Service) Unit() string { return "projpira-" + s.Name + ".service" }
 // Socket is the systemd unit that listens on Port.
 func (s Service) Socket() string { return "projpira-" + s.Name + ".socket" }
 
-func (s Service) proxy() string { return "projpira-" + s.Name + "-proxy.service" }
-
 // Sockets lists the socket units of every service.
 func Sockets() []string {
 	units := make([]string, len(Services))
@@ -53,49 +56,54 @@ func Sockets() []string {
 	return units
 }
 
-// Commands holds the absolute commands that the systemd units run.
-type Commands struct {
+// Host holds what the systemd units take from the machine: absolute commands and the
+// mount unit of the media path.
+type Host struct {
 	Binary      string
 	Compose     string
 	SocketProxy string
+	MediaMount  string
 }
 
 // ComposeFile returns the Compose file that defines every service.
 func ComposeFile() ([]byte, error) { return files.ReadFile("files/compose.yaml") }
 
 // Units renders every systemd unit, keyed by file name.
-func Units(commands Commands) (map[string][]byte, error) {
-	units := make(map[string][]byte, 2+3*len(Services))
-	render := func(unit, name string, service Service) error {
-		var text bytes.Buffer
-		data := struct {
-			Commands
-			Service Service
-		}{commands, service}
-		if err := templates.ExecuteTemplate(&text, name, data); err != nil {
-			return fmt.Errorf("render %s: %w", unit, err)
-		}
-		units[unit] = text.Bytes()
-		return nil
-	}
+func Units(host Host) (map[string][]byte, error) {
+	units := make(map[string][]byte, 2+4*len(Services))
 	for unit, name := range map[string]string{
 		DockerUnit: "docker.service",
 		SettleUnit: "settle.service",
 	} {
-		if err := render(unit, name, Service{}); err != nil {
+		if err := render(units, unit, name, host, Service{}); err != nil {
 			return nil, err
 		}
 	}
 	for _, s := range Services {
+		prefix := "projpira-" + s.Name
 		for unit, name := range map[string]string{
-			s.Unit():   "service.service",
-			s.proxy():  "proxy.service",
-			s.Socket(): "service.socket",
+			s.Unit():                  "service.service",
+			s.Socket():                "service.socket",
+			prefix + "-proxy.service": "proxy.service",
+			prefix + "-hold.service":  "hold.service",
 		} {
-			if err := render(unit, name, s); err != nil {
+			if err := render(units, unit, name, host, s); err != nil {
 				return nil, err
 			}
 		}
 	}
 	return units, nil
+}
+
+func render(units map[string][]byte, unit, name string, host Host, service Service) error {
+	var text bytes.Buffer
+	data := struct {
+		Host
+		Service Service
+	}{host, service}
+	if err := templates.ExecuteTemplate(&text, name, data); err != nil {
+		return fmt.Errorf("render %s: %w", unit, err)
+	}
+	units[unit] = text.Bytes()
+	return nil
 }

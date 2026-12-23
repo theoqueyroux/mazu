@@ -1,0 +1,88 @@
+// Package config stores the user's choices and the credentials projpira generates.
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/theoqueyroux/projpira/internal/files"
+)
+
+// Username is the account projpira creates in every service.
+const Username = "projpira"
+
+// Config survives every rerun of install. It holds secrets, so only its owner may read it.
+type Config struct {
+	Media    string
+	Password string
+	// APIKeys maps a service to the key projpira generated for it.
+	APIKeys map[string]string
+}
+
+// Store reads and writes the configuration in one directory.
+type Store struct{ Directory string }
+
+func (s Store) path() string { return filepath.Join(s.Directory, "config.json") }
+
+// PasswordFile holds the password alone, for the user to read.
+func (s Store) PasswordFile() string { return filepath.Join(s.Directory, "password") }
+
+// ErrNotInstalled means that install has not run yet.
+var ErrNotInstalled = errors.New("projpira is not installed; run `projpira install`")
+
+// Load returns the saved configuration or ErrNotInstalled.
+func (s Store) Load() (Config, error) {
+	content, err := os.ReadFile(s.path())
+	if errors.Is(err, fs.ErrNotExist) {
+		return Config{}, ErrNotInstalled
+	}
+	if err != nil {
+		return Config{}, err
+	}
+	var config Config
+	if err := json.Unmarshal(content, &config); err != nil {
+		return Config{}, fmt.Errorf("read %s: %w", s.path(), err)
+	}
+	return config, nil
+}
+
+// Save writes the configuration and the password file.
+func (s Store) Save(config Config) error {
+	content, err := json.MarshalIndent(config, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := files.Write(s.PasswordFile(), []byte(config.Password+"\n"), 0o600); err != nil {
+		return err
+	}
+	return files.Write(s.path(), content, 0o600)
+}
+
+// New returns a configuration for media with fresh credentials for services.
+func New(media string, services []string) Config {
+	config := Config{Media: media, Password: rand.Text(), APIKeys: map[string]string{}}
+	config.AddKeys(services)
+	return config
+}
+
+// AddKeys generates a key for each service that has none, such as after an update.
+func (c *Config) AddKeys(services []string) {
+	for _, service := range services {
+		if c.APIKeys[service] == "" {
+			c.APIKeys[service] = newKey()
+		}
+	}
+}
+
+// newKey returns 32 hexadecimal digits, the only format every service accepts.
+func newKey() string {
+	key := make([]byte, 16)
+	rand.Read(key) // Never fails: crypto/rand crashes the program instead.
+	return hex.EncodeToString(key)
+}

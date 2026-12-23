@@ -2,9 +2,17 @@
 Description=projpira {{.Service.Name}}
 Requires=projpira-docker.service
 After=projpira-docker.service
+{{- range .Service.Needs}}
+Wants=projpira-{{.}}.service
+After=projpira-{{.}}.service
+{{- end}}
+{{- if .Service.NeedsMedia}}
+BindsTo={{.MediaMount}}
+After={{.MediaMount}}
+{{- end}}
 StopWhenUnneeded=yes
-StartLimitIntervalSec=10min
-StartLimitBurst=20
+StartLimitIntervalSec=1min
+StartLimitBurst=5
 
 [Service]
 Type=notify
@@ -12,4 +20,6 @@ Environment=DOCKER_HOST=unix://%t/docker.sock
 ExecStart={{.Binary}} run {{.Service.Name}}
 ExecStopPost={{.Compose}} stop {{.Service.Name}}
 Restart=on-failure
+RestartSec=2s
+RestartMode=direct
 TimeoutStartSec=3min

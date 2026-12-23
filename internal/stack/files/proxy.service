@@ -2,6 +2,7 @@
 Description=projpira {{.Service.Name}} connection proxy
 Requires=projpira-{{.Service.Name}}.service projpira-{{.Service.Name}}.socket
 After=projpira-{{.Service.Name}}.service projpira-{{.Service.Name}}.socket
+OnSuccess=projpira-{{.Service.Name}}-hold.service
 
 [Service]
 Type=notify
