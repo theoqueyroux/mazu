@@ -34,7 +34,11 @@ const (
 	episodeTitle = "The.Beverly.Hillbillies.S01E01.1080p.WEB-DL.AAC2.0.H.264-FIXTURE"
 )
 
-const subtitle = "1\n00:00:01,000 --> 00:10:00,000\nprojpira test subtitle\n"
+// The film comes with a French subtitle, so that Bazarr still has to find an English one.
+const (
+	bundledSubtitle = "1\n00:00:01,000 --> 00:10:00,000\nprojpira bundled subtitle\n"
+	foundSubtitle   = "1\n00:00:01,000 --> 00:10:00,000\nprojpira found subtitle\n"
+)
 
 // releases describes a film with files that must not all be imported, and a plain episode.
 func releases(video io.ReaderAt, size int64) []release {
@@ -46,7 +50,7 @@ func releases(video io.ReaderAt, size int64) []release {
 			tmdb:     10331,
 			files: []file{
 				{name: filmTitle + ".mkv", size: size, content: video},
-				textFile(filmTitle+".en.srt", subtitle),
+				textFile(filmTitle+".fr.srt", bundledSubtitle),
 				textFile("Codec.Setup.exe", "This is a harmless text file.\n"),
 			},
 		},

@@ -1,6 +1,7 @@
-// Command fixture is a Torznab indexer, a BitTorrent tracker and a seeder for tests. Its releases
-// carry the names of a real film and episode and the content of one generated video.
-// PUT /limit/<bytes per second> changes the upload limit while it runs; 0 removes it.
+// Command fixture is a Torznab indexer, a BitTorrent tracker, a seeder and two subtitle sites
+// for tests. Its releases carry the names of a real film and episode and the content of one
+// generated video. PUT /limit/<bytes per second> changes the upload limit while it runs;
+// 0 removes it.
 package main
 
 import (

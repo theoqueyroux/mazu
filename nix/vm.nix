@@ -14,6 +14,10 @@ in
   imports = [
     (modulesPath + "/virtualisation/qemu-vm.nix")
     (modulesPath + "/profiles/minimal.nix")
+    (import ./fixture-subtitles.nix {
+      inherit lib;
+      address = fixtureAddress;
+    })
   ];
 
   virtualisation = {
@@ -70,7 +74,7 @@ in
     }
   ];
   systemd.services.fixture = {
-    description = "Test indexer, tracker and seeder";
+    description = "Test indexer, tracker, seeder and subtitle sites";
     wantedBy = [ "multi-user.target" ];
     wants = [ "network-online.target" ];
     after = [ "network-online.target" ];

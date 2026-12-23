@@ -26,6 +26,7 @@ func newHandler(
 	mux.HandleFunc("GET /torrents/{hash}", s.download)
 	mux.HandleFunc("GET /announce", s.announce)
 	mux.HandleFunc("PUT /limit/{rate}", s.limit)
+	handleSubtitles(mux)
 	return mux
 }
 

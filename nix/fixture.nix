@@ -1,4 +1,4 @@
-# Test-only indexer, tracker and seeder; see test/fixture.
+# Test-only indexer, tracker, seeder and subtitle sites; see test/fixture.
 { buildGoModule, lib }:
 buildGoModule {
   pname = "projpira-fixture";
