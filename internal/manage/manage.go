@@ -144,6 +144,8 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Directories hold what the user changed with `systemctl edit`.
+	units = slices.DeleteFunc(units, func(path string) bool { return filepath.Ext(path) == ".d" })
 	owned := append(units, m.paths.compose(), m.paths.mounts, m.paths.binary)
 	if err := files.Remove(owned...); err != nil {
 		return err
