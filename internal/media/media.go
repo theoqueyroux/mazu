@@ -13,9 +13,6 @@ import (
 	"syscall"
 )
 
-// Marker is the file that proves the media disk is mounted: an empty mount point lacks it.
-const Marker = ".pira"
-
 // Directories below the media path. Imports hardlink from the first to the second.
 var directories = []string{
 	"downloads",
@@ -30,42 +27,33 @@ var directories = []string{
 // it starts: the first film would stay invisible until the next start.
 var libraries = []string{"library/movies", "library/series"}
 
-// Prepare checks path and creates pira's directories in it. It never creates path.
-func Prepare(path string) error {
+// Prepare checks path and creates pira's directories in it. It never creates path, and returns
+// the ID that CheckMounted expects there.
+func Prepare(path string) (id string, err error) {
 	if err := check(path); err != nil {
-		return err
+		return "", err
 	}
 	for _, name := range directories {
 		err := os.Mkdir(filepath.Join(path, name), 0o755)
 		if err != nil && !errors.Is(err, fs.ErrExist) {
-			return err
+			return "", err
 		}
+	}
+	if err := checkDirectories(path); err != nil {
+		return "", err
 	}
 	if err := checkSameFilesystem(path); err != nil {
-		return err
+		return "", err
 	}
 	for _, name := range libraries {
-		if err := os.WriteFile(filepath.Join(path, name, Marker), nil, 0o644); err != nil {
-			return err
+		if err := createMarker(filepath.Join(path, name), nil); err != nil {
+			return "", err
 		}
 	}
-	return os.WriteFile(filepath.Join(path, Marker), nil, 0o644)
-}
-
-// CheckMounted reports an error unless path is the directory that Prepare set up.
-func CheckMounted(path string) error {
-	if _, err := os.Stat(filepath.Join(path, Marker)); !errors.Is(err, fs.ErrNotExist) {
-		return err
+	if err := createMarker(path, []byte(rand.Text())); err != nil {
+		return "", err
 	}
-	point, err := configuredPoint(path)
-	if err != nil {
-		return err
-	}
-	if point == "" || point == "/" {
-		point = path
-	}
-	return fmt.Errorf("%s is not mounted, %s is missing there; run:\n  sudo mount %s",
-		path, Marker, point)
+	return readID(path)
 }
 
 func check(path string) error {
@@ -170,4 +158,20 @@ func device(path string) (uint64, error) {
 		return 0, err
 	}
 	return info.Sys().(*syscall.Stat_t).Dev, nil
+}
+
+// checkDirectories refuses links, which a hijacked service could make to have Docker mount
+// another directory of the user the next time.
+func checkDirectories(path string) error {
+	for _, name := range directories {
+		directory := filepath.Join(path, name)
+		info, err := os.Lstat(directory)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s must be a directory, not a link or a file", directory)
+		}
+	}
+	return nil
 }

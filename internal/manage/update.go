@@ -40,7 +40,7 @@ func (m *Manager) Update(ctx context.Context) error {
 		return errors.New("only some services have the new login, so pira cannot tell " +
 			"whether they are in use; run `pira install` to finish that change first")
 	}
-	if err := media.CheckMounted(configuration.Media); err != nil {
+	if err := media.CheckMounted(configuration.Media, configuration.MediaID); err != nil {
 		return err
 	}
 	lock, err := lockOperation()
@@ -89,7 +89,7 @@ func (m *Manager) undoInterrupted(ctx context.Context) error {
 			return m.undo(context.WithoutCancel(ctx))
 		})
 		if errors.Is(err, errBusy) {
-			return nil // A start has just proved it and it is in use already.
+			return m.confirm(update.Service) // It works: it is in use already.
 		}
 		return err
 	})
@@ -231,6 +231,15 @@ func (m *Manager) download(ctx context.Context, targets stack.Images) (stack.Ima
 func (m *Manager) replaceImage(
 	ctx context.Context, service stack.Service, target image.Image,
 ) error {
+	unfinished, err := m.loadPending()
+	if err != nil {
+		return err
+	}
+	if unfinished != nil {
+		// Its record is all that says which backup `pira update` has to put back.
+		return fmt.Errorf("%s was not updated, because %s first needs its backup; "+
+			"run `pira update` again", service.Name, unfinished.Service)
+	}
 	fmt.Fprintf(m.out, "Updating %s...\n", service.Name)
 	backup, err := m.backUp(ctx, service)
 	if err != nil {
@@ -295,6 +304,9 @@ func (m *Manager) removeUnused(ctx context.Context, service string, failed image
 }
 
 func (m *Manager) start(ctx context.Context, service string) error {
+	if err := m.checkMedia(service); err != nil {
+		return err
+	}
 	return m.compose(ctx, nil,
 		"up", "--detach", "--wait", "--wait-timeout", startTimeout, "--no-deps", service)
 }

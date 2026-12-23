@@ -132,10 +132,10 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (config
 		return config.Config{}, fmt.Errorf("media is already in %s and pira never moves it; "+
 			"run install without --media to keep that path", saved.Media)
 	}
-	if err := media.CheckMounted(saved.Media); err != nil {
+	if err := media.CheckMounted(saved.Media, saved.MediaID); err != nil {
 		return config.Config{}, err
 	}
-	if err := media.Prepare(saved.Media); err != nil {
+	if _, err := media.Prepare(saved.Media); err != nil {
 		return config.Config{}, err
 	}
 	saved.AddKeys()
@@ -151,10 +151,14 @@ func (m *Manager) createConfiguration(ctx context.Context, path string) (config.
 		path = asked
 	}
 	path = filepath.Clean(path)
-	if err := media.Prepare(path); err != nil {
+	if err := media.CheckOutside(path, m.paths.data); err != nil {
 		return config.Config{}, err
 	}
-	created := config.New(path)
+	id, err := media.Prepare(path)
+	if err != nil {
+		return config.Config{}, err
+	}
+	created := config.New(path, id)
 	return created, m.store.Save(created)
 }
 

@@ -59,12 +59,13 @@ func (m *Manager) checkIdle(ctx context.Context, clients clients, service string
 	if err != nil {
 		return err
 	}
-	if update != nil && update.Service == service {
-		return nil // Nobody can use a new version before it has proved itself.
-	}
+	unproven := update != nil && update.Service == service
 	ctx, cancel := context.WithTimeout(ctx, activityTimeout)
 	defer cancel()
 	state, err := clients.activity(ctx, service)
+	if err != nil && unproven {
+		return nil // Nothing can use a new version that does not even answer.
+	}
 	if err != nil {
 		return fmt.Errorf("%w, or at least did not say that it is idle: %w", errBusy, err)
 	}

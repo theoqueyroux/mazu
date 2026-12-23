@@ -14,7 +14,8 @@
 - Uninstall keeps the configuration volumes; media is never touched.
 - Sockets and services that need media are bound to its mount unit and `UpheldBy` it, so systemd
   closes them when the disk goes away and opens them when it returns, without polling.
-- A marker file on the media disk tells the real disk from an empty mount point.
+- A marker file with an ID on the media disk tells the real disk from an empty mount point and from
+  another disk. pira creates markers but never writes to a file that exists.
 - When the last connection ends, a hold unit keeps the service up until it reports being idle.
 - One account and one generated password serve every service; both stay in a file of mode 0600.
 - Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.
@@ -64,3 +65,8 @@
 - `run` waits for a lock while its service is updated; once that has stopped, connections wait.
 - `auth` never overlaps an update, so a rollback cannot bring back an old login.
 - `install` stops a service to apply changed files only when it is idle.
+- A service that woke only for another one is checked before that one lets it sleep.
+- Docker commands ignore the DOCKER_CONTEXT and COMPOSE_* of the shell: they could lead to root's
+  daemon.
+- The journal gets the status of a failed request, not its answer, which can repeat a password.
+- MCP starts exactly the release the user agreed to: if a new search differs, nothing starts.

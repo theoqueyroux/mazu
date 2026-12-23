@@ -17,6 +17,7 @@ StartLimitBurst=5
 [Service]
 Type=notify
 Environment=DOCKER_HOST=unix://%t/docker.sock
+UnsetEnvironment=DOCKER_CONTEXT PIRA_MEDIA
 ExecStart={{.Binary}} run {{.Service.Name}}
 ExecStopPost={{.Compose}} stop {{.Service.Name}}
 Restart=on-failure

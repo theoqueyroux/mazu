@@ -24,7 +24,9 @@ type Login struct{ Username, Password string }
 // Config survives every rerun of install. It holds secrets, so only its owner may read it.
 type Config struct {
 	Media string
-	Login Login
+	// MediaID tells the media disk from any other that is mounted in its place.
+	MediaID string
+	Login   Login
 	// APIKeys maps a service to the key pira generated for it.
 	APIKeys map[string]string
 	// PreviousLogin is set while the services change from it to Login.
@@ -77,9 +79,10 @@ func (s Store) Save(config Config) error {
 }
 
 // New returns a configuration for media with fresh credentials.
-func New(media string) Config {
+func New(media, mediaID string) Config {
 	config := Config{
 		Media:   media,
+		MediaID: mediaID,
 		Login:   Login{defaultUsername, rand.Text()},
 		APIKeys: map[string]string{},
 	}

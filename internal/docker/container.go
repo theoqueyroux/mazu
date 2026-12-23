@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -40,6 +41,9 @@ func (c *Client) Containers(ctx context.Context, project, service string) ([]Con
 	return containers, nil
 }
 
+// ErrNoContainer means that a service does not have exactly one container.
+var ErrNoContainer = errors.New("no single container")
+
 // WaitForExit blocks until the container of a Compose service exits and returns its code.
 func (c *Client) WaitForExit(ctx context.Context, project, service string) (int, error) {
 	containers, err := c.Containers(ctx, project, service)
@@ -47,7 +51,7 @@ func (c *Client) WaitForExit(ctx context.Context, project, service string) (int,
 		return 0, err
 	}
 	if len(containers) != 1 {
-		return 0, fmt.Errorf("found %d %s containers, want 1", len(containers), service)
+		return 0, fmt.Errorf("%w: found %d for %s", ErrNoContainer, len(containers), service)
 	}
 	var exit struct{ StatusCode int }
 	path := "/containers/" + containers[0].ID + "/wait"

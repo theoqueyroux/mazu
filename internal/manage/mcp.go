@@ -29,6 +29,8 @@ func (m *Manager) MCP(ctx context.Context) error {
 		States: func(ctx context.Context) ([]mcp.Service, error) {
 			return serviceStates(ctx, configuration)
 		},
-		CheckMedia: func() error { return media.CheckMounted(configuration.Media) },
+		CheckMedia: func() error {
+			return media.CheckMounted(configuration.Media, configuration.MediaID)
+		},
 	})
 }

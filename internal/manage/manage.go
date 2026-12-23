@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,10 +53,21 @@ func (m *Manager) compose(ctx context.Context, input io.Reader, args ...string) 
 	return nil
 }
 
+// dockerEnvironment leaves out what would lead Docker to another daemon, or Compose to other
+// files or another media path.
+func dockerEnvironment() []string {
+	environment := slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		return name == "DOCKER_HOST" || name == "DOCKER_CONTEXT" ||
+			strings.HasPrefix(name, "COMPOSE_") || strings.HasPrefix(name, "PIRA_")
+	})
+	return append(environment, "DOCKER_HOST="+docker.Host())
+}
+
 // docker runs the Docker CLI on the rootless daemon and returns what it prints.
 func (m *Manager) docker(ctx context.Context, input io.Reader, args ...string) (string, error) {
 	command := exec.CommandContext(ctx, "docker", args...)
-	command.Env = append(os.Environ(), "DOCKER_HOST="+docker.Host())
+	command.Env = dockerEnvironment()
 	command.Stdin = input
 	output, err := command.CombinedOutput()
 	if err != nil {
@@ -90,12 +102,29 @@ func (m *Manager) Up(ctx context.Context) error {
 
 // Down stops every service and stops listening, also after a reboot.
 func (m *Manager) Down(ctx context.Context) error {
+	lock, err := lockOperation()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	return m.down(ctx)
+}
+
+func (m *Manager) down(ctx context.Context) error {
 	units, err := m.wakers()
 	if err != nil {
 		return err
 	}
 	err = systemd.Run(ctx, append([]string{"disable", "--now"}, units...)...)
-	return errors.Join(err, systemd.Run(ctx, "stop", stack.DockerUnit))
+	if err := errors.Join(err, systemd.Run(ctx, "stop", stack.DockerUnit)); err != nil {
+		return err
+	}
+	// A service that was about to sleep may have made a timer since.
+	timers, err := m.timers()
+	if err != nil || len(timers) == 0 {
+		return err
+	}
+	return systemd.Run(ctx, append([]string{"disable", "--now"}, timers...)...)
 }
 
 // wakers lists every unit that can wake a service, now or at boot.
@@ -112,7 +141,7 @@ func isMediaSocket(unit string) bool {
 
 // reportMedia tells the user when the media disk is missing and returns whether it is there.
 func (m *Manager) reportMedia(configuration config.Config) bool {
-	err := media.CheckMounted(configuration.Media)
+	err := media.CheckMounted(configuration.Media, configuration.MediaID)
 	if err != nil {
 		fmt.Fprintf(m.out, "\nServices that need the media disk are off: %v\n", err)
 	}
@@ -132,7 +161,7 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if err := m.forgetAccess(ctx); err != nil {
 		return err
 	}
-	if err := m.Down(ctx); err != nil {
+	if err := m.down(ctx); err != nil {
 		return err
 	}
 	if err := m.whileHolding(ctx, func() error {
@@ -144,12 +173,10 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if err := systemd.Run(ctx, "stop", stack.DockerUnit); err != nil {
 		return err
 	}
-	units, err := filepath.Glob(filepath.Join(m.paths.units, "pira-*"))
+	units, err := m.ownUnits()
 	if err != nil {
 		return err
 	}
-	// Directories hold what the user changed with `systemctl edit`.
-	units = slices.DeleteFunc(units, func(path string) bool { return filepath.Ext(path) == ".d" })
 	owned := append(units, m.paths.compose(), m.paths.mounts, m.paths.binary)
 	if err := files.Remove(owned...); err != nil {
 		return err
@@ -160,6 +187,20 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	_, err = fmt.Fprintf(m.out, "Removed. The service configuration stays in Docker volumes "+
 		"and %s, and your media was not touched.\n", m.paths.data)
 	return err
+}
+
+// ownUnits lists the files of every unit that pira made, and no other with a similar name.
+func (m *Manager) ownUnits() ([]string, error) {
+	units, err := stack.Units(stack.Host{})
+	if err != nil {
+		return nil, err
+	}
+	timers, err := m.timers()
+	names := slices.AppendSeq(timers, maps.Keys(units))
+	for i, name := range names {
+		names[i] = filepath.Join(m.paths.units, name)
+	}
+	return names, err
 }
 
 // clearFailures also resets how often the units started lately.

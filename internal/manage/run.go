@@ -2,10 +2,12 @@ package manage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"time"
 
+	"github.com/theoqueyroux/pira/internal/api"
 	"github.com/theoqueyroux/pira/internal/docker"
 	"github.com/theoqueyroux/pira/internal/media"
 	"github.com/theoqueyroux/pira/internal/stack"
@@ -18,9 +20,6 @@ const startExtension = 3 * time.Minute
 // Run starts the container of service and stays until it exits, so that systemd sees a
 // crash. It returns nil when ctx ends; the unit then stops the container.
 func (m *Manager) Run(ctx context.Context, service string) error {
-	if err := m.checkMedia(service); err != nil {
-		return err
-	}
 	if err := m.startAlone(ctx, service); err != nil {
 		return err
 	}
@@ -28,7 +27,7 @@ func (m *Manager) Run(ctx context.Context, service string) error {
 		return err
 	}
 	go m.syncIndexers(ctx, service)
-	code, err := docker.NewClient().WaitForExit(ctx, stack.Project, service)
+	code, err := m.waitForExit(ctx, service)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -36,6 +35,24 @@ func (m *Manager) Run(ctx context.Context, service string) error {
 		return err
 	}
 	return fmt.Errorf("%s exited on its own with code %d", service, code)
+}
+
+// waitForExit asks again after a failed request, which does not mean that the container is
+// gone: returning would stop it. It gives up when Docker itself answers with an error.
+func (m *Manager) waitForExit(ctx context.Context, service string) (int, error) {
+	for {
+		code, err := docker.NewClient().WaitForExit(ctx, stack.Project, service)
+		_, refused := errors.AsType[*api.StatusError](err)
+		if err == nil || refused || errors.Is(err, docker.ErrNoContainer) {
+			return code, err
+		}
+		fmt.Fprintf(m.out, "lost sight of the %s container, looking again: %v\n", service, err)
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(retryInterval):
+		}
+	}
 }
 
 // syncIndexers must not keep service from running, since it can work with the indexers it has.
@@ -58,6 +75,10 @@ func (m *Manager) startAlone(ctx context.Context, service string) error {
 		return err
 	}
 	defer lock.Close()
+	// Checked last, because the lock may take long and the disk can go away meanwhile.
+	if err := m.checkMedia(service); err != nil {
+		return err
+	}
 	if err := m.checkRestored(service); err != nil {
 		return err
 	}
@@ -77,7 +98,7 @@ func (m *Manager) checkMedia(service string) error {
 	if err != nil {
 		return err
 	}
-	return media.CheckMounted(configuration.Media)
+	return media.CheckMounted(configuration.Media, configuration.MediaID)
 }
 
 // Knock opens and closes one connection to the proxy of service.
