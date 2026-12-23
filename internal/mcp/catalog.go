@@ -38,6 +38,7 @@ type offer struct {
 // catalog is what the tools need from Radarr for films and from Sonarr for series.
 type catalog interface {
 	service() string
+	// find returns up to maxMatches titles.
 	find(ctx context.Context, text string) ([]match, error)
 	// open adds the title to the library unless it is there.
 	open(ctx context.Context, wanted target) (title, error)
@@ -71,14 +72,43 @@ func (films) service() string { return "radarr" }
 
 func (f films) find(ctx context.Context, text string) ([]match, error) {
 	movies, err := f.Lookup(ctx, text)
-	matches := make([]match, len(movies))
-	for i, movie := range movies {
+	if err != nil {
+		return nil, err
+	}
+	matches := make([]match, min(len(movies), maxMatches))
+	for i := range matches {
+		movie := movies[i]
 		matches[i] = match{
-			Kind: film, ID: movie.TMDBID, Year: movie.Year, InLibrary: movie.ID > 0,
+			Kind: film, ID: movie.TMDBID, Year: movie.Year, Library: isAbsent,
 			Title: movie.Title, Overview: shorten(movie.Overview),
 		}
+		if movie.ID > 0 {
+			if matches[i].Library, err = f.presence(ctx, movie.ID); err != nil {
+				return nil, err
+			}
+		}
 	}
-	return matches, err
+	return matches, nil
+}
+
+// presence asks for the film itself, as a lookup does not tell whether it has a file.
+func (f films) presence(ctx context.Context, movieID int) (presence, error) {
+	// The queue is read first: a download that leaves it meanwhile shows up as a file.
+	queue, err := f.Queue(ctx)
+	if err != nil {
+		return "", err
+	}
+	movie, err := f.Movie(ctx, movieID)
+	switch {
+	case err != nil:
+		return "", err
+	case movie.HasFile:
+		return isPresent, nil
+	case slices.ContainsFunc(queue, func(q servarr.QueueItem) bool { return q.MovieID == movieID }):
+		return isComing, nil
+	default:
+		return isAdded, nil
+	}
 }
 
 func (f films) open(ctx context.Context, wanted target) (title, error) {
@@ -141,14 +171,54 @@ func (shows) service() string { return "sonarr" }
 
 func (s shows) find(ctx context.Context, text string) ([]match, error) {
 	found, err := s.Lookup(ctx, text)
-	matches := make([]match, len(found))
-	for i, show := range found {
+	if err != nil {
+		return nil, err
+	}
+	matches := make([]match, min(len(found), maxMatches))
+	for i := range matches {
+		show := found[i]
 		matches[i] = match{
-			Kind: series, ID: show.TVDBID, Year: show.Year, InLibrary: show.ID > 0,
+			Kind: series, ID: show.TVDBID, Year: show.Year, Library: isAbsent,
 			Seasons: seasonNumbers(show), Title: show.Title, Overview: shorten(show.Overview),
 		}
+		if show.ID > 0 {
+			matches[i].Library, matches[i].Present, err = s.presence(ctx, show.ID)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
-	return matches, err
+	return matches, nil
+}
+
+// presence asks for the series itself, as a lookup does not count its files.
+func (s shows) presence(ctx context.Context, seriesID int) (presence, []season, error) {
+	// The queue is read first: a download that leaves it meanwhile shows up as a file.
+	queue, err := s.Queue(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	show, err := s.Series(ctx, seriesID)
+	if err != nil {
+		return "", nil, err
+	}
+	overall, seasons := isAdded, []season{}
+	for _, known := range show.Seasons {
+		coming := slices.ContainsFunc(queue, func(q servarr.QueueItem) bool {
+			return q.SeriesID == seriesID && q.SeasonNumber == known.Number
+		})
+		files := known.Statistics.Files
+		if files == 0 && !coming {
+			continue
+		}
+		seasons = append(seasons, season{known.Number, files, known.Statistics.Episodes, coming})
+		if files > 0 {
+			overall = isPresent
+		} else if overall == isAdded {
+			overall = isComing
+		}
+	}
+	return overall, seasons, nil
 }
 
 func seasonNumbers(show servarr.Series) []int {

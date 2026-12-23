@@ -25,13 +25,32 @@ type searchOutput struct {
 }
 
 type match struct {
-	Kind      kind              `json:"kind"`
-	ID        int               `json:"id" jsonschema:"for download, with the same kind"`
-	Year      int               `json:"year,omitempty"`
-	InLibrary bool              `json:"in_library" jsonschema:"known there, with or without video"`
-	Seasons   []int             `json:"seasons,omitempty" jsonschema:"season 0 holds specials"`
-	Title     servarr.Untrusted `json:"untrusted_title"`
-	Overview  servarr.Untrusted `json:"untrusted_overview,omitempty"`
+	Kind     kind              `json:"kind"`
+	ID       int               `json:"id" jsonschema:"for download, with the same kind"`
+	Year     int               `json:"year,omitempty"`
+	Library  presence          `json:"library" jsonschema:"added: known there, but without video"`
+	Seasons  []int             `json:"seasons,omitempty" jsonschema:"season 0 holds specials"`
+	Present  []season          `json:"seasons_present,omitempty" jsonschema:"what the user has"`
+	Title    servarr.Untrusted `json:"untrusted_title"`
+	Overview servarr.Untrusted `json:"untrusted_overview,omitempty"`
+}
+
+// presence is what the library has of a title.
+type presence string
+
+const (
+	isAbsent  presence = "no"
+	isAdded   presence = "added"
+	isComing  presence = "downloading"
+	isPresent presence = "has_video"
+)
+
+// season is one that has videos or gets some.
+type season struct {
+	Number      int  `json:"season"`
+	Videos      int  `json:"videos"`
+	Episodes    int  `json:"episodes" jsonschema:"includes those that have not aired"`
+	Downloading bool `json:"downloading,omitempty"`
 }
 
 func (s *server) search(ctx context.Context, in searchInput) (searchOutput, error) {
@@ -71,7 +90,6 @@ func (s *server) find(ctx context.Context, from catalog, text string) ([]match, 
 	if err != nil {
 		return nil, failed(from.service(), "search", err)
 	}
-	matches = matches[:min(len(matches), maxMatches)]
 	for _, m := range matches {
 		s.matches.Store(target{kind: m.Kind, id: m.ID}, m)
 	}

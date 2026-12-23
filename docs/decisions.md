@@ -117,4 +117,6 @@
   season of the series is there, on its way or still proposed.
 - Radarr and Sonarr search, filter and rank; mazu only takes the first release with the quality and
   audio that the user chose. For that search the title has a profile that accepts every quality.
+- A search tells a video from a title that is only added: a declined or failed download can leave
+  one without video. That takes one more request for each match that the library knows.
 - A choice of subtitles is a tag on the title, which Bazarr follows by itself after the import.

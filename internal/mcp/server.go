@@ -106,8 +106,9 @@ func (s *server) protocol() *mcp.Server {
 	})
 	no, yes := new(false), new(true)
 	addTool(protocol, &mcp.Tool{
-		Name:        "search",
-		Description: "Find films and series by text. Gives the id that the other tools take.",
+		Name: "search",
+		Description: "Find films and series by text, and what the user has of them. Gives the id " +
+			"that the other tools take.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: yes},
 	}, plain(s.search))
 	addTool(protocol, &mcp.Tool{

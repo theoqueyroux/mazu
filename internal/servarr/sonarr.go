@@ -38,8 +38,12 @@ type Series struct {
 
 // Season is one season of a series. Number 0 holds the specials.
 type Season struct {
-	Number    int `json:"seasonNumber"`
-	Monitored bool
+	Number     int `json:"seasonNumber"`
+	Monitored  bool
+	Statistics struct { // Only Series fills it, for a series in the library.
+		Files    int `json:"episodeFileCount"`
+		Episodes int `json:"totalEpisodeCount"`
+	}
 }
 
 // Episode is one episode of a series in the library.
