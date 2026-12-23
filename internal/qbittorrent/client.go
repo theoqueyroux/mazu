@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -17,11 +16,8 @@ import (
 	"github.com/theoqueyroux/mazu/internal/api"
 )
 
-const (
-	// trustedHost passes qBittorrent's host check, whose port check a published port fails.
-	trustedHost  = "localhost"
-	maxErrorBody = 512
-)
+// trustedHost passes qBittorrent's host check, whose port check a published port fails.
+const trustedHost = "localhost"
 
 // Client calls one qBittorrent. Its session renews itself, so it can be kept.
 type Client struct {
@@ -142,28 +138,7 @@ func (c *Client) call(
 	if err != nil {
 		return err
 	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return statusError(method, endpoint, response)
-	}
-	if result == nil {
-		return nil
-	}
-	if err := json.NewDecoder(response.Body).Decode(result); err != nil {
-		return fmt.Errorf("%s %s: decode: %w", method, endpoint, err)
-	}
-	return nil
-}
-
-func statusError(method, endpoint string, response *http.Response) error {
-	text, err := io.ReadAll(io.LimitReader(response.Body, maxErrorBody))
-	if err != nil {
-		return fmt.Errorf("%s %s: %s: %w", method, endpoint, response.Status, err)
-	}
-	return &api.StatusError{
-		Method: method, Path: endpoint, Code: response.StatusCode,
-		Body: strings.TrimSpace(string(text)),
-	}
+	return api.Decode(method, endpoint, response, result)
 }
 
 // sessionReset is longer than qBittorrent takes, after it accepts a new login, to end every

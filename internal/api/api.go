@@ -61,6 +61,11 @@ func (c *Client) Do(ctx context.Context, method, path string, body, result any) 
 	if err != nil {
 		return err
 	}
+	return Decode(method, path, response, result)
+}
+
+// Decode checks the status of response and reads its JSON into result, which may be nil.
+func Decode(method, path string, response *http.Response, result any) error {
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		return statusError(method, path, response)
