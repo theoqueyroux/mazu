@@ -1,6 +1,7 @@
 package manage
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"errors"
@@ -49,7 +50,7 @@ func (m *Manager) backUp(ctx context.Context, service stack.Service) (string, er
 	if err := files.Rename(partial, backup); err != nil {
 		return "", err
 	}
-	return backup, m.removeOldBackups(service.Name)
+	return backup, m.removeOldBackups(service.Name, backup)
 }
 
 func (m *Manager) fillBackup(ctx context.Context, service stack.Service, directory string) error {
@@ -126,21 +127,34 @@ func archiveConfig(ctx context.Context, service stack.Service, path string) erro
 	return archive.Sync()
 }
 
-// checkComplete looks for the two empty blocks that end a tar archive, since Docker cannot
-// report an error once it has begun to send one.
+// checkComplete reads every entry and looks for the two empty blocks at the end, since Docker
+// cannot report an error once it has begun to send an archive.
 func checkComplete(archive *os.File) error {
+	incomplete := errors.New("the archive from Docker is incomplete; to see why, run:\n" +
+		"  journalctl --user --unit docker.service")
 	end := make([]byte, 1024)
 	if _, err := archive.Seek(-int64(len(end)), io.SeekEnd); err != nil {
-		return fmt.Errorf("the archive is empty: %w", err)
+		return errors.Join(incomplete, err)
 	}
 	if _, err := io.ReadFull(archive, end); err != nil {
 		return err
 	}
 	if !bytes.Equal(end, make([]byte, len(end))) {
-		return errors.New("the archive from Docker is incomplete; to see why, run:\n" +
-			"  journalctl --user --unit docker.service")
+		return incomplete
 	}
-	return nil
+	if _, err := archive.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	entries := tar.NewReader(archive)
+	for {
+		_, err := entries.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return errors.Join(incomplete, err)
+		}
+	}
 }
 
 func containerName(service string) string { return stack.Project + "-" + service + "-1" }
@@ -152,12 +166,14 @@ func (m *Manager) listBackups(service string) ([]string, error) {
 	return backups, err
 }
 
-func (m *Manager) removeOldBackups(service string) error {
+// removeOldBackups keeps current whatever its time says, since the clock may have gone back.
+func (m *Manager) removeOldBackups(service, current string) error {
 	backups, err := m.listBackups(service)
 	if err != nil {
 		return err
 	}
-	for len(backups) > keptBackups {
+	backups = slices.DeleteFunc(backups, func(backup string) bool { return backup == current })
+	for len(backups) >= keptBackups {
 		if err := os.RemoveAll(backups[0]); err != nil {
 			return err
 		}
