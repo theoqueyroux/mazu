@@ -53,6 +53,14 @@ func (m *Manager) changeLogin(
 			return err
 		}
 	}
+	clients, err := newClients(configuration)
+	if err != nil {
+		return err
+	}
+	err = clients.jellyfin.CheckNameFree(ctx, configuration.Login.Username, login.Username)
+	if err != nil {
+		return err
+	}
 	previous := configuration.Login
 	configuration.Login, configuration.PreviousLogin = login, &previous
 	if err := m.store.Save(configuration); err != nil {

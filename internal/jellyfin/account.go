@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // RenameAccount gives the account called from the name to and a new password. It accepts
@@ -39,6 +40,20 @@ func findUser(users []map[string]any, name string) map[string]any {
 	for _, user := range users {
 		if user["Name"] == name {
 			return user
+		}
+	}
+	return nil
+}
+
+// CheckNameFree reports an error if another account than from is called to already.
+func (c *Client) CheckNameFree(ctx context.Context, from, to string) error {
+	var users []struct{ Name string }
+	if err := c.api.Get(ctx, "/Users", &users); err != nil {
+		return err
+	}
+	for _, user := range users {
+		if strings.EqualFold(user.Name, to) && !strings.EqualFold(user.Name, from) {
+			return fmt.Errorf("another Jellyfin user is called %s; choose another name", to)
 		}
 	}
 	return nil
