@@ -49,6 +49,7 @@ var Services = []Service{
 		Name: "bazarr", Port: 6767, NeedsMedia: true,
 		Needs: []string{"radarr", "sonarr"},
 	},
+	{Name: "jellyfin", Port: 8096, NeedsMedia: true},
 }
 
 // ContainerPort is the loopback port Docker publishes for the socket proxy.
