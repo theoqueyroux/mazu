@@ -120,54 +120,39 @@ func ComposeFile() ([]byte, error) { return files.ReadFile("files/compose.yaml")
 
 // Units renders every systemd unit, keyed by file name.
 func Units(host Host) (map[string][]byte, error) {
-	units := make(map[string][]byte, 2+5*len(Services))
-	for unit, name := range map[string]string{
-		DockerUnit: "docker.service",
-		SettleUnit: "settle.service",
-	} {
-		if err := render(units, unit, name, host, Service{}); err != nil {
-			return nil, err
-		}
+	type unitTemplate struct {
+		name    string
+		service Service
+	}
+	specs := map[string]unitTemplate{
+		DockerUnit: {name: "docker.service"},
+		SettleUnit: {name: "settle.service"},
 	}
 	for _, s := range Services {
-		for unit, name := range unitTemplates(s) {
-			if err := render(units, unit, name, host, s); err != nil {
-				return nil, err
-			}
+		specs[s.Unit()] = unitTemplate{"service.service", s}
+		specs[s.Socket()] = unitTemplate{"service.socket", s}
+		if s.Client != "" {
+			specs[s.Proxy()] = unitTemplate{"gate.service", s}
+			continue
 		}
+		specs[s.Proxy()] = unitTemplate{"proxy.service", s}
+		specs[s.HoldUnit()] = unitTemplate{"hold.service", s}
+		specs["mazu-"+s.Name+"-check.service"] = unitTemplate{"check.service", s}
+	}
+
+	units := make(map[string][]byte, len(specs))
+	for unit, spec := range specs {
+		var text bytes.Buffer
+		data := struct {
+			Host
+			Service Service
+		}{host, spec.service}
+		if err := templates.ExecuteTemplate(&text, spec.name, data); err != nil {
+			return nil, fmt.Errorf("render %s: %w", unit, err)
+		}
+		units[unit] = text.Bytes()
 	}
 	return units, nil
-}
-
-// unitTemplates maps the units of a service to their templates.
-func unitTemplates(s Service) map[string]string {
-	if s.Client != "" {
-		return map[string]string{
-			s.Unit():   "service.service",
-			s.Socket(): "service.socket",
-			s.Proxy():  "gate.service",
-		}
-	}
-	return map[string]string{
-		s.Unit():                            "service.service",
-		s.Socket():                          "service.socket",
-		"mazu-" + s.Name + "-check.service": "check.service",
-		s.HoldUnit():                        "hold.service",
-		s.Proxy():                           "proxy.service",
-	}
-}
-
-func render(units map[string][]byte, unit, name string, host Host, service Service) error {
-	var text bytes.Buffer
-	data := struct {
-		Host
-		Service Service
-	}{host, service}
-	if err := templates.ExecuteTemplate(&text, name, data); err != nil {
-		return fmt.Errorf("render %s: %w", unit, err)
-	}
-	units[unit] = text.Bytes()
-	return nil
 }
 
 // ByName returns the service called name. Names are constants, so a wrong one is a bug.
