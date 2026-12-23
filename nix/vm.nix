@@ -29,13 +29,17 @@ in
     emptyDiskImages = [
       {
         size = 10 * 1024;
-        driveConfig.deviceExtraOpts.serial = "media";
+        driveConfig.deviceExtraOpts = {
+          id = "media"; # Lets a test change the serial number, which hides the disk.
+          serial = "media";
+        };
       }
     ];
     fileSystems."/mnt/media" = {
       device = "/dev/disk/by-id/virtio-media";
       fsType = "ext4";
       autoFormat = true;
+      options = [ "nofail" ]; # A server has to boot without its media disk.
     };
   };
 
@@ -60,11 +64,13 @@ in
     hashedPassword = "";
   };
 
-  # Runs at boot, after the disk is mounted, so it never writes to the empty mount point.
-  systemd.tmpfiles.settings.media."/mnt/media/projpira".d = {
-    user = "tester";
-    group = "users";
-    mode = "0755";
+  # Follows the mount, so it never writes to the empty mount point.
+  systemd.services.media-folder = {
+    wantedBy = [ "mnt-media.mount" ];
+    after = [ "mnt-media.mount" ];
+    unitConfig.ConditionPathIsMountPoint = "/mnt/media";
+    serviceConfig.Type = "oneshot";
+    script = "install -d -o tester -g users /mnt/media/projpira";
   };
 
   networking.interfaces.lo.ipv4.addresses = [
