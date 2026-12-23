@@ -17,7 +17,7 @@ const (
 
 // choices are the answers that the user can pick. The first of each is the usual one.
 type choices struct {
-	Quality   []string `json:"quality" jsonschema:"with the release that Radarr or Sonarr prefer"`
+	Quality   []string `json:"quality" jsonschema:"sizes are for the first audio"`
 	Audio     []string `json:"audio" jsonschema:"a guess from the names of the releases"`
 	Subtitles []string `json:"subtitles" jsonschema:"looked for after the import; may not exist"`
 }
@@ -39,7 +39,7 @@ func audioName(answer string) string {
 
 func (p proposal) choices() choices {
 	all := choices{Audio: []string{anyAudio}, Subtitles: subtitles()}
-	for _, quality := range p.qualities("") {
+	for _, quality := range p.shown() {
 		all.Quality = append(all.Quality, quality.label)
 	}
 	var spoken []string
@@ -50,14 +50,36 @@ func (p proposal) choices() choices {
 	}
 	slices.Sort(spoken)
 	all.Audio = append(all.Audio, slices.Compact(spoken)...)
-	// What is first in each has to exist together, so that a yes to the form is enough.
-	if p.offered(p.qualities("")[0], p.first.Audio) {
-		putFirst(all.Audio, p.first.Audio)
-	} else if spoken := p.qualities(p.said.Audio); p.said.Audio != "" && len(spoken) > 0 {
-		putFirst(all.Audio, p.said.Audio)
+	audio := p.usualAudio()
+	putFirst(all.Audio, audio)
+	if spoken := p.qualities(audioName(audio)); !p.offered(p.qualities("")[0], audio) {
 		putFirst(all.Quality, p.labelOf(spoken[0]))
 	}
 	putFirst(all.Subtitles, p.first.Subtitles)
+	return all
+}
+
+// usualAudio is what the form has first. It has to exist together with the first quality, so that
+// a yes to the form is enough; if the user said it, the quality follows instead.
+func (p proposal) usualAudio() string {
+	if p.offered(p.qualities("")[0], p.first.Audio) {
+		return p.first.Audio
+	}
+	if p.said.Audio != "" && len(p.qualities(p.said.Audio)) > 0 {
+		return p.said.Audio
+	}
+	return anyAudio
+}
+
+// shown has every quality, described by the releases with the usual audio where there are any.
+func (p proposal) shown() []quality {
+	all, spoken := p.qualities(""), p.qualities(audioName(p.usualAudio()))
+	for i, q := range all {
+		at := slices.IndexFunc(spoken, func(s quality) bool { return s.resolution == q.resolution })
+		if at >= 0 {
+			all[i] = spoken[at]
+		}
+	}
 	return all
 }
 
@@ -76,9 +98,9 @@ func (p proposal) offered(q quality, audio string) bool {
 	})
 }
 
-// labelOf names a quality as the choices do, which hold any audio.
+// labelOf names a quality as the choices do.
 func (p proposal) labelOf(q quality) string {
-	all := p.qualities("")
+	all := p.shown()
 	return all[slices.IndexFunc(all, func(other quality) bool {
 		return other.resolution == q.resolution
 	})].label
@@ -159,7 +181,7 @@ type quality struct {
 
 // named finds one of the choices, or nothing.
 func (p proposal) named(label string) quality {
-	for _, q := range p.qualities("") {
+	for _, q := range p.shown() {
 		if q.label == label {
 			return q
 		}
@@ -197,11 +219,9 @@ func (p proposal) qualities(audio string) []quality {
 
 func (p proposal) label(resolution int, offers []offer) string {
 	size, seeders, over := int64(0), offers[0].Seeders, ""
-	episodes := 0
 	for _, o := range offers {
 		size += o.Size
 		seeders = min(seeders, o.Seeders)
-		episodes += len(o.episodes)
 		if o.over(p.usual.MaxBytes()) {
 			over = ", over the size limit"
 		}
@@ -211,7 +231,7 @@ func (p proposal) label(resolution int, offers []offer) string {
 		name = servarr.Preference{Resolution: resolution}.Quality()
 	}
 	if p.wanted.kind == series {
-		name += fmt.Sprintf(", %d episodes", episodes)
+		name += fmt.Sprintf(", %d episodes", countEpisodes(offers))
 	}
 	if len(offers) == 1 {
 		return fmt.Sprintf("%s: %s, %d seeders%s", name, formatSize(size), seeders, over)
@@ -220,11 +240,40 @@ func (p proposal) label(resolution int, offers []offer) string {
 		name, formatSize(size), len(offers), seeders, over)
 }
 
-// best takes the first release of each episode that is no better than resolution, since Radarr
-// and Sonarr list the best first.
+// best covers the most episodes with releases that are no better than resolution. Among equals it
+// takes the first of each episode, since Radarr and Sonarr list the best first.
 func best(offers []offer, resolution int, audio string) []offer {
-	var chosen []offer
+	chosen := fill(nil, offers, resolution, audio)
+	most := countEpisodes(chosen)
+	for _, pack := range offers {
+		// A lower one alone would not be what the label says.
+		if len(pack.episodes) < 2 || pack.Quality.Resolution != resolution || !pack.speaks(audio) {
+			continue
+		}
+		around := fill([]offer{pack}, offers, resolution, audio)
+		if count := countEpisodes(around); count > most {
+			chosen, most = around, count
+		}
+	}
+	return chosen
+}
+
+func countEpisodes(offers []offer) int {
+	count := 0
+	for _, o := range offers {
+		count += len(o.episodes)
+	}
+	return count
+}
+
+// fill adds the first release of each episode that chosen lacks.
+func fill(chosen, offers []offer, resolution int, audio string) []offer {
 	covered := map[int]bool{}
+	for _, o := range chosen {
+		for _, number := range o.episodes {
+			covered[number] = true
+		}
+	}
 	for _, o := range offers {
 		overlaps := slices.ContainsFunc(o.episodes, func(number int) bool {
 			return covered[number]
@@ -269,9 +318,6 @@ func (p proposal) pick(c choice) ([]offer, *bazarr.Language, error) {
 
 // pickOffers does not replace the quality that the user chose with another to get the audio.
 func (p proposal) pickOffers(wanted quality, audio string) ([]offer, error) {
-	if audio == "" {
-		return wanted.offers, nil
-	}
 	text := "no release has that quality with that audio, so nothing was started. " +
 		"With that audio there is:"
 	for _, quality := range p.qualities(audio) {

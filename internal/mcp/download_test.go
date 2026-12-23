@@ -115,6 +115,40 @@ func TestPick(t *testing.T) {
 	}
 }
 
+func TestPickCoversTheSeason(t *testing.T) {
+	better := newOffer("better", false, 2)
+	better.Quality.Resolution = 2160
+	p := proposal{wanted: target{kind: series, season: 1}, offers: []offer{
+		better, newOffer("two", false, 2), newOffer("pack", false, 1, 2, 3),
+		newOffer("other pack", false, 1, 2, 3), newOffer("one", false, 1),
+	}}
+	for resolution, want := range map[int]string{1080: "pack", 2160: "better one"} {
+		var got []string
+		for _, o := range best(p.offers, resolution, "") {
+			got = append(got, o.GUID)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%d: got %v, want %s", resolution, got, want)
+		}
+	}
+}
+
+func TestTheFormShowsTheSizeOfItsAudio(t *testing.T) {
+	small, large := newOffer("small", false, 0), newOffer("large", false, 0)
+	small.Size, small.Languages = 2e9, []servarr.Language{{Name: "English"}}
+	large.Size, large.Languages = 12e9, []servarr.Language{{Name: "French"}}
+	p := proposal{offers: []offer{small, large}, first: servarr.Choice{Audio: "French"}}
+	if label := p.choices().Quality[0]; !strings.Contains(label, "12.0 GB") {
+		t.Errorf("got %q first", label)
+	}
+	if chosen, _, err := p.pick(choice{}); err != nil || chosen[0].GUID != "large" {
+		t.Errorf("got %v, %v", chosen, err)
+	}
+	if chosen, _, err := p.pick(choice{Audio: anyAudio}); err != nil || chosen[0].GUID != "small" {
+		t.Errorf("got %v, %v for any audio", chosen, err)
+	}
+}
+
 func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
 	add := func(resolution int, audio string) offer {
 		o := newOffer(audio, false, 0)
