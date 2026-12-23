@@ -2,14 +2,10 @@
 package docker
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -66,59 +62,4 @@ func (c *Client) ForeignContainers(ctx context.Context, project string) ([]strin
 		}
 	}
 	return foreign, nil
-}
-
-// WaitForExit blocks until the container of a Compose service exits and returns its code.
-func (c *Client) WaitForExit(ctx context.Context, project, service string) (int, error) {
-	filter, err := json.Marshal(map[string][]string{"label": {
-		composeProjectLabel + "=" + project,
-		composeServiceLabel + "=" + service,
-	}})
-	if err != nil {
-		return 0, err
-	}
-	var containers []struct{ ID string }
-	query := url.Values{"all": {"true"}, "filters": {string(filter)}}
-	if err := c.api.Get(ctx, "/containers/json?"+query.Encode(), &containers); err != nil {
-		return 0, fmt.Errorf("find the %s container: %w", service, err)
-	}
-	if len(containers) != 1 {
-		return 0, fmt.Errorf("found %d %s containers, want 1", len(containers), service)
-	}
-	var exit struct{ StatusCode int }
-	path := "/containers/" + containers[0].ID + "/wait"
-	if err := c.api.Do(ctx, http.MethodPost, path, nil, &exit); err != nil {
-		return 0, fmt.Errorf("wait for the %s container: %w", service, err)
-	}
-	return exit.StatusCode, nil
-}
-
-// Extract unpacks a tar archive into directory of a container unless marker exists there.
-func (c *Client) Extract(
-	ctx context.Context, container, directory, marker string, archive []byte,
-) error {
-	path := "/containers/" + container + "/archive?path=" + url.QueryEscape(directory)
-	exists := "/containers/" + container + "/archive?path=" + url.QueryEscape(marker)
-	err := c.api.Do(ctx, http.MethodHead, exists, nil, nil)
-	if err == nil {
-		return nil
-	}
-	if missing, ok := errors.AsType[*api.StatusError](err); !ok || missing.Code != 404 {
-		return fmt.Errorf("look for %s in %s: %w", marker, container, err)
-	}
-	request, err := http.NewRequestWithContext(
-		ctx, http.MethodPut, c.api.BaseURL+path, bytes.NewReader(archive))
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Content-Type", "application/x-tar")
-	response, err := c.api.HTTP.Do(request)
-	if err != nil {
-		return fmt.Errorf("copy files into %s: %w", container, err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("copy files into %s: %s", container, response.Status)
-	}
-	return nil
 }

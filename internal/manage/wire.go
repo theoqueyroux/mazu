@@ -35,7 +35,7 @@ func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Conf
 		return err
 	}
 	return docker.NewClient().Extract(ctx, stack.Project+"-qbittorrent-1",
-		"/config", "/config/qBittorrent/qBittorrent.conf", archive)
+		"/config", "/config/qBittorrent/qBittorrent.conf", bytes.NewReader(archive))
 }
 
 func (m *Manager) setUpJellyfin(ctx context.Context, configuration config.Config) error {

@@ -1,0 +1,58 @@
+package docker
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+)
+
+const composeHashLabel = "com.docker.compose.config-hash"
+
+// Container is the container of a Compose service, running or not.
+type Container struct {
+	ID     string
+	State  string
+	Labels map[string]string
+}
+
+// Running reports whether the container's process exists.
+func (c Container) Running() bool { return c.State == "running" }
+
+// ConfigHash is Compose's hash of the definition that the container was created from.
+func (c Container) ConfigHash() string { return c.Labels[composeHashLabel] }
+
+// Containers returns the container of a Compose service, or none before its first start.
+func (c *Client) Containers(ctx context.Context, project, service string) ([]Container, error) {
+	filter, err := json.Marshal(map[string][]string{"label": {
+		composeProjectLabel + "=" + project,
+		composeServiceLabel + "=" + service,
+	}})
+	if err != nil {
+		return nil, err
+	}
+	var containers []Container
+	query := url.Values{"all": {"true"}, "filters": {string(filter)}}
+	if err := c.api.Get(ctx, "/containers/json?"+query.Encode(), &containers); err != nil {
+		return nil, fmt.Errorf("find the %s container: %w", service, err)
+	}
+	return containers, nil
+}
+
+// WaitForExit blocks until the container of a Compose service exits and returns its code.
+func (c *Client) WaitForExit(ctx context.Context, project, service string) (int, error) {
+	containers, err := c.Containers(ctx, project, service)
+	if err != nil {
+		return 0, err
+	}
+	if len(containers) != 1 {
+		return 0, fmt.Errorf("found %d %s containers, want 1", len(containers), service)
+	}
+	var exit struct{ StatusCode int }
+	path := "/containers/" + containers[0].ID + "/wait"
+	if err := c.api.Do(ctx, http.MethodPost, path, nil, &exit); err != nil {
+		return 0, fmt.Errorf("wait for the %s container: %w", service, err)
+	}
+	return exit.StatusCode, nil
+}
