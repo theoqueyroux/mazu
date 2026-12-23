@@ -128,18 +128,39 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (config
 	if err != nil {
 		return config.Config{}, err
 	}
-	if options.Media != "" && filepath.Clean(options.Media) != saved.Media {
+	if options.Media != "" && media.Resolve(options.Media) != saved.Media {
 		return config.Config{}, fmt.Errorf("media is already in %s and pira never moves it; "+
 			"run install without --media to keep that path", saved.Media)
 	}
-	if err := media.CheckDisk(saved.Media, saved.MediaID); err != nil {
+	if err := m.checkDisk(ctx, saved); err != nil {
 		return config.Config{}, err
 	}
 	if _, err := media.Prepare(saved.Media); err != nil {
 		return config.Config{}, err
 	}
+	saved.MediaLocation, err = media.Location(saved.Media)
+	if err != nil {
+		return config.Config{}, err
+	}
 	saved.AddKeys()
 	return saved, m.store.Save(saved)
+}
+
+// checkDisk also accepts a media directory that the user emptied, on the same disk as before.
+func (m *Manager) checkDisk(ctx context.Context, saved config.Config) error {
+	err := media.CheckDisk(saved.Media, saved.MediaID)
+	if !errors.Is(err, media.ErrNoMarker) {
+		return err
+	}
+	if err := media.Restore(saved.Media, saved.MediaID, saved.MediaLocation); err != nil {
+		return err
+	}
+	fmt.Fprintf(m.out, "%s was emptied; setting it up again on the same disk.\n", saved.Media)
+	// Running containers still have the directories that are gone.
+	if err := m.down(ctx); err != nil {
+		return err
+	}
+	return media.CheckDisk(saved.Media, saved.MediaID)
 }
 
 func (m *Manager) createConfiguration(ctx context.Context, path string) (config.Config, error) {
@@ -150,7 +171,7 @@ func (m *Manager) createConfiguration(ctx context.Context, path string) (config.
 		}
 		path = asked
 	}
-	path = filepath.Clean(path)
+	path = media.Resolve(path)
 	if err := media.CheckOutside(path, m.paths.data); err != nil {
 		return config.Config{}, err
 	}
@@ -159,6 +180,10 @@ func (m *Manager) createConfiguration(ctx context.Context, path string) (config.
 		return config.Config{}, err
 	}
 	created := config.New(path, id)
+	created.MediaLocation, err = media.Location(path)
+	if err != nil {
+		return config.Config{}, err
+	}
 	return created, m.store.Save(created)
 }
 

@@ -16,6 +16,9 @@ const marker = ".pira"
 
 var validID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
+// ErrNoMarker means that nothing in fstab is unmounted and still the marker is missing.
+var ErrNoMarker = errors.New("has no " + marker + " file, so it may not be the media disk")
+
 // CheckMounted reports an error unless path is on the disk where Prepare returned id and has
 // its directories.
 func CheckMounted(path, id string) error {
@@ -46,20 +49,7 @@ func CheckDisk(path, id string) error {
 		return fmt.Errorf("%s is not mounted, %s is missing there; run:\n  sudo mount %s",
 			path, marker, unmounted)
 	}
-	return explainMissing(path, id)
-}
-
-// explainMissing leaves it to the user to say that this is the right disk: pira cannot tell a
-// directory that was emptied from the mount point of a disk that is not in fstab.
-func explainMissing(path, id string) error {
-	create := ""
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		create = fmt.Sprintf("mkdir '%s' && ", path)
-	}
-	return fmt.Errorf("%s has no %s file, so it may be the wrong disk or an empty mount point; "+
-		"if it is the right disk and you emptied the directory, run:\n"+
-		"  %sprintf %s > '%s'\nthen run `pira install` again",
-		path, marker, create, id, filepath.Join(path, marker))
+	return fmt.Errorf("%s %w; if you emptied it, run `pira install`", path, ErrNoMarker)
 }
 
 // createMarker leaves a file that exists alone, whatever it is.
@@ -91,6 +81,20 @@ func readID(directory string) (string, error) {
 	return string(content[:count]), nil
 }
 
+// Resolve follows the links in path as far as it exists, because mount tables have none.
+func Resolve(path string) string {
+	path = filepath.Clean(path)
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return resolved
+	}
+	parent := filepath.Dir(path)
+	if parent == path || !filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(Resolve(parent), filepath.Base(path))
+}
+
 // CheckOutside reports an error if path and private, where pira keeps its own files, contain
 // one another: pira deletes old files in private, and services can read all of path.
 func CheckOutside(path, private string) error {
@@ -101,6 +105,7 @@ func CheckOutside(path, private string) error {
 	if err != nil {
 		return err
 	}
+	private = Resolve(private)
 	if contains(resolved, private) || contains(private, resolved) {
 		return fmt.Errorf("%s overlaps with %s, where pira keeps its own files; "+
 			"choose another directory for videos", path, private)

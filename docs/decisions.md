@@ -16,6 +16,8 @@
   closes them when the disk goes away and opens them when it returns, without polling.
 - A marker file with an ID on the media disk tells the real disk from an empty mount point and from
   another disk. pira creates markers but never writes to a file that exists.
+- Only `install` restores a missing marker, and only in the same place of the filesystem whose UUID
+  the first install recorded, so an empty mount point is never taken for an emptied directory.
 - When the last connection ends, a hold unit keeps the service up until it reports being idle.
 - One account and one generated password serve every service; both stay in a file of mode 0600.
 - Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.

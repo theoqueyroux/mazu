@@ -26,7 +26,9 @@ type Config struct {
 	Media string
 	// MediaID tells the media disk from any other that is mounted in its place.
 	MediaID string
-	Login   Login
+	// MediaLocation says on which filesystem Media is and where, or is empty if nothing tells.
+	MediaLocation string
+	Login         Login
 	// APIKeys maps a service to the key pira generated for it.
 	APIKeys map[string]string
 	// PreviousLogin is set while the services change from it to Login.
