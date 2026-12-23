@@ -169,6 +169,12 @@ func (m *Manager) removeOldBackups(service string) error {
 // restore puts back the image and the configuration of a backup. It may run again after an
 // interruption at any point.
 func (m *Manager) restore(ctx context.Context, update pending) error {
+	// Opened before anything is deleted, in case the backup is gone.
+	archive, err := os.Open(filepath.Join(update.Backup, configArchive))
+	if err != nil {
+		return err
+	}
+	defer archive.Close()
 	update.Restoring = true
 	if err := m.savePending(update); err != nil {
 		return err
@@ -184,11 +190,6 @@ func (m *Manager) restore(ctx context.Context, update pending) error {
 	if err := m.recreateVolume(ctx, service); err != nil {
 		return err
 	}
-	archive, err := os.Open(filepath.Join(update.Backup, configArchive))
-	if err != nil {
-		return err
-	}
-	defer archive.Close()
 	err = docker.NewClient().WriteArchive(
 		ctx, containerName(service.Name), configDirectory, archive)
 	if err != nil {

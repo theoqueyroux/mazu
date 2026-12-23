@@ -81,7 +81,7 @@ func (m *Manager) undoInterrupted(ctx context.Context) error {
 		return err
 	}
 	// Failed starts of the unproven version count against the next ones.
-	if err := systemd.Run(ctx, "reset-failed", "projpira-*"); err != nil {
+	if err := clearFailures(ctx); err != nil {
 		return err
 	}
 	return m.whileHoldingDocker(ctx, func() error {
