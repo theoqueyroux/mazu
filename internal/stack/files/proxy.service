@@ -3,6 +3,7 @@ Description=pira {{.Service.Name}} connection proxy
 Requires=pira-{{.Service.Name}}.service pira-{{.Service.Name}}.socket
 After=pira-{{.Service.Name}}.service pira-{{.Service.Name}}.socket
 OnSuccess=pira-{{.Service.Name}}-hold.service
+OnFailure=pira-{{.Service.Name}}-hold.service
 
 [Service]
 Type=notify
