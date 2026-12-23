@@ -51,6 +51,11 @@ pira indexer search <text>
 pira indexer add <name>
 ```
 
+## Installing with an agent
+
+Give [docs/agent-install.md](docs/agent-install.md) to an AI agent on the server. It asks what it
+needs and sets up pira with you.
+
 ## Commands
 
 ```
