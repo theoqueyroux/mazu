@@ -45,7 +45,7 @@ type optionsOutput struct {
 }
 
 type release struct {
-	ID         string   `json:"release_id" jsonschema:"pass it to download to choose this one"`
+	ID         string   `json:"release_id" jsonschema:"pass it to download if the user chose this one"`
 	Quality    string   `json:"quality"`
 	SizeBytes  int64    `json:"size_bytes"`
 	Size       string   `json:"size"`
@@ -53,7 +53,7 @@ type release struct {
 	Languages  []string `json:"languages"`
 	Episodes   []int    `json:"episodes,omitempty"`
 	FullSeason bool     `json:"full_season,omitempty"`
-	Acceptable bool     `json:"acceptable" jsonschema:"whether download may pick it by itself"`
+	Acceptable bool     `json:"acceptable" jsonschema:"within the user's limits"`
 
 	Warnings []string `json:"warnings,omitempty" jsonschema:"tell the user before they choose"`
 
@@ -112,9 +112,17 @@ func (s *server) list(ctx context.Context, from catalog, wanted target) (listing
 	if _, err := from.FreshQueue(ctx); err != nil {
 		return listing{}, failed(from.service(), "check its downloads", err)
 	}
+	restore, err := from.AcceptAnyQuality(ctx, opened.id)
+	if err != nil {
+		return listing{}, failed(from.service(), "prepare the search", err)
+	}
 	offers, err := from.offers(ctx, opened)
+	restoring := restore()
 	if err != nil {
 		return listing{}, failed(from.service(), "ask the indexers", err)
+	}
+	if restoring != nil {
+		return listing{}, failed(from.service(), "restore the quality of the title", restoring)
 	}
 	slices.SortStableFunc(offers, func(a, b offer) int {
 		return min(len(a.Rejections), 1) - min(len(b.Rejections), 1)
@@ -161,7 +169,7 @@ func (o offer) describe() release {
 		languages[i] = language.Name
 	}
 	return release{
-		ID: o.id(), Quality: string(o.Quality), SizeBytes: o.Size, Size: formatSize(o.Size),
+		ID: o.id(), Quality: o.Quality.Name, SizeBytes: o.Size, Size: formatSize(o.Size),
 		Seeders: o.Seeders, Languages: languages,
 		Episodes: o.Release.Episodes, FullSeason: o.FullSeason,
 		Acceptable: len(o.Rejections) == 0,
@@ -172,7 +180,7 @@ func (o offer) describe() release {
 // warnings compares the size of each episode with the limit for a film.
 func (o offer) warnings(limit int64) []string {
 	var warnings []string
-	if limit > 0 && o.Size > limit*int64(len(o.episodes)) {
+	if o.over(limit) {
 		warnings = append(warnings, fmt.Sprintf("%s is over the user's limit of %s",
 			formatSize(o.Size), formatSize(limit)))
 	}
@@ -181,6 +189,11 @@ func (o offer) warnings(limit int64) []string {
 			"only %d seeders, so it can be slow or never finish", o.Seeders))
 	}
 	return warnings
+}
+
+// over reports whether an episode takes more than limit, unless that is zero.
+func (o offer) over(limit int64) bool {
+	return limit > 0 && o.Size > limit*int64(len(o.episodes))
 }
 
 // maxBytes is zero, for no warning, when the preference cannot be read.

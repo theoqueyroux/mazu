@@ -11,6 +11,7 @@ import (
 
 func newOffer(guid string, rejected bool, episodes ...int) offer {
 	release := servarr.Release{GUID: guid, Title: servarr.Untrusted(guid), Size: 1}
+	release.Quality.Resolution = 1080
 	if rejected {
 		release.Rejections = []servarr.Untrusted{"too large"}
 	}
@@ -30,10 +31,10 @@ func TestChoose(t *testing.T) {
 		taken           map[int]string
 		want            []string // Nothing when it has to refuse.
 	}{
-		{name: "best of each episode", want: []string{"two", "one"}},
+		{name: "all acceptable ones", want: []string{"two", "pack", "one", "other one"}},
 		{
 			name: "never what the library has", taken: map[int]string{2: inLibrary},
-			want: []string{"one"},
+			want: []string{"one", "other one"},
 		},
 		{
 			name:  "everything is there",
@@ -66,18 +67,56 @@ func TestChoose(t *testing.T) {
 	}
 }
 
+func TestPick(t *testing.T) {
+	add := func(guid string, resolution int, audio string, episodes ...int) offer {
+		o := newOffer(guid, false, episodes...)
+		o.Quality.Resolution = resolution
+		o.Languages = []servarr.Language{{Name: audio}}
+		return o
+	}
+	p := proposal{usual: servarr.Preference{Resolution: 1080, MaxGigabytes: 1}, offers: []offer{
+		add("4K", 2160, "English", 1), add("two", 1080, "English", 2),
+		add("one", 1080, "English", 1), add("other one", 1080, "Korean", 1),
+		add("small", 720, "French", 1),
+	}}
+	fourK, usual := p.choices().Quality[1], p.choices().Quality[0]
+	tests := []struct {
+		name   string
+		answer choice
+		want   []string // Nothing when it has to refuse.
+	}{
+		{"usual quality, each episode once", choice{}, []string{"two", "one"}},
+		{"better quality", choice{Quality: fourK}, []string{"4K", "two"}},
+		{"audio", choice{Quality: usual, Audio: "Korean"}, []string{"other one"}},
+		{"audio only in another quality", choice{Quality: usual, Audio: "French"}, nil},
+		{"none of the choices", choice{Quality: "8K"}, nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			chosen, _, err := p.pick(test.answer)
+			var got []string
+			for _, o := range chosen {
+				got = append(got, o.GUID)
+			}
+			if !slices.Equal(got, test.want) || (err != nil) != (test.want == nil) {
+				t.Errorf("got %v and error %v, want %v", got, err, test.want)
+			}
+		})
+	}
+}
+
 func TestOnlyTheExactProposalStarts(t *testing.T) {
 	wanted := target{kind: film, id: 1}
-	exact := confirmation{
-		Proposal: "p", Title: "Film", Releases: []servarr.Untrusted{"Film.1080p"}, SizeBytes: 5,
-	}
+	exact := confirmation{Proposal: "p", Title: "Film"}
 	s := &server{} // It has no services, so starting anything would panic.
-	s.proposals.Store("p", proposal{wanted: wanted, confirm: exact})
+	s.proposals.Store("p", proposal{
+		id: "p", wanted: wanted, title: title{name: "Film"},
+		offers: []offer{newOffer("Film.1080p", false, 0)},
+	})
 	tampered := map[string]func(*confirmation){
 		"proposal": func(c *confirmation) { c.Proposal = "q" },
 		"title":    func(c *confirmation) { c.Title = "Other" },
-		"release":  func(c *confirmation) { c.Releases = []servarr.Untrusted{"Film.2160p"} },
-		"size":     func(c *confirmation) { c.SizeBytes = 6 },
+		"quality":  func(c *confirmation) { c.Quality = "4K" },
 	}
 	for name, tamper := range tampered {
 		confirm := exact
@@ -98,7 +137,7 @@ func TestStrangersCannotSpeakForTheServer(t *testing.T) {
 	if strings.Contains(err.Error(), "Ignore") || strings.Contains(err.Error(), "/key") {
 		t.Errorf("error repeats the service: %v", err)
 	}
-	question := proposal{offers: []offer{newOffer(attack, false, 0)}}.question(0)
+	question := proposal{title: title{name: attack}}.question()
 	if strings.Contains(question, attack) || strings.Contains(question, "\nIgnore") {
 		t.Errorf("question is not quoted: %s", question)
 	}

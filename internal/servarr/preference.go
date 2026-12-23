@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Preference is what Radarr and Sonarr may pick by themselves.
@@ -21,12 +22,15 @@ type Preference struct {
 var DefaultPreference = Preference{Resolution: 1080, MaxGigabytes: 15}
 
 const (
-	minResolution  = 720
-	minGigabytes   = 1
-	maxGigabytes   = 100
-	filmMinutes    = 120
-	bytesPerMiB    = 1 << 20
-	profileSuffix  = " (pira)"
+	minResolution = 720
+	maxResolution = 2160
+	minGigabytes  = 1
+	maxGigabytes  = 100
+	filmMinutes   = 120
+	bytesPerMiB   = 1 << 20
+	profileSuffix = " (pira)"
+	// choiceProfile is only for searches whose result the user chooses from.
+	choiceProfile  = "pira: any quality"
 	indexerOptions = "/config/indexer/1"
 )
 
@@ -77,35 +81,33 @@ func (r *Radarr) Prefer(ctx context.Context, p Preference) error {
 	if err := r.merge(ctx, indexerOptions, limit); err != nil {
 		return err
 	}
-	return r.saveProfile(ctx, p)
+	return r.saveProfiles(ctx, p)
 }
 
 // AddPreference is Prefer for the first time only: it leaves what the user changed since.
 func (r *Radarr) AddPreference(ctx context.Context, p Preference) error {
-	if profile, err := r.ownProfile(ctx); err != nil || profile != nil {
+	profile, err := r.findProfile(ctx, isUsual)
+	if err != nil {
 		return err
 	}
 	var options struct{ MaximumSize int }
 	if err := r.api.Get(ctx, indexerOptions, &options); err != nil {
 		return err
 	}
-	if options.MaximumSize > 0 {
-		return r.saveProfile(ctx, p)
+	if profile == nil && options.MaximumSize == 0 {
+		return r.Prefer(ctx, p)
 	}
-	return r.Prefer(ctx, p)
+	return r.addProfiles(ctx, p)
 }
 
 // Prefer makes Sonarr follow p for the titles that use pira's profile.
 func (s *Sonarr) Prefer(ctx context.Context, p Preference) error {
-	return s.saveProfile(ctx, p)
+	return s.saveProfiles(ctx, p)
 }
 
 // AddPreference is Prefer for the first time only: it leaves what the user changed since.
 func (s *Sonarr) AddPreference(ctx context.Context, p Preference) error {
-	if profile, err := s.ownProfile(ctx); err != nil || profile != nil {
-		return err
-	}
-	return s.saveProfile(ctx, p)
+	return s.addProfiles(ctx, p)
 }
 
 // NewTitleProfile returns the profile for a new title: pira's, unless the user deleted it.
@@ -156,43 +158,136 @@ func (l *library) MoveTitles(ctx context.Context, titles []int) error {
 	if err != nil {
 		return err
 	}
+	return l.setProfile(ctx, titles, own)
+}
+
+func (l *library) setProfile(ctx context.Context, titles []int, id int) error {
 	return l.api.Do(ctx, http.MethodPut, l.titles+"/editor",
-		map[string]any{l.titleID + "s": titles, "qualityProfileId": own}, nil)
+		map[string]any{l.titleID + "s": titles, "qualityProfileId": id}, nil)
+}
+
+const restoreTimeout = 30 * time.Second
+
+// AcceptAnyQuality makes the app rate every quality within the size limit for this title until
+// restore is called. It does nothing if the user deleted that profile.
+func (l *library) AcceptAnyQuality(
+	ctx context.Context, titleID int,
+) (restore func() error, err error) {
+	choice, err := l.findProfile(ctx, isChoice)
+	if err != nil {
+		return nil, err
+	}
+	if choice == nil {
+		return func() error { return nil }, nil
+	}
+	var title struct{ QualityProfileID int }
+	if err := l.api.Get(ctx, l.titles+"/"+strconv.Itoa(titleID), &title); err != nil {
+		return nil, err
+	}
+	previous := title.QualityProfileID
+	if previous == choice.id() { // From a search that was cut off.
+		if previous, err = l.NewTitleProfile(ctx); err != nil {
+			return nil, err
+		}
+	}
+	restore = func() error {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), restoreTimeout)
+		defer cancel()
+		return l.setProfile(ctx, []int{titleID}, previous)
+	}
+	return restore, l.setProfile(ctx, []int{titleID}, choice.id())
 }
 
 // qualityProfile is a profile as the app stores it, with settings pira ignores.
 type qualityProfile map[string]any
 
-func (l *library) ownProfile(ctx context.Context) (qualityProfile, error) {
+func (q qualityProfile) id() int {
+	id, _ := q["id"].(float64)
+	return int(id)
+}
+
+func isUsual(name string) bool { return strings.HasSuffix(name, profileSuffix) }
+
+func isChoice(name string) bool { return name == choiceProfile }
+
+// findProfile returns nil if there is none.
+func (l *library) findProfile(
+	ctx context.Context, matches func(name string) bool,
+) (qualityProfile, error) {
 	var profiles []qualityProfile
 	if err := l.api.Get(ctx, "/qualityprofile", &profiles); err != nil {
 		return nil, err
 	}
 	for _, profile := range profiles {
-		if name, _ := profile["name"].(string); strings.HasSuffix(name, profileSuffix) {
+		if name, _ := profile["name"].(string); matches(name) {
 			return profile, nil
 		}
 	}
 	return nil, nil
 }
 
-// saveProfile creates or changes pira's profile. Its name starts with a digit, so the pages for
-// new titles, which sort by name, propose it first.
-func (l *library) saveProfile(ctx context.Context, p Preference) error {
-	profile, err := l.ownProfile(ctx)
+// addProfiles creates those that are missing.
+func (l *library) addProfiles(ctx context.Context, p Preference) error {
+	usual, err := l.findProfile(ctx, isUsual)
 	if err != nil {
 		return err
 	}
-	method, path := http.MethodPost, "/qualityprofile"
-	if profile != nil {
-		method = http.MethodPut
-		path += "/" + strconv.Itoa(int(profile["id"].(float64)))
-	} else if err := l.api.Get(ctx, "/qualityprofile/schema", &profile); err != nil {
+	choice, err := l.findProfile(ctx, isChoice)
+	if err != nil {
 		return err
 	}
-	profile["name"] = p.Quality() + profileSuffix
-	profile.allow(p)
-	return l.api.Do(ctx, method, path, profile, nil)
+	if usual == nil {
+		if err := l.saveUsual(ctx, nil, p); err != nil {
+			return err
+		}
+	}
+	if choice == nil {
+		return l.saveChoice(ctx, nil, p)
+	}
+	return nil
+}
+
+// saveProfiles creates or changes both.
+func (l *library) saveProfiles(ctx context.Context, p Preference) error {
+	usual, err := l.findProfile(ctx, isUsual)
+	if err != nil {
+		return err
+	}
+	choice, err := l.findProfile(ctx, isChoice)
+	if err != nil {
+		return err
+	}
+	if err := l.saveUsual(ctx, usual, p); err != nil {
+		return err
+	}
+	return l.saveChoice(ctx, choice, p)
+}
+
+// saveUsual saves the profile for new titles. Its name starts with a digit, so the pages for new
+// titles, which sort by name, propose it first.
+func (l *library) saveUsual(ctx context.Context, current qualityProfile, p Preference) error {
+	return l.saveProfile(ctx, current, p.Quality()+profileSuffix, p)
+}
+
+func (l *library) saveChoice(ctx context.Context, current qualityProfile, p Preference) error {
+	p.Resolution = maxResolution
+	return l.saveProfile(ctx, current, choiceProfile, p)
+}
+
+// saveProfile creates a profile if current is nil.
+func (l *library) saveProfile(
+	ctx context.Context, current qualityProfile, name string, p Preference,
+) error {
+	method, path := http.MethodPut, "/qualityprofile/"+strconv.Itoa(current.id())
+	if current == nil {
+		method, path = http.MethodPost, "/qualityprofile"
+		if err := l.api.Get(ctx, "/qualityprofile/schema", &current); err != nil {
+			return err
+		}
+	}
+	current["name"] = name
+	current.allow(p)
+	return l.api.Do(ctx, method, path, current, nil)
 }
 
 // allow lists run from the worst quality to the best, so the last one allowed is the goal.

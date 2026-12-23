@@ -69,10 +69,12 @@ Anyone who can reach Jellyfin and knows the long ID of a video can stream it wit
 ## MCP
 
 `pira mcp` speaks over standard input and output, so a client runs it on the server, for example
-with `ssh server .local/bin/pira mcp`. It can search, list releases, download, show progress and
-cancel, set the quality, and add indexers that need no account. It cannot delete media. It asks
-before every download and change, but a client that cannot show the question has to pass it on to
-you, and pira cannot check that it did.
+with `ssh server .local/bin/pira mcp`. It can search, download, show progress and cancel, set
+the quality, and add indexers that need no account. It cannot delete media.
+
+Before a download it shows a form with the quality, audio language and subtitles, and Radarr or
+Sonarr pick the release. It also asks before every change. A client that cannot show forms has to
+pass the question on to you, and pira cannot check that it did.
 
 ## Known limits
 

@@ -28,7 +28,7 @@ func (p *Prowlarr) ConfigureSolver(ctx context.Context, address string) error {
 	if err != nil || exists {
 		return err
 	}
-	tag, err := p.solverTag(ctx)
+	tag, err := p.tag(ctx, solverTag)
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (p *Prowlarr) TagIndexers(ctx context.Context) error {
 		}
 		if tag == 0 {
 			var err error
-			if tag, err = p.solverTag(ctx); err != nil {
+			if tag, err = p.tag(ctx, solverTag); err != nil {
 				return err
 			}
 		}
@@ -67,24 +67,4 @@ func (p *Prowlarr) TagIndexers(ctx context.Context) error {
 	}
 	return p.api.Do(ctx, http.MethodPut, "/indexer/bulk",
 		map[string]any{"ids": untagged, "tags": []int{tag}, "applyTags": "add"}, nil)
-}
-
-// solverTag returns the ID of the tag, which it creates the first time.
-func (p *Prowlarr) solverTag(ctx context.Context) (int, error) {
-	type label struct {
-		ID    int    `json:"id,omitempty"`
-		Label string `json:"label"`
-	}
-	var tags []label
-	if err := p.api.Get(ctx, "/tag", &tags); err != nil {
-		return 0, err
-	}
-	for _, tag := range tags {
-		if tag.Label == solverTag {
-			return tag.ID, nil
-		}
-	}
-	var created label
-	err := p.api.Do(ctx, http.MethodPost, "/tag", label{Label: solverTag}, &created)
-	return created.ID, err
 }

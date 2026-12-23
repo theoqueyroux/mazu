@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -44,12 +43,14 @@ func (s *server) agree(
 	}
 	answer, ok := request.Params.InputResponses[question].(*mcp.ElicitResult)
 	if !ok {
-		return ask(s.askLater(text), text), changeOutput{}, errNotAgreed
+		none := map[string]any{"type": "object", "properties": map[string]any{}}
+		return ask(s.askLater(text), text, none), changeOutput{}, errNotAgreed
 	}
 	if answer.Action != "accept" {
 		s.questions.Delete(request.Params.RequestState)
 		return nil, changeOutput{
-			State: declined, Next: "The user did not agree. Nothing was changed.",
+			State: declined,
+			Next:  "The user did not agree or did not answer. Nothing was changed.",
 		}, errNotAgreed
 	}
 	return nil, changeOutput{}, s.settle(request.Params.RequestState, text, true)
@@ -79,12 +80,13 @@ func unsettled(err error) error {
 	return err
 }
 
-func ask(id, text string) *mcp.CallToolResult {
+// ask shows a form with the fields of schema.
+func ask(id, text string, schema map[string]any) *mcp.CallToolResult {
 	return &mcp.CallToolResult{
 		InputRequests: mcp.InputRequestMap{question: &mcp.ElicitParams{
 			Mode:            "form",
 			Message:         text,
-			RequestedSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			RequestedSchema: schema,
 		}},
 		RequestState: id,
 	}

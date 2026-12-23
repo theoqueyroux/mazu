@@ -46,6 +46,9 @@ type catalog interface {
 	taken(ctx context.Context, wanted title) (map[int]string, error)
 	grab(ctx context.Context, wanted title, chosen offer) error
 
+	// AcceptAnyQuality lets a search rate all of them, until restore is called.
+	AcceptAnyQuality(ctx context.Context, titleID int) (restore func() error, err error)
+	SetTag(ctx context.Context, titleID int, prefix, label string) error
 	Indexers(ctx context.Context) (int, error)
 	Queue(ctx context.Context) ([]servarr.QueueItem, error)
 	FreshQueue(ctx context.Context) ([]servarr.QueueItem, error)

@@ -98,3 +98,8 @@
 - `indexer add` takes only torrent sites that Prowlarr's own definitions name, never an address.
   pira suggests none. An account is typed in a terminal, hidden, and never passes through MCP.
 - MCP asks before each new indexer or change of quality; one yes is good for one change.
+- An MCP download asks one form: quality, audio and subtitles. The answer is the yes. A client
+  without forms gets the same choices as short texts, which it has to send back unchanged.
+- Radarr and Sonarr search, filter and rank; pira only takes the first release with the quality and
+  audio that the user chose. For that search the title has a profile that accepts every quality.
+- A choice of subtitles is a tag on the title, which Bazarr follows by itself after the import.

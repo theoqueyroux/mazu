@@ -23,6 +23,7 @@ func (m *Manager) MCP(ctx context.Context) error {
 		Radarr:   clients.radarr,
 		Sonarr:   clients.sonarr,
 		Prowlarr: clients.prowlarr,
+		Bazarr:   clients.bazarr,
 		QBittorrent: func() (*qbittorrent.Client, error) {
 			clients, err := m.clients()
 			return clients.qbittorrent, err

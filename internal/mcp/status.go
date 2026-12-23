@@ -31,6 +31,8 @@ type download struct {
 	State     progress          `json:"state" jsonschema:"in_library is the end"`
 	Percent   int               `json:"percent"`
 	SizeBytes int64             `json:"size_bytes"`
+	Size      string            `json:"size"`
+	Seeders   int               `json:"seeders" jsonschema:"-1 when unknown"`
 	Name      servarr.Untrusted `json:"untrusted_name"`
 	Reasons   []string          `json:"untrusted_reasons,omitempty"`
 }
@@ -189,7 +191,8 @@ func (i imports) describe(k kind, torrent qbittorrent.Torrent) download {
 	item, queued := i.queue[hash]
 	d := download{
 		ID: torrent.Hash, Kind: k, State: torrentProgress(torrent),
-		Percent: int(torrent.Progress * 100), SizeBytes: torrent.Size, Name: clean(torrent.Name),
+		Percent: int(torrent.Progress * 100), SizeBytes: torrent.Size,
+		Size: formatSize(torrent.Size), Seeders: torrent.Seeders, Name: clean(torrent.Name),
 	}
 	if d.State == isDownloaded && queued {
 		d.State = importProgress(item)

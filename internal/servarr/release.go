@@ -35,14 +35,18 @@ type Release struct {
 // Language is one that the app recognises in the name of a release.
 type Language struct{ Name string }
 
-// Quality is a name such as "Bluray-1080p", which the API nests in two objects.
-type Quality string
+// Quality has a name such as "Bluray-1080p", which the API nests in two objects.
+type Quality struct {
+	Name       string
+	Resolution int // Zero when it is unknown.
+}
 
-// UnmarshalJSON takes the name out of the nested objects.
+// UnmarshalJSON takes it out of the nested objects.
 func (q *Quality) UnmarshalJSON(text []byte) error {
-	var nested struct{ Quality struct{ Name string } }
+	type quality Quality // Without this method.
+	var nested struct{ Quality quality }
 	err := json.Unmarshal(text, &nested)
-	*q = Quality(nested.Quality.Name)
+	*q = Quality(nested.Quality)
 	return err
 }
 

@@ -132,7 +132,7 @@ func (p *Prowlarr) AddIndexer(
 		entry.field(name)["value"] = value
 	}
 	if len(entry.field(needsSolver)) > 0 {
-		tag, err := p.solverTag(ctx)
+		tag, err := p.tag(ctx, solverTag)
 		if err != nil {
 			return 0, err
 		}

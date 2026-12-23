@@ -53,6 +53,7 @@ type Torrent struct {
 	State    State   `json:"state"`
 	Progress float64 `json:"progress"`
 	Size     int64   `json:"size"`
+	Seeders  int     `json:"num_complete"`
 
 	SavePath     string `json:"save_path"`
 	DownloadPath string `json:"download_path"`
