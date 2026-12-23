@@ -2,8 +2,10 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -89,4 +91,34 @@ func (c *Client) WaitForExit(ctx context.Context, project, service string) (int,
 		return 0, fmt.Errorf("wait for the %s container: %w", service, err)
 	}
 	return exit.StatusCode, nil
+}
+
+// Extract unpacks a tar archive into directory of a container unless marker exists there.
+func (c *Client) Extract(
+	ctx context.Context, container, directory, marker string, archive []byte,
+) error {
+	path := "/containers/" + container + "/archive?path=" + url.QueryEscape(directory)
+	exists := "/containers/" + container + "/archive?path=" + url.QueryEscape(marker)
+	err := c.api.Do(ctx, http.MethodHead, exists, nil, nil)
+	if err == nil {
+		return nil
+	}
+	if missing, ok := errors.AsType[*api.StatusError](err); !ok || missing.Code != 404 {
+		return fmt.Errorf("look for %s in %s: %w", marker, container, err)
+	}
+	request, err := http.NewRequestWithContext(
+		ctx, http.MethodPut, c.api.BaseURL+path, bytes.NewReader(archive))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/x-tar")
+	response, err := c.api.HTTP.Do(request)
+	if err != nil {
+		return fmt.Errorf("copy files into %s: %w", container, err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("copy files into %s: %s", container, response.Status)
+	}
+	return nil
 }
