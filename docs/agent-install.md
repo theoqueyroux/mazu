@@ -23,7 +23,8 @@ written to the agent.
 Ask these together, and skip what the user already said:
 
 - **Folder** for downloads and videos: an absolute path on ext4, XFS or Btrfs. There is no
-  default, and mazu never moves it later. (`--media <path>`)
+  default, and mazu never moves it later (`--media <path>`).
+  A disk mounted by hand also needs a line in `/etc/fstab`.
 - **Other devices** that will watch: on the home network (`--lan`), on their tailnet
   (`--tailscale`), both or, by default, neither.
 - With `--tailscale`: whether to open Radarr and Sonarr there too, to request titles without an
@@ -46,8 +47,9 @@ uname -m                                 # x86_64 or aarch64
 df -hT <media folder or its parent>      # filesystem and free space
 ```
 
-Propose a fix for what is missing. `mazu install` checks again and prints the exact commands. On
-NixOS, use the options in the [README](../README.md#requirements).
+Propose a fix for what is missing; `mazu install` checks again and prints the exact commands. On
+NixOS, use the options in the [README](../README.md#requirements). If other people have accounts on
+this machine, warn that one could take a sleeping service's port and get the password mazu sends.
 
 ### 2. Install
 
@@ -133,12 +135,10 @@ Settings are in Docker volumes and `~/.local/share/mazu`.
 The assistant cannot. The space is only free once the copy in `downloads` is gone too, because both
 are the same file on disk.
 
-**How do I stop a download?** Ask the assistant to cancel it, before it is complete. That deletes
-the partial data.
+**How do I stop a download?** Ask the assistant to cancel it; that deletes the partial data.
 
-**A file looks suspicious. What now?** Do not open it; mazu does not scan for malware. A video
-should not be a program, a script or an archive that asks for a password. Cancel the download or, if
-it is complete, remove it with its files in qBittorrent.
+**A file looks suspicious. What now?** Do not open it; mazu does not scan for malware. Cancel the
+download or, if it is complete, remove it with its files in qBittorrent.
 
 **How do I manage indexers?** With `mazu indexer list`, `test <name>` and `remove <name>`.
 
@@ -148,9 +148,9 @@ type `new` when it asks about the login. The current one is in `~/.local/share/m
 **How do I update?** `mazu update` updates the services and skips those in use. To upgrade mazu
 itself, run the command from step 2 again.
 
-**How do I uninstall?** `mazu uninstall` removes mazu and all it made, except your videos and
-downloads. `mazu uninstall --all` deletes those too, for good: first ask if every video may go. The
-user runs either one in their own terminal and types the confirmation.
+**How do I uninstall?** `mazu uninstall` keeps your videos and downloads. `--all` deletes them for
+good: first ask if every video may go. The user runs it in their own terminal and confirms there.
+Like `mazu down`, it stops everything at once, even while somebody is watching.
 
 ## Glossary
 
