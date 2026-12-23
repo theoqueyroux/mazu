@@ -33,10 +33,14 @@ func Check(ctx context.Context, published Published, ports []int) (string, error
 	return name, current.checkFree(ports, published, name)
 }
 
-// Publish makes the rules of published that are missing. Check must have accepted them.
-func Publish(ctx context.Context, published Published) error {
+// Publish makes the rules of published that are missing. Like Check, it only takes over ports
+// of previous, since another rule may have appeared after Check.
+func Publish(ctx context.Context, previous, published Published) error {
 	current, err := readRules(ctx)
 	if err != nil {
+		return err
+	}
+	if err := current.checkFree(published.Ports, previous, published.Name); err != nil {
 		return err
 	}
 	for _, port := range published.Ports {

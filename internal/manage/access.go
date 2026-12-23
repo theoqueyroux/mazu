@@ -73,10 +73,10 @@ func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, 
 	return m.store.Load()
 }
 
-// checkExposure refuses to open an unsafe Jellyfin to the local network, and closes one that
-// is open already.
+// checkExposure refuses to open an unsafe Jellyfin to other machines, and closes one that is
+// open already.
 func (m *Manager) checkExposure(ctx context.Context, plan access) error {
-	if plan.lanAddress == "" {
+	if plan == (access{}) {
 		return nil
 	}
 	configuration, err := m.store.Load()
@@ -90,8 +90,8 @@ func (m *Manager) checkExposure(ctx context.Context, plan access) error {
 	login := configuration.Login
 	err = clients.jellyfin.CheckExposure(ctx, login.Username, login.Password)
 	if err != nil {
-		err = fmt.Errorf("keep Jellyfin closed to the local network: %w", err)
-		return errors.Join(err, m.setLANAddress(ctx, ""))
+		err = fmt.Errorf("keep Jellyfin closed to other machines: %w", err)
+		return errors.Join(err, m.withdraw(ctx), m.setLANAddress(ctx, ""))
 	}
 	return nil
 }
@@ -127,11 +127,12 @@ func (m *Manager) publish(ctx context.Context) error {
 		return err
 	}
 	// Saved first, so that an interrupted install still knows its rules.
+	previous := configuration.Tailnet
 	configuration.Tailnet = tailscale.Published{Name: name, Ports: tailnetPorts()}
 	if err := m.store.Save(configuration); err != nil {
 		return err
 	}
-	return tailscale.Publish(ctx, configuration.Tailnet)
+	return tailscale.Publish(ctx, previous, configuration.Tailnet)
 }
 
 func (m *Manager) withdraw(ctx context.Context) error {
