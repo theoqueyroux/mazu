@@ -1,0 +1,143 @@
+package jellyfin
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"reflect"
+	"slices"
+)
+
+type library struct {
+	name, kind, path string
+}
+
+var libraries = []library{
+	{name: "Movies", kind: "movies", path: "/media/library/movies"},
+	{name: "Series", kind: "tvshows", path: "/media/library/series"},
+}
+
+// libraryOptions keeps Jellyfin from writing next to the media, which is mounted read-only,
+// and from watching or decoding it in the background.
+var libraryOptions = map[string]any{
+	"SaveLocalMetadata":              false,
+	"MetadataSavers":                 []string{},
+	"SaveSubtitlesWithMedia":         false,
+	"SaveLyricsWithMedia":            false,
+	"SaveTrickplayWithMedia":         false,
+	"EnableRealtimeMonitor":          false,
+	"EnableChapterImageExtraction":   false,
+	"EnableTrickplayImageExtraction": false,
+}
+
+// networkSettings trusts no proxy, so nobody can forge an address with X-Forwarded-For,
+// and does not announce the server.
+var networkSettings = map[string]any{
+	"KnownProxies":  []any{},
+	"AutoDiscovery": false,
+}
+
+// taskTriggers replaces when Jellyfin runs its own tasks, by task key. The server sleeps when
+// unused, so it scans as it wakes, and it fetches no plugin updates.
+var taskTriggers = map[string][]any{
+	"RefreshLibrary": {map[string]any{"Type": "StartupTrigger"}},
+	"PluginUpdates":  {},
+}
+
+// Configure applies projpira's settings. It leaves alone the options of libraries that exist,
+// and it writes nothing when the server already matches.
+func (c *Client) Configure(ctx context.Context) error {
+	if err := c.configureNetwork(ctx); err != nil {
+		return fmt.Errorf("configure Jellyfin's network: %w", err)
+	}
+	if err := c.configureTasks(ctx); err != nil {
+		return fmt.Errorf("configure Jellyfin's scheduled tasks: %w", err)
+	}
+	if err := c.addLibraries(ctx); err != nil {
+		return fmt.Errorf("add Jellyfin's libraries: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) configureNetwork(ctx context.Context) error {
+	const path = "/System/Configuration/network"
+	var settings map[string]any
+	if err := c.api.Get(ctx, path, &settings); err != nil {
+		return err
+	}
+	changed := false
+	for name, value := range networkSettings {
+		if !reflect.DeepEqual(settings[name], value) {
+			settings[name], changed = value, true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return c.api.Do(ctx, http.MethodPost, path, settings, nil)
+}
+
+func (c *Client) configureTasks(ctx context.Context) error {
+	var tasks []struct {
+		ID, Key  string
+		Triggers []any
+	}
+	if err := c.api.Get(ctx, "/ScheduledTasks", &tasks); err != nil {
+		return err
+	}
+	found := 0
+	for _, task := range tasks {
+		triggers, ours := taskTriggers[task.Key]
+		if !ours {
+			continue
+		}
+		found++
+		if reflect.DeepEqual(task.Triggers, triggers) {
+			continue
+		}
+		path := "/ScheduledTasks/" + task.ID + "/Triggers"
+		if err := c.api.Do(ctx, http.MethodPost, path, triggers, nil); err != nil {
+			return err
+		}
+	}
+	if found != len(taskTriggers) {
+		return fmt.Errorf("found %d of the %d tasks to change", found, len(taskTriggers))
+	}
+	return nil
+}
+
+type virtualFolder struct {
+	Locations     []string
+	RefreshStatus string
+}
+
+func (c *Client) virtualFolders(ctx context.Context) ([]virtualFolder, error) {
+	var folders []virtualFolder
+	err := c.api.Get(ctx, "/Library/VirtualFolders", &folders)
+	return folders, err
+}
+
+func (c *Client) addLibraries(ctx context.Context) error {
+	folders, err := c.virtualFolders(ctx)
+	if err != nil {
+		return err
+	}
+	for _, l := range libraries {
+		exists := slices.ContainsFunc(folders, func(f virtualFolder) bool {
+			return slices.Contains(f.Locations, l.path)
+		})
+		if exists {
+			continue
+		}
+		query := url.Values{
+			"name": {l.name}, "collectionType": {l.kind}, "paths": {l.path}, "refreshLibrary": {"true"},
+		}
+		path := "/Library/VirtualFolders?" + query.Encode()
+		body := map[string]any{"LibraryOptions": libraryOptions}
+		if err := c.api.Do(ctx, http.MethodPost, path, body, nil); err != nil {
+			return fmt.Errorf("%s: %w", l.name, err)
+		}
+	}
+	return nil
+}
