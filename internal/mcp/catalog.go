@@ -118,7 +118,7 @@ func (f films) open(ctx context.Context, wanted target) (title, error) {
 	}
 	id, added, err := f.Add(ctx, wanted.id, profile)
 	if err != nil {
-		return title{}, err
+		return title{id: id, added: added}, err
 	}
 	movie, err := f.Movie(ctx, id)
 	return title{id: id, name: movie.Title, year: movie.Year, added: added}, err

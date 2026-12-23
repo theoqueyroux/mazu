@@ -60,11 +60,16 @@ type listing struct {
 // list asks the indexers, which the service must be awake for.
 func (s *server) list(
 	ctx context.Context, from catalog, wanted target, usual servarr.Preference,
-) (listing, error) {
+) (_ listing, err error) {
 	if err := s.checkIndexers(ctx, from); err != nil {
 		return listing{}, err
 	}
 	opened, err := from.open(ctx, wanted)
+	defer func() {
+		if err != nil {
+			s.forget(ctx, from, proposal{wanted: wanted, title: opened})
+		}
+	}()
 	if errors.Is(err, servarr.ErrNoTitle) {
 		return listing{}, problem("nothing has this id; search gives the right one")
 	}

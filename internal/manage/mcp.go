@@ -50,6 +50,14 @@ func (m *Manager) MCP(ctx context.Context) error {
 			return configuration.LastChoice, err
 		},
 		SaveChoice: m.saveChoice,
+		Lock: func(ctx context.Context, name string) (func(), error) {
+			lock, err := lockService(ctx, name, func() error { return nil })
+			if err != nil {
+				return nil, err
+			}
+			return func() { lock.Close() }, nil
+		},
+		Claim: claim,
 	})
 }
 

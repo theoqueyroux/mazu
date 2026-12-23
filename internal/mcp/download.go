@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,6 +17,8 @@ import (
 
 // startTimeout covers a new search, for a release that the service forgot meanwhile.
 const startTimeout = 5 * time.Minute
+
+const forgetTimeout = 30 * time.Second
 
 type downloadInput struct {
 	titleInput
@@ -217,7 +218,14 @@ func (s *server) propose(
 		return proposal{}, err
 	}
 	defer done()
-	defer s.lockTitle(wanted)()
+	unlock, err := s.lock(ctx, "title", wanted)
+	if err != nil {
+		return proposal{}, err
+	}
+	defer unlock()
+	if err := s.claim(wanted); err != nil {
+		return proposal{}, err
+	}
 	found, ok := s.listings.get(wanted)
 	if !ok || time.Since(found.at) > listingAge || found.usual != usual {
 		if found, err = s.list(ctx, from, wanted, usual); err != nil {
@@ -281,6 +289,9 @@ func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, 
 func (s *server) withdraw(ctx context.Context, refused proposal) {
 	s.proposals.Delete(refused.id)
 	if !refused.title.added {
+		if !s.proposesOther(refused) {
+			s.disclaim(refused.wanted)
+		}
 		return
 	}
 	from := s.catalogs[refused.wanted.kind]
@@ -289,40 +300,74 @@ func (s *server) withdraw(ctx context.Context, refused proposal) {
 		return // The title stays, but nothing looks for it.
 	}
 	defer done()
-	defer s.lockTitle(refused.wanted)()
+	unlock, err := s.lock(ctx, "title", refused.wanted)
+	if err != nil {
+		return
+	}
+	defer unlock()
 	s.forget(ctx, from, refused)
 }
 
-// forget takes the title of refused out of the library if nothing else needs it. The caller holds
-// the lock of the title, and its service is awake.
+// forget takes the title of refused out of the library if nothing else needs it, here or in
+// another conversation. The caller holds the lock of the title, and its service is awake.
 func (s *server) forget(ctx context.Context, from catalog, refused proposal) {
-	if !refused.title.added || s.proposesOtherSeason(refused) {
+	if s.proposesOther(refused) || !s.disclaim(refused.wanted) || !refused.title.added {
 		return
 	}
-	s.grabbing.Lock()
-	defer s.grabbing.Unlock()
+	// The client may have given up already, which is why this runs.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgetTimeout)
+	defer cancel()
+	unlock, err := s.lock(ctx, "queue", refused.wanted)
+	if err != nil {
+		return
+	}
+	defer unlock()
 	if needed, err := from.needed(ctx, refused.title.id); err == nil && !needed {
-		s.listings.Delete(refused.wanted)
 		from.Forget(ctx, refused.title.id) // The same goes for a failure here.
 	}
 }
 
-// lockTitle lets one request at a time search for a title, whatever the season: a search changes
-// the quality profile of the title and then restores it.
-func (s *server) lockTitle(wanted target) (unlock func()) {
-	wanted.season = 0
-	lock, _ := s.titles.LoadOrStore(wanted, new(sync.Mutex))
-	lock.(*sync.Mutex).Lock()
-	return lock.(*sync.Mutex).Unlock
+// lock lets one request at a time, of any conversation, work on a title, whatever the season.
+// Purpose "title" is for changes to the title itself, as a search changes its quality profile and
+// then restores it. "queue" is for starting downloads, which must see each other in the queue.
+func (s *server) lock(ctx context.Context, purpose string, wanted target) (func(), error) {
+	unlock, err := s.Lock(ctx, fmt.Sprintf("%s-%s-%d", purpose, wanted.kind, wanted.id))
+	if err != nil {
+		return nil, problem("another request for this title is still running; try again later")
+	}
+	return unlock, nil
 }
 
-// proposesOtherSeason reports whether the user can still agree to another season of the series.
-func (s *server) proposesOtherSeason(refused proposal) bool {
+// claim keeps other conversations from taking the title out of the library. The caller holds the
+// lock of the title.
+func (s *server) claim(wanted target) error {
+	key := target{kind: wanted.kind, id: wanted.id}
+	if _, ok := s.claims.get(key); ok {
+		return nil
+	}
+	letGo, err := s.Claim(fmt.Sprintf("claim-%s-%d", wanted.kind, wanted.id))
+	if err != nil {
+		return err
+	}
+	s.claims.Store(key, letGo)
+	return nil
+}
+
+// disclaim reports whether no other conversation claims the title. The next request searches again,
+// as another conversation may take the title out of the library from now on.
+func (s *server) disclaim(wanted target) (last bool) {
+	s.listings.Clear()
+	letGo, ok := s.claims.LoadAndDelete(target{kind: wanted.kind, id: wanted.id})
+	return ok && letGo.(func() bool)()
+}
+
+// proposesOther reports whether the user can still agree to another part of the series.
+func (s *server) proposesOther(refused proposal) bool {
 	found := false
 	s.proposals.Range(func(_, value any) bool {
 		other := value.(proposal).wanted
 		found = other.kind == refused.wanted.kind && other.id == refused.wanted.id &&
-			other.season != refused.wanted.season
+			other != refused.wanted
 		return !found
 	})
 	return found
@@ -364,9 +409,12 @@ func (s *server) start(
 		return downloadOutput{}, err
 	}
 	defer done()
-	s.grabbing.Lock()
+	unlock, err := s.lock(ctx, "queue", agreed.wanted)
+	if err != nil {
+		return downloadOutput{}, err
+	}
 	running, problems := grabAll(ctx, from, agreed.title, chosen)
-	s.grabbing.Unlock()
+	unlock()
 	// Also after a failure: the download may have started in spite of it.
 	if err := keepUntilImported(ctx, from.service()); err != nil {
 		problems = append(problems, "the services may stop before the download is complete; "+
@@ -379,7 +427,7 @@ func (s *server) start(
 		s.SaveChoice(agreed.taken(answer)) // Without it, the next form only starts elsewhere.
 	}
 	if subtitles != nil {
-		if err := s.wantSubtitles(ctx, from, agreed.title, *subtitles); err != nil {
+		if err := s.wantSubtitles(ctx, from, agreed, *subtitles); err != nil {
 			problems = append(problems, "the download runs, but the subtitle language was not "+
 				"saved: "+err.Error())
 		}
@@ -392,17 +440,28 @@ func (s *server) start(
 
 // wantSubtitles marks the title with a tag that Bazarr follows once it is in the library.
 func (s *server) wantSubtitles(
-	ctx context.Context, from catalog, wanted title, language bazarr.Language,
+	ctx context.Context, from catalog, agreed proposal, language bazarr.Language,
 ) error {
 	done, err := s.wake(ctx, "bazarr")
 	if err != nil {
 		return err
 	}
 	defer done()
-	if err := s.Bazarr.Offer(ctx, language); err != nil {
+	unlockLanguages, err := s.Lock(ctx, "languages") // Offer rewrites the whole list.
+	if err != nil {
 		return failed("bazarr", "prepare the language", err)
 	}
-	if err := from.SetTag(ctx, wanted.id, bazarr.TagPrefix, language.Tag()); err != nil {
+	err = s.Bazarr.Offer(ctx, language)
+	unlockLanguages()
+	if err != nil {
+		return failed("bazarr", "prepare the language", err)
+	}
+	unlock, err := s.lock(ctx, "title", agreed.wanted)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := from.SetTag(ctx, agreed.title.id, bazarr.TagPrefix, language.Tag()); err != nil {
 		return failed(from.service(), "mark the title", err)
 	}
 	return nil

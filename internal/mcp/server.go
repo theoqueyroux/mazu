@@ -55,6 +55,11 @@ type Services struct {
 	// LastChoice is what the user took for the title before, which SaveChoice keeps.
 	LastChoice func() (servarr.Choice, error)
 	SaveChoice func(servarr.Choice) error
+	// Lock waits until no conversation holds name. Each has a process of its own.
+	Lock func(ctx context.Context, name string) (unlock func(), err error)
+	// Claim tells other conversations that this one uses name, until it ends or calls letGo, which
+	// reports whether no other one claims it.
+	Claim func(name string) (letGo func() (last bool), err error)
 }
 
 // Service is what one service is doing and where the user opens it.
@@ -72,10 +77,9 @@ type server struct {
 	matches   store[target, match] // What search found, for any season.
 	listings  store[target, listing]
 	proposals store[string, proposal]
-	questions sync.Map       // What agree asked, by ID.
-	titles    sync.Map       // A lock for each title, for lockTitle.
-	grabbing  sync.Mutex     // Two downloads of one title must see each other in the queue.
-	starting  sync.WaitGroup // Downloads that must not be cut off half way.
+	questions sync.Map                          // What agree asked, by ID.
+	claims    store[target, func() (last bool)] // The titles in use, without a season.
+	starting  sync.WaitGroup                    // Downloads that must not be cut off half way.
 }
 
 // Serve answers one client until it closes standard input or ctx ends.

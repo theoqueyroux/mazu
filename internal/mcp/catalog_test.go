@@ -51,7 +51,7 @@ func TestNeededLooksAtEverySeason(t *testing.T) {
 	}
 }
 
-func TestProposesOtherSeason(t *testing.T) {
+func TestProposesOther(t *testing.T) {
 	first := proposal{id: "1", wanted: target{kind: series, id: 7, season: 1}}
 	tests := map[string]struct {
 		other target
@@ -64,7 +64,7 @@ func TestProposesOtherSeason(t *testing.T) {
 	for name, test := range tests {
 		s := &server{}
 		s.proposals.Store("2", proposal{id: "2", wanted: test.other})
-		if got := s.proposesOtherSeason(first); got != test.want {
+		if got := s.proposesOther(first); got != test.want {
 			t.Errorf("%s: got %v, want %v", name, got, test.want)
 		}
 	}
