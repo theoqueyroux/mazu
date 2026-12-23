@@ -63,3 +63,4 @@
   of each service stay in `~/.local/share/projpira/backups`; a failed update keeps none.
 - `run` waits for a lock while its service is updated; once that has stopped, connections wait.
 - `auth` never overlaps an update, so a rollback cannot bring back an old login.
+- `install` stops a service to apply changed files only when it is idle.

@@ -9,14 +9,18 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // Unit holds the properties of a unit that projpira acts on.
 type Unit struct {
 	LoadState   string
 	ActiveState string
+	// ActiveSince is when the unit last became active, or zero.
+	ActiveSince time.Time
 }
 
 // Run executes `systemctl --user` with args.
@@ -27,7 +31,9 @@ func Run(ctx context.Context, args ...string) error {
 
 // Show returns the state of each unit, in the order given.
 func Show(ctx context.Context, units ...string) ([]Unit, error) {
-	args := append([]string{"show", "--property=LoadState,ActiveState", "--"}, units...)
+	args := append([]string{
+		"show", "--timestamp=unix", "--property=LoadState,ActiveState,ActiveEnterTimestamp", "--",
+	}, units...)
 	text, err := output(ctx, args...)
 	if err != nil {
 		return nil, err
@@ -52,6 +58,12 @@ func parseUnit(block string) Unit {
 			unit.LoadState = value
 		case "ActiveState":
 			unit.ActiveState = value
+		case "ActiveEnterTimestamp":
+			// Empty when the unit was never active.
+			seconds, err := strconv.ParseInt(strings.TrimPrefix(value, "@"), 10, 64)
+			if err == nil {
+				unit.ActiveSince = time.Unix(seconds, 0)
+			}
 		}
 	}
 	return unit

@@ -96,15 +96,19 @@ func (m *Manager) setUpServices(
 	}, serviceUnits()...)
 }
 
-// applyChanges brings an existing installation to the images of this projpira.
+// applyChanges brings an existing installation to the images and files of this projpira.
 // Services in use stay as they are.
 func (m *Manager) applyChanges(ctx context.Context) error {
 	targets, err := m.outdatedImages()
-	if err != nil || len(targets) == 0 {
+	if err != nil {
 		return err
 	}
-	_, err = m.replaceImages(ctx, targets)
-	return err
+	if len(targets) > 0 {
+		if _, err := m.replaceImages(ctx, targets); err != nil {
+			return err
+		}
+	}
+	return m.refresh(ctx)
 }
 
 func serviceUnits() []string {
