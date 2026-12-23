@@ -15,6 +15,7 @@ choices. Update it when a decision changes, and the README when commands or opti
 ```sh
 CGO_ENABLED=0 go build                     # gives ./mazu
 nix build                                  # gives ./result/bin/mazu
+./install.sh                               # builds and installs this clone, uncommitted changes too
 nix develop -c scripts/check.sh            # every check a commit must pass
 nix develop -c go test ./internal/mcp      # one package
 git config core.hooksPath scripts/hooks    # run the checks before each commit
@@ -34,8 +35,9 @@ There are few unit tests on purpose. Add one for a real bug, not for coverage.
 
 ### In a VM
 
-Never test `install`, `update`, `down` or `uninstall` on the machine you work on: they change its
-services, and `uninstall --all` deletes videos. Use the disposable VM, which needs Nix and KVM:
+Never test `install`, `./install.sh`, `update`, `down` or `uninstall` on the machine you work on:
+they change its services, and `uninstall --all` deletes videos. Use the disposable VM, which needs
+Nix and KVM:
 
 ```sh
 export MAZU_VM_DIR=~/.cache/mazu-vm-mine MAZU_VM_PORT=2230
@@ -65,6 +67,8 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 | `internal/solver` | the relay that wakes FlareSolverr |
 | `internal/tailscale` | serve rules |
 | `internal/image` | image registries |
+| `install.sh` | installs the newest release, or the clone it lies in |
+| `.github/workflows/release.yml` | builds and publishes the binaries for a version tag |
 | `nix/`, `scripts/`, `test/` | package and VMs; checks; end-to-end tests and their fake indexer |
 
 ## Rules
@@ -105,7 +109,8 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 
 **Scope**
 - Never suggest or include an indexer, and add no VPN support.
-- mazu is built from source: no binary releases.
+- Binaries come only from the release workflow, for a tag such as `v0.1.0`. Never upload one by
+  hand. Keep its actions pinned by commit and its permissions minimal.
 
 ## Changing code
 

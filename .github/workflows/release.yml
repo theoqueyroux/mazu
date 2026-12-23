@@ -1,0 +1,44 @@
+# Publishes the binaries that install.sh downloads, when a version tag such as v0.1.0 is pushed.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # To create the release.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - run: go test ./...
+      - name: Build
+        # Outside the clone, as a new file in it would mark the version as changed.
+        run: |
+          mkdir "$RUNNER_TEMP/release"
+          for architecture in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$architecture" go build -trimpath -ldflags '-s -w' \
+              -o "$RUNNER_TEMP/release/mazu-linux-$architecture" .
+          done
+          cp install.sh "$RUNNER_TEMP/release/"
+          cd "$RUNNER_TEMP/release"
+          sha256sum mazu-linux-* > SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # It stays a draft until every file is there.
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            "$RUNNER_TEMP"/release/*

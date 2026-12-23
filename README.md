@@ -18,10 +18,11 @@ mazu comes with no indexers and suggests none. You add your own.
 
 - Linux with systemd, including `systemd-socket-proxyd`
 - [Rootless Docker](https://docs.docker.com/engine/security/rootless/) with the Compose plugin
-- Go 1.21 or newer, or Nix, to build
+- x86-64 or ARM64
 - ext4, XFS or Btrfs for downloads and videos
 
-`mazu install` checks the host and prints the command for what is missing. It never runs `sudo`.
+The install checks the host and prints the commands for what is missing. It never runs `sudo` and
+never installs Docker.
 
 On NixOS:
 
@@ -32,17 +33,23 @@ users.users.<you>.linger = true;
 
 ## Install
 
-There are no binaries to download. Build from a clone:
+### With an agent
+
+Tell an AI agent on the server, such as Claude Code or Codex:
+
+> Follow https://github.com/theoqueyroux/mazu/blob/master/docs/agent-install.md to install mazu.
+
+It asks what it needs and sets up mazu with you.
+
+### With one command
 
 ```sh
-git clone https://github.com/theoqueyroux/mazu
-cd mazu
-CGO_ENABLED=0 go build    # or: nix build
-./mazu install            # or: ./result/bin/mazu install
+curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh
 ```
 
-It asks for one login for the services, copies itself to `~/.local/bin` and prints the addresses.
-To upgrade mazu later, pull, build and install again.
+This downloads the newest release, compares it with its checksum and starts `mazu install`, which
+asks for one login for the services, copies itself to `~/.local/bin` and prints the addresses.
+Options go at the end: `| sh -s -- --media /mnt/media/mazu`. Run it again to upgrade mazu.
 
 Then add an indexer:
 
@@ -50,11 +57,6 @@ Then add an indexer:
 mazu indexer search <text>
 mazu indexer add <name>
 ```
-
-## Installing with an agent
-
-Give [docs/agent-install.md](docs/agent-install.md) to an AI agent on the server. It asks what it
-needs and sets up mazu with you.
 
 ## Commands
 
@@ -100,6 +102,15 @@ These are known, and you should know them too:
 - A media disk mounted by hand also needs a line in `/etc/fstab`, so that systemd knows about it.
 
 ## Development
+
+```sh
+git clone https://github.com/theoqueyroux/mazu
+cd mazu
+./install.sh
+```
+
+In a clone, the same script builds that clone with Nix, or with Go 1.21 or newer, and installs it,
+uncommitted changes included. It says so when it starts, and takes the options of `mazu install`.
 
 `nix develop -c scripts/check.sh` runs the checks, `scripts/e2e.sh` the end-to-end tests in a VM.
 The reasons behind the design are in [decisions](docs/decisions.md), the measurements in

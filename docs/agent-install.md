@@ -45,31 +45,24 @@ docker compose version
 systemctl --user cat docker.service      # rootless Docker
 ls /var/lib/systemd/linger               # should list the user
 grep "^$USER:" /etc/subuid /etc/subgid   # at least 65536 IDs in each
-go version || nix --version              # Go 1.21 or newer, or Nix
+uname -m                                 # x86_64 or aarch64
 df -hT <media folder or its parent>      # filesystem and free space
 ```
 
 For what is missing, propose the fix and wait for a yes. `mazu install` checks the host again and
 prints the exact commands. On NixOS, use the options in the [README](../README.md#requirements).
 
-### 2. Build
+### 2. Install
 
-There are no binaries to download.
-
-```sh
-git clone https://github.com/theoqueyroux/mazu
-cd mazu
-CGO_ENABLED=0 go build    # with Go: gives ./mazu
-nix build                 # or with Nix: gives ./result/bin/mazu
-```
-
-### 3. Install
-
-Give the user the full command to run in their own terminal, because it asks for a login:
+Give the user the full command to run in their own terminal, because it asks for a login. Add the
+options they chose at the end:
 
 ```sh
-./mazu install --media <path>    # add the options they chose; with Nix, ./result/bin/mazu
+curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh -s -- --media <path>
 ```
+
+It downloads the newest release, compares it with its checksum and runs `mazu install` with those
+options. Without Docker it stops and prints how to install it on that distribution.
 
 They choose one user name and one password of at least 12 characters for every service. If the
 folder does not exist, mazu shows which disk it would be on and asks before creating it.
@@ -84,7 +77,7 @@ If the user chose another quality or size:
 ~/.local/bin/mazu quality 1080p 15GB
 ```
 
-### 4. Connect the MCP server
+### 3. Connect the MCP server
 
 Use the command for the user's assistant:
 
@@ -99,7 +92,7 @@ mcp`. SSH must log in there without asking anything.
 The MCP server is local: it speaks over standard input and output, or through SSH. It has no
 public address, so it cannot be added by URL.
 
-### 5. Add an indexer
+### 4. Add an indexer
 
 Ask which indexer the user wants, then:
 
@@ -111,15 +104,15 @@ Ask which indexer the user wants, then:
 If the ACCOUNT column says `needed`, the user runs `add` in their own terminal and types the
 account there. `add` tests the indexer before it saves it.
 
-### 6. Request a first title
+### 5. Request a first title
 
 The tools appear in a new chat, so ask the user to open one and say, for example, "download" and a
 title. One form asks for quality, audio and subtitles. Later, "how is the download going?" shows
 the progress. The state `in_library` means that it is ready.
 
-### 7. Watch
+### 6. Watch
 
-The user opens Jellyfin at the address from `mazu status` and signs in with the login from step 3.
+The user opens Jellyfin at the address from `mazu status` and signs in with the login from step 2.
 On the machine itself that is <http://127.0.0.1:8096>.
 
 Finish by telling the user what was installed, the address of Jellyfin and anything still left to
@@ -168,7 +161,7 @@ type `new` when it asks about the login. You can read the current one in
 `~/.local/share/mazu/password`.
 
 **How do I update?** `mazu update` updates the services, with a backup of each, and skips those in
-use. To upgrade mazu itself, run `git pull` in the clone, build and run `./mazu install` again.
+use. To upgrade mazu itself, run the command from step 2 again.
 
 **How do I uninstall?** `mazu uninstall` removes mazu, its services, accounts, settings and
 backups, and keeps downloads and videos. `mazu uninstall --all` deletes those too, and cannot be
