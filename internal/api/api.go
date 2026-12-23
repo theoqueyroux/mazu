@@ -20,7 +20,8 @@ type Client struct {
 	HTTP    http.Client
 }
 
-// StatusError is a response outside the 2xx range.
+// StatusError is a response outside the 2xx range. Its text leaves Body out, which can repeat a
+// secret from the request and would reach the journal.
 type StatusError struct {
 	Method, Path string
 	Code         int
@@ -28,8 +29,7 @@ type StatusError struct {
 }
 
 func (e *StatusError) Error() string {
-	text := http.StatusText(e.Code)
-	return fmt.Sprintf("%s %s: %d %s: %s", e.Method, e.Path, e.Code, text, e.Body)
+	return fmt.Sprintf("%s %s: %d %s", e.Method, e.Path, e.Code, http.StatusText(e.Code))
 }
 
 // Get decodes the response to a GET request into result.

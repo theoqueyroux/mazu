@@ -3,12 +3,14 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"slices"
 	"strconv"
 
+	"github.com/theoqueyroux/pira/internal/api"
 	"github.com/theoqueyroux/pira/internal/manage"
 )
 
@@ -63,13 +65,13 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 		return run(manager, ctx, args[1])
 	}
 	if args[0] == "install" {
-		return install(ctx, manager, args[1:])
+		return withAnswer(install(ctx, manager, args[1:]))
 	}
 	run, ok := commands[args[0]]
 	if !ok || len(args) != 1 {
 		return fmt.Errorf("unknown command %q\n%s", args, usage)
 	}
-	return run(manager, ctx)
+	return withAnswer(run(manager, ctx))
 }
 
 func install(ctx context.Context, manager *manage.Manager, args []string) error {
@@ -95,4 +97,13 @@ func choice(target **bool) func(string) error {
 		*target = &value
 		return err
 	}
+}
+
+// withAnswer adds what the service said, for a person to read. Commands of units leave it out,
+// because it can repeat a secret and what they print is kept in the journal.
+func withAnswer(err error) error {
+	if status, ok := errors.AsType[*api.StatusError](err); ok && status.Body != "" {
+		return fmt.Errorf("%w\nit answered: %q", err, status.Body)
+	}
+	return err
 }
