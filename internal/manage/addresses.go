@@ -8,9 +8,9 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/theoqueyroux/projpira/internal/config"
-	"github.com/theoqueyroux/projpira/internal/mcp"
-	"github.com/theoqueyroux/projpira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/config"
+	"github.com/theoqueyroux/pira/internal/mcp"
+	"github.com/theoqueyroux/pira/internal/stack"
 )
 
 // printServices writes one line for each service.
@@ -51,6 +51,6 @@ func (m *Manager) checkLANAddress(address string) error {
 		return err
 	}
 	_, err = fmt.Fprintf(m.out, "\nThis machine no longer has the address %s; "+
-		"to open Jellyfin on its new one, run `projpira install`\n", address)
+		"to open Jellyfin on its new one, run `pira install`\n", address)
 	return err
 }

@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/qbittorrent"
-	"github.com/theoqueyroux/projpira/internal/servarr"
+	"github.com/theoqueyroux/pira/internal/qbittorrent"
+	"github.com/theoqueyroux/pira/internal/servarr"
 )
 
 // statusTimeout keeps status fast when a service hangs.
@@ -76,7 +76,7 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 	out := statusOutput{Downloads: []download{}, Services: services}
 	if s.CheckMedia() != nil {
 		out.Problems = append(out.Problems, "the media disk is not mounted; mount it on the "+
-			"server, where `projpira status` shows the command")
+			"server, where `pira status` shows the command")
 	}
 	if !running(services, "qbittorrent") {
 		out.Note = "qBittorrent is not running, so nothing is being downloaded. Set wake to " +

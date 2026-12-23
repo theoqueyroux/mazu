@@ -1,7 +1,7 @@
 [Unit]
-Description=Keep projpira {{.Service.Name}} running while it is busy
-Requires=projpira-{{.Service.Name}}.service
-After=projpira-{{.Service.Name}}.service
+Description=Keep pira {{.Service.Name}} running while it is busy
+Requires=pira-{{.Service.Name}}.service
+After=pira-{{.Service.Name}}.service
 
 [Service]
 Type=exec

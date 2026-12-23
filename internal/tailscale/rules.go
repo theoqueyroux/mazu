@@ -50,7 +50,7 @@ func (r rules) uses(port int) bool {
 	return false
 }
 
-// has reports whether the rule for port is exactly what projpira makes on the machine name.
+// has reports whether the rule for port is exactly what pira makes on the machine name.
 // Rules on other paths of the port may exist next to it.
 func (r rules) has(name string, port int) bool {
 	handler := r.Web[fmt.Sprintf("%s:%d", name, port)].Handlers["/"]
@@ -72,7 +72,7 @@ func (r rules) checkFree(ports []int, published Published, name string) error {
 	if len(taken) == 0 {
 		return nil
 	}
-	return fmt.Errorf("rules of Tailscale that projpira did not make already use port %s; "+
+	return fmt.Errorf("rules of Tailscale that pira did not make already use port %s; "+
 		"to see them, run:\n"+
 		"  tailscale serve status --json\n"+
 		"then free the port with `tailscale serve --<type>=<port> off`", strings.Join(taken, ", "))

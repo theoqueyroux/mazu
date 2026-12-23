@@ -1,10 +1,10 @@
 [Unit]
-Description=projpira {{.Service.Name}}
-Requires=projpira-docker.service
-After=projpira-docker.service
+Description=pira {{.Service.Name}}
+Requires=pira-docker.service
+After=pira-docker.service
 {{- range .Service.Needs}}
-Wants=projpira-{{.}}.service
-After=projpira-{{.}}.service
+Wants=pira-{{.}}.service
+After=pira-{{.}}.service
 {{- end}}
 {{- if .Service.NeedsMedia}}
 BindsTo={{.MediaMount}}

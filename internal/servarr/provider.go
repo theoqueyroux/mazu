@@ -12,12 +12,12 @@ import (
 type provider struct {
 	path           string
 	implementation string
-	addressField   string         // Tells projpira's entry from the ones the user added.
+	addressField   string         // Tells pira's entry from the ones the user added.
 	fields         map[string]any // Kept up to date.
 	defaults       map[string]any // Set on creation, then left to the user.
 }
 
-// providerEntry is a provider as the app stores it, with settings projpira ignores.
+// providerEntry is a provider as the app stores it, with settings pira ignores.
 type providerEntry map[string]any
 
 // Indexers counts the enabled ones. Those of Sonarr and Radarr come from Prowlarr.

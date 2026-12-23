@@ -1,4 +1,4 @@
-// Package config stores the user's choices and the credentials projpira generates.
+// Package config stores the user's choices and the credentials pira generates.
 package config
 
 import (
@@ -11,12 +11,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/theoqueyroux/projpira/internal/files"
-	"github.com/theoqueyroux/projpira/internal/tailscale"
+	"github.com/theoqueyroux/pira/internal/files"
+	"github.com/theoqueyroux/pira/internal/tailscale"
 )
 
 // defaultUsername is the account of every service until the user chooses one.
-const defaultUsername = "projpira"
+const defaultUsername = "pira"
 
 // Login opens every service.
 type Login struct{ Username, Password string }
@@ -25,13 +25,13 @@ type Login struct{ Username, Password string }
 type Config struct {
 	Media string
 	Login Login
-	// APIKeys maps a service to the key projpira generated for it.
+	// APIKeys maps a service to the key pira generated for it.
 	APIKeys map[string]string
 	// PreviousLogin is set while the services change from it to Login.
 	PreviousLogin *Login
 	// JellyfinKey is made by Jellyfin itself, which accepts no other.
 	JellyfinKey string
-	// Tailnet has no ports when projpira publishes nothing there.
+	// Tailnet has no ports when pira publishes nothing there.
 	Tailnet tailscale.Published
 	// LANAddress is where Jellyfin listens for the local network, if anywhere.
 	LANAddress string
@@ -46,7 +46,7 @@ func (s Store) path() string { return filepath.Join(s.Directory, "config.json") 
 func (s Store) PasswordFile() string { return filepath.Join(s.Directory, "password") }
 
 // ErrNotInstalled means that install has not run yet.
-var ErrNotInstalled = errors.New("projpira is not installed; run `projpira install`")
+var ErrNotInstalled = errors.New("pira is not installed; run `pira install`")
 
 // Load returns the saved configuration or ErrNotInstalled.
 func (s Store) Load() (Config, error) {
@@ -113,7 +113,7 @@ var KeyVariables = map[string]string{
 
 // EnvironmentFiles returns what Compose reads next to its file, keyed by relative path.
 func (c Config) EnvironmentFiles() map[string][]byte {
-	environment := map[string][]byte{".env": fmt.Appendf(nil, "PROJPIRA_MEDIA='%s'\n", c.Media)}
+	environment := map[string][]byte{".env": fmt.Appendf(nil, "PIRA_MEDIA='%s'\n", c.Media)}
 	for service, variable := range KeyVariables {
 		// Bazarr parses the value and needs the inner quotes to see text in a key of digits.
 		value := c.APIKeys[service]

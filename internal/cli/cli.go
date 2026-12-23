@@ -1,4 +1,4 @@
-// Package cli maps command line arguments to projpira's operations.
+// Package cli maps command line arguments to pira's operations.
 package cli
 
 import (
@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/theoqueyroux/projpira/internal/manage"
+	"github.com/theoqueyroux/pira/internal/manage"
 )
 
-const usage = `Usage: projpira <command>
+const usage = `Usage: pira <command>
 
   install    set up every service: install [--media <path>]
              --tailscale  publish Jellyfin and Prowlarr on your tailnet
@@ -24,7 +24,7 @@ const usage = `Usage: projpira <command>
   down       stop every service and stop listening
   status     show each service, its state and its address
   mcp        let an AI assistant search and download, over standard input and output
-  uninstall  remove projpira and keep service configuration
+  uninstall  remove pira and keep service configuration
 `
 
 type command func(m *manage.Manager, ctx context.Context) error
@@ -38,7 +38,7 @@ var commands = map[string]command{
 	"update":    (*manage.Manager).Update,
 	"uninstall": (*manage.Manager).Uninstall,
 
-	"release-docker": (*manage.Manager).ReleaseDocker, // For projpira-docker.service.
+	"release-docker": (*manage.Manager).ReleaseDocker, // For pira-docker.service.
 }
 
 // unitCommands act on one service for the systemd units, so usage leaves them out.

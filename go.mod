@@ -1,4 +1,4 @@
-module github.com/theoqueyroux/projpira
+module github.com/theoqueyroux/pira
 
 go 1.27
 

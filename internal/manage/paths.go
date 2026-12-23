@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 )
 
-// paths locates everything projpira writes. The systemd user manager does not see the
+// paths locates everything pira writes. The systemd user manager does not see the
 // XDG variables of a login shell, so these are the defaults rather than their values.
 type paths struct {
 	binary string
@@ -21,10 +21,10 @@ func newPaths() (paths, error) {
 		return paths{}, err
 	}
 	return paths{
-		binary: filepath.Join(home, ".local/bin/projpira"),
-		data:   filepath.Join(home, ".local/share/projpira"),
+		binary: filepath.Join(home, ".local/bin/pira"),
+		data:   filepath.Join(home, ".local/share/pira"),
 		units:  filepath.Join(home, ".config/systemd/user"),
-		mounts: filepath.Join(home, ".config/cdi/projpira.json"),
+		mounts: filepath.Join(home, ".config/cdi/pira.json"),
 	}, nil
 }
 

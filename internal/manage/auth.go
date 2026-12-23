@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/theoqueyroux/projpira/internal/config"
+	"github.com/theoqueyroux/pira/internal/config"
 )
 
 const minPasswordLength = 12
@@ -38,7 +38,7 @@ func (m *Manager) Auth(ctx context.Context) error {
 	if err := m.whileHolding(ctx, func() error {
 		return m.changeLogin(ctx, configuration, login)
 	}, serviceUnits()...); err != nil {
-		return fmt.Errorf("%w\nrun `projpira auth` again to finish the change", err)
+		return fmt.Errorf("%w\nrun `pira auth` again to finish the change", err)
 	}
 	_, err = fmt.Fprintf(m.out, "Log in to every service as %s.\n", login.Username)
 	return err

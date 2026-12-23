@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/files"
-	"github.com/theoqueyroux/projpira/internal/systemd"
+	"github.com/theoqueyroux/pira/internal/files"
+	"github.com/theoqueyroux/pira/internal/systemd"
 )
 
 // timer wakes a service at one moment, and once a day in case that attempt fails or the
 // moment moves. It is deleted when nothing is pending.
 const timer = `[Unit]
-Description=Next look for what projpira %s is missing
+Description=Next look for what pira %s is missing
 
 [Timer]
 OnCalendar=%s
@@ -93,7 +93,7 @@ func (m *Manager) unschedule(ctx context.Context, unit, path string) error {
 	return files.Remove(path)
 }
 
-func checkTimer(service string) string { return "projpira-" + service + "-check.timer" }
+func checkTimer(service string) string { return "pira-" + service + "-check.timer" }
 
 // timers lists the timers that exist now.
 func (m *Manager) timers() ([]string, error) {

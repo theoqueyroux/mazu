@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/theoqueyroux/projpira/internal/image"
+	"github.com/theoqueyroux/pira/internal/image"
 )
 
 // jellyfinSetup is a Compose service that always runs Jellyfin's image.
@@ -23,7 +23,7 @@ type imagesEntry struct {
 	Image image.Image `json:"image"`
 }
 
-// MinimumImages returns the images this projpira was made for; it runs no older ones.
+// MinimumImages returns the images this pira was made for; it runs no older ones.
 func MinimumImages() (Images, error) {
 	content, err := files.ReadFile("files/images.json")
 	if err != nil {

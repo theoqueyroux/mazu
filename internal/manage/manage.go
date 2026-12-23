@@ -12,16 +12,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/theoqueyroux/projpira/internal/config"
-	"github.com/theoqueyroux/projpira/internal/docker"
-	"github.com/theoqueyroux/projpira/internal/files"
-	"github.com/theoqueyroux/projpira/internal/mcp"
-	"github.com/theoqueyroux/projpira/internal/media"
-	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
+	"github.com/theoqueyroux/pira/internal/config"
+	"github.com/theoqueyroux/pira/internal/docker"
+	"github.com/theoqueyroux/pira/internal/files"
+	"github.com/theoqueyroux/pira/internal/mcp"
+	"github.com/theoqueyroux/pira/internal/media"
+	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/systemd"
 )
 
-// Manager runs projpira's operations for the current user.
+// Manager runs pira's operations for the current user.
 type Manager struct {
 	out   io.Writer
 	paths paths
@@ -119,7 +119,7 @@ func (m *Manager) reportMedia(configuration config.Config) bool {
 	return err == nil
 }
 
-// Uninstall removes everything projpira installed except the configuration and the media.
+// Uninstall removes everything pira installed except the configuration and the media.
 func (m *Manager) Uninstall(ctx context.Context) error {
 	if _, err := m.store.Load(); err != nil {
 		return err
@@ -144,7 +144,7 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if err := systemd.Run(ctx, "stop", stack.DockerUnit); err != nil {
 		return err
 	}
-	units, err := filepath.Glob(filepath.Join(m.paths.units, "projpira-*"))
+	units, err := filepath.Glob(filepath.Join(m.paths.units, "pira-*"))
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,7 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 
 // clearFailures also resets how often the units started lately.
 func clearFailures(ctx context.Context) error {
-	return systemd.Run(ctx, "reset-failed", "projpira-*")
+	return systemd.Run(ctx, "reset-failed", "pira-*")
 }
 
 // whileHolding runs step while units are kept active. A command of the user starts them even
@@ -180,7 +180,7 @@ func (m *Manager) whileHolding(ctx context.Context, step func() error, units ...
 	return errors.Join(step(), release())
 }
 
-// ReleaseDocker stops the daemon unless it runs containers projpira did not create.
+// ReleaseDocker stops the daemon unless it runs containers pira did not create.
 // It leaves the daemon alone when that cannot be determined.
 func (m *Manager) ReleaseDocker(ctx context.Context) error {
 	foreign, err := docker.NewClient().ForeignContainers(ctx, stack.Project)

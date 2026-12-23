@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/theoqueyroux/projpira/internal/api"
-	"github.com/theoqueyroux/projpira/internal/servarr"
+	"github.com/theoqueyroux/pira/internal/api"
+	"github.com/theoqueyroux/pira/internal/servarr"
 )
 
 func newOffer(guid string, rejected bool, episodes ...int) offer {

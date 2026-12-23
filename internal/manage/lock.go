@@ -18,7 +18,7 @@ const (
 // tryLock returns nil when another process holds the lock. The kernel releases it when this
 // process ends, however it ends.
 func tryLock(name string) (*os.File, error) {
-	path := fmt.Sprintf("/run/user/%d/projpira-%s.lock", os.Getuid(), name)
+	path := fmt.Sprintf("/run/user/%d/pira-%s.lock", os.Getuid(), name)
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
@@ -37,7 +37,7 @@ func tryLock(name string) (*os.File, error) {
 func lockOperation() (*os.File, error) {
 	lock, err := tryLock(operationLock)
 	if err == nil && lock == nil {
-		err = errors.New("another projpira command is changing the services; " +
+		err = errors.New("another pira command is changing the services; " +
 			"wait until it has finished")
 	}
 	return lock, err

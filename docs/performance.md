@@ -22,5 +22,5 @@ Memory excludes page cache and reclaimable slab: `scripts/idle-memory.sh <uid>`.
 
 | Command | Time |
 | --- | --- |
-| `projpira status` | 21 ms |
-| `projpira install`, images present, daemon stopped | 1.5 s |
+| `pira status` | 21 ms |
+| `pira install`, images present, daemon stopped | 1.5 s |

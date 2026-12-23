@@ -6,7 +6,7 @@ import (
 )
 
 // firewallCommands maps what a firewall installs to how the user opens a port in it. Reading
-// its rules takes root, so projpira cannot tell whether that is needed. Tailscale answers
+// its rules takes root, so pira cannot tell whether that is needed. Tailscale answers
 // before the firewall sees a connection.
 var firewallCommands = map[string]string{
 	"/usr/sbin/ufw": "sudo ufw allow %d/tcp",
@@ -18,7 +18,7 @@ var firewallCommands = map[string]string{
 // explainFirewall says how to let other machines reach port.
 func (m *Manager) explainFirewall(port int) {
 	fmt.Fprintln(m.out, "\nIf a TV cannot connect, a firewall may block it; "+
-		"projpira never changes one. Allow it with:")
+		"pira never changes one. Allow it with:")
 	known := false
 	for path, command := range firewallCommands {
 		if _, err := os.Stat(path); err == nil {

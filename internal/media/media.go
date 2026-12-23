@@ -14,7 +14,7 @@ import (
 )
 
 // Marker is the file that proves the media disk is mounted: an empty mount point lacks it.
-const Marker = ".projpira"
+const Marker = ".pira"
 
 // Directories below the media path. Imports hardlink from the first to the second.
 var directories = []string{
@@ -30,7 +30,7 @@ var directories = []string{
 // it starts: the first film would stay invisible until the next start.
 var libraries = []string{"library/movies", "library/series"}
 
-// Prepare checks path and creates projpira's directories in it. It never creates path.
+// Prepare checks path and creates pira's directories in it. It never creates path.
 func Prepare(path string) error {
 	if err := check(path); err != nil {
 		return err
@@ -102,7 +102,7 @@ func check(path string) error {
 
 // checkFilesystem tries what imports rely on with files of its own, then removes them.
 func checkFilesystem(path string, account *user.User) (err error) {
-	probe := filepath.Join(path, ".projpira-check-"+rand.Text())
+	probe := filepath.Join(path, ".pira-check-"+rand.Text())
 	if err := os.Mkdir(probe, 0o700); err != nil {
 		return fmt.Errorf("%s is not writable (%w); run:\n  sudo chown %s:%s %s",
 			path, err, account.Uid, account.Gid, path)

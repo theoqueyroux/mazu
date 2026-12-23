@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/theoqueyroux/projpira/internal/config"
-	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
-	"github.com/theoqueyroux/projpira/internal/tailscale"
+	"github.com/theoqueyroux/pira/internal/config"
+	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/pira/internal/tailscale"
 )
 
 // access says how other machines reach the services. Its zero value keeps them all out.
@@ -145,9 +145,8 @@ func (m *Manager) withdraw(ctx context.Context) error {
 	}
 	for _, port := range changed {
 		fmt.Fprintf(m.out, "Tailscale keeps serving port %d: "+
-			"its rule changed since projpira made it\n", port)
+			"its rule changed since pira made it\n", port)
 	}
-
 	configuration.Tailnet = tailscale.Published{}
 	return m.store.Save(configuration)
 }
@@ -176,7 +175,7 @@ func (m *Manager) setLANAddress(ctx context.Context, address string) error {
 // be stopped or gone, which must not prevent an uninstall.
 func (m *Manager) forgetAccess(ctx context.Context) error {
 	if err := m.withdraw(ctx); err != nil {
-		fmt.Fprintf(m.out, "The tailnet rules of projpira stay and now lead nowhere: %v\n", err)
+		fmt.Fprintf(m.out, "The tailnet rules of pira stay and now lead nowhere: %v\n", err)
 	}
 	configuration, err := m.store.Load()
 	if err != nil {

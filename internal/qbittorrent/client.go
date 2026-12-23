@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/activity"
-	"github.com/theoqueyroux/projpira/internal/api"
+	"github.com/theoqueyroux/pira/internal/activity"
+	"github.com/theoqueyroux/pira/internal/api"
 )
 
 const (

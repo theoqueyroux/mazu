@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Runs the disposable test VM. Its disks live in $PROJPIRA_VM_DIR and SSH listens on the
-# loopback port $PROJPIRA_VM_PORT, so several VMs can run side by side.
-# PROJPIRA_VM_NAME=vm-tailnet starts the one with a tailnet of its own.
+# Runs the disposable test VM. Its disks live in $PIRA_VM_DIR and SSH listens on the
+# loopback port $PIRA_VM_PORT, so several VMs can run side by side.
+# PIRA_VM_NAME=vm-tailnet starts the one with a tailnet of its own.
 set -euo pipefail
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-state=${PROJPIRA_VM_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/projpira-vm}
-port=${PROJPIRA_VM_PORT:-2222}
-name=${PROJPIRA_VM_NAME:-vm}
+state=${PIRA_VM_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/pira-vm}
+port=${PIRA_VM_PORT:-2222}
+name=${PIRA_VM_NAME:-vm}
 ssh_options=(
   -F none -o "Port=$port"
   -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
@@ -28,7 +28,7 @@ vm_up() {
   mkdir -p "$state"
   QEMU_NET_OPTS="hostfwd=tcp:127.0.0.1:$port-:22" \
     NIX_DISK_IMAGE=$state/system.qcow2 TMPDIR=$state USE_TMPDIR=1 \
-    setsid "$system/bin/run-projpira-vm-vm" &> "$state/console.log" < /dev/null &
+    setsid "$system/bin/run-pira-vm-vm" &> "$state/console.log" < /dev/null &
   wait_for_ssh
 }
 

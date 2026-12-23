@@ -24,7 +24,7 @@ func MountSpec(media string) ([]byte, error) {
 	device := object{"name": "downloads", "containerEdits": object{"mounts": []object{mount}}}
 	return json.Marshal(object{
 		"cdiVersion": "0.6.0",
-		"kind":       "projpira/media",
+		"kind":       "pira/media",
 		"devices":    []object{device},
 	})
 }

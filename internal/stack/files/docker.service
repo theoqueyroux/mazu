@@ -1,5 +1,5 @@
 [Unit]
-Description=Rootless Docker held for projpira
+Description=Rootless Docker held for pira
 Requires=docker.service
 After=docker.service
 StopWhenUnneeded=yes

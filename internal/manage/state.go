@@ -1,6 +1,6 @@
 package manage
 
-import "github.com/theoqueyroux/projpira/internal/systemd"
+import "github.com/theoqueyroux/pira/internal/systemd"
 
 // state is what a service is doing, as the user sees it.
 type state string

@@ -1,13 +1,13 @@
 # Decisions
 
 - Images come from home-operations where upstream has none that runs without root and s6.
-- systemd-socket-proxyd holds each public port, so nothing of projpira runs while idle.
-- `projpira run <service>` calls `docker compose up --wait` and stays while the container runs,
+- systemd-socket-proxyd holds each public port, so nothing of pira runs while idle.
+- `pira run <service>` calls `docker compose up --wait` and stays while the container runs,
   about 10 MB, so that systemd sees a crash and restarts it.
 - Containers use `restart: "no"`: with `on-failure` Docker restarted one by itself after an
   unclean shutdown.
 - `StopWhenUnneeded` stops a service, then the daemon, so systemd orders stops and new starts.
-- `projpira-settle.service` holds and releases the daemon at boot, since hosts enable Docker.
+- `pira-settle.service` holds and releases the daemon at boot, since hosts enable Docker.
 - Configuration lives in named volumes: images own them as non-root without a chown on the host.
 - Units reset Docker's start counter before stopping it; its unit allows three starts a minute.
 - `XDG_RUNTIME_DIR` is ignored: SSH and terminal multiplexers may point it elsewhere.
@@ -21,10 +21,10 @@
 - qBittorrent runs without the image's entrypoint, which falls back to a web UI without login.
 - Uploading to a peer keeps qBittorrent awake, waiting for one does not; seeding ends at ratio 1.
 - qBittorrent bans an address for a minute after 20 wrong logins, not an hour after 5, because
-  every visitor shares one address with projpira itself.
+  every visitor shares one address with pira itself.
 - qBittorrent publishes no peer port, so it only connects outwards and nothing faces the network.
 - Tailnet rules go through the Tailscale CLI, whose own API has no stability promise.
-- Only a serve rule that is saved as ours and still points where projpira put it is removed.
+- Only a serve rule that is saved as ours and still points where pira put it is removed.
 - An uninstall forgets the tailnet and LAN choices: installing again starts on loopback only.
 - Jellyfin listens on the one private address that leads to the router, not on all of them,
   which would include VPNs and public networks; `FreeBind` opens it before the network is up.
@@ -40,27 +40,27 @@
 - Jellyfin scans as it wakes and watches the library while awake, so nothing has to notify it.
 - Jellyfin trusts no proxy headers; a paused film keeps it up for 30 minutes.
 - `auth` first finishes an interrupted change, since only some services may have the new login.
-- `projpira mcp` uses the official MCP Go SDK, 2.4 MB for both protocol eras and elicitation.
+- `pira mcp` uses the official MCP Go SDK, 2.4 MB for both protocol eras and elicitation.
 - MCP downloads never monitor a title: Sonarr and Radarr would download more without asking.
 - MCP refuses to download what the library has, because an import deletes the video it replaces.
 - Prowlarr shares its indexers again each time Sonarr or Radarr wakes: it only does so by itself
   when an indexer changes, and they are asleep by then.
 - Bazarr starts with English and two sites that need no account: YIFY for films and Subvault for
-  episodes. Once it has a language profile, projpira never changes languages or sites again.
+  episodes. Once it has a language profile, pira never changes languages or sites again.
 - Subtitles inside a video count: Bazarr looks for a file only when the language is missing.
 - Sonarr's and Radarr's history says whether to wake Bazarr: watching downloads misses the ones
   that end while somebody still has the page open.
 - `update` finds stable tags in the image's own registry and pins their digest, also when a
   registry rebuilt a version. `images.json`, a second Compose file, holds what each service runs.
-- The images inside projpira are a minimum: `install` raises older services to it, with the same
+- The images inside pira are a minimum: `install` raises older services to it, with the same
   backup and rollback as `update`, and never lowers one, since databases only migrate forward.
-- A new major version only comes with a new projpira, whose API calls and paths were tested on it.
+- A new major version only comes with a new pira, whose API calls and paths were tested on it.
 - `update` waits 90 s for services in use, then skips them: a download may take days. Sonarr and
   Radarr take a minute after their start to know whether they are idle.
 - An update replaces one service at a time; `update.json` exists until its container is healthy.
   After an interruption, `run` confirms a healthy one; `update`, `install` and `auth` undo others.
 - Backups are tar archives read through Docker, which sees the container's owners. The last three
-  of each service stay in `~/.local/share/projpira/backups`; a failed update keeps none.
+  of each service stay in `~/.local/share/pira/backups`; a failed update keeps none.
 - `run` waits for a lock while its service is updated; once that has stopped, connections wait.
 - `auth` never overlaps an update, so a rollback cannot bring back an old login.
 - `install` stops a service to apply changed files only when it is idle.

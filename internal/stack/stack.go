@@ -1,4 +1,4 @@
-// Package stack describes the services projpira runs and renders their files.
+// Package stack describes the services pira runs and renders their files.
 package stack
 
 import (
@@ -9,13 +9,13 @@ import (
 )
 
 // Project is the Compose project name; Docker labels every container with it.
-const Project = "projpira"
+const Project = "pira"
 
 const (
 	// DockerUnit keeps the rootless daemon running while any service needs it.
-	DockerUnit = "projpira-docker.service"
+	DockerUnit = "pira-docker.service"
 	// SettleUnit stops the daemon after boot or install unless something needs it.
-	SettleUnit = "projpira-settle.service"
+	SettleUnit = "pira-settle.service"
 )
 
 //go:embed files
@@ -56,16 +56,16 @@ var Services = []Service{
 func (s Service) ContainerPort() int { return s.Port + 10000 }
 
 // Unit is the systemd unit that starts and stops the container.
-func (s Service) Unit() string { return "projpira-" + s.Name + ".service" }
+func (s Service) Unit() string { return "pira-" + s.Name + ".service" }
 
 // Socket is the systemd unit that listens on Port.
-func (s Service) Socket() string { return "projpira-" + s.Name + ".socket" }
+func (s Service) Socket() string { return "pira-" + s.Name + ".socket" }
 
 // HoldUnit is the systemd unit that keeps the service up until it is idle.
-func (s Service) HoldUnit() string { return "projpira-" + s.Name + "-hold.service" }
+func (s Service) HoldUnit() string { return "pira-" + s.Name + "-hold.service" }
 
 // Proxy is the systemd unit that forwards connections while there are any.
-func (s Service) Proxy() string { return "projpira-" + s.Name + "-proxy.service" }
+func (s Service) Proxy() string { return "pira-" + s.Name + "-proxy.service" }
 
 // ConfigVolume is the Docker volume mounted at /config.
 func (s Service) ConfigVolume() string {
@@ -110,7 +110,7 @@ func Units(host Host) (map[string][]byte, error) {
 		}
 	}
 	for _, s := range Services {
-		prefix := "projpira-" + s.Name
+		prefix := "pira-" + s.Name
 		for unit, name := range map[string]string{
 			s.Unit():                  "service.service",
 			s.Socket():                "service.socket",

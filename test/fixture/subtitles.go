@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-// The two subtitle sites that projpira enables in Bazarr. The VM resolves their names to
+// The two subtitle sites that pira enables in Bazarr. The VM resolves their names to
 // this service, behind a proxy that speaks HTTPS.
 // Their releases are not the downloaded ones: Bazarr accepts them because the source fits.
 const (

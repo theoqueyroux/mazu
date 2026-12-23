@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
+	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/systemd"
 )
 
 const (
@@ -63,7 +63,7 @@ func (s *server) wake(ctx context.Context, service string) (done func(), err err
 func (s *server) checkListening(ctx context.Context, service string) error {
 	if s.CheckMedia() != nil {
 		return problem("the media disk is not mounted, so nothing can be downloaded; mount it " +
-			"on the server, where `projpira status` shows the command")
+			"on the server, where `pira status` shows the command")
 	}
 	services, err := s.States(ctx)
 	if err != nil {
@@ -71,7 +71,7 @@ func (s *server) checkListening(ctx context.Context, service string) error {
 	}
 	for _, candidate := range services {
 		if candidate.Name == service && candidate.State == stateOff {
-			return problem(service + " is turned off; run `projpira up` on the server")
+			return problem(service + " is turned off; run `pira up` on the server")
 		}
 	}
 	return nil

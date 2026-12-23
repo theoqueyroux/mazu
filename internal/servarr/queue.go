@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/activity"
+	"github.com/theoqueyroux/pira/internal/activity"
 )
 
 // DownloadStatus is what the download client, or the wait for it, is doing.

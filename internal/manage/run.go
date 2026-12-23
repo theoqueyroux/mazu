@@ -6,10 +6,10 @@ import (
 	"net"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/docker"
-	"github.com/theoqueyroux/projpira/internal/media"
-	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
+	"github.com/theoqueyroux/pira/internal/docker"
+	"github.com/theoqueyroux/pira/internal/media"
+	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/systemd"
 )
 
 // startExtension is what a start gets after it waited, like TimeoutStartSec in the unit.

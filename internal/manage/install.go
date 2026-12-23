@@ -9,13 +9,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/theoqueyroux/projpira/internal/config"
-	"github.com/theoqueyroux/projpira/internal/files"
-	"github.com/theoqueyroux/projpira/internal/host"
-	"github.com/theoqueyroux/projpira/internal/media"
-	"github.com/theoqueyroux/projpira/internal/qbittorrent"
-	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
+	"github.com/theoqueyroux/pira/internal/config"
+	"github.com/theoqueyroux/pira/internal/files"
+	"github.com/theoqueyroux/pira/internal/host"
+	"github.com/theoqueyroux/pira/internal/media"
+	"github.com/theoqueyroux/pira/internal/qbittorrent"
+	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/systemd"
 )
 
 // InstallOptions are the choices the user makes on the command line.
@@ -68,7 +68,7 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	fmt.Fprintf(m.out, "\nLog in to every service as %s; the password is in %s\n"+
-		"Choose your own with: projpira auth\n\n",
+		"Choose your own with: pira auth\n\n",
 		configuration.Login.Username, m.store.PasswordFile())
 	return m.Status(ctx)
 }
@@ -96,7 +96,7 @@ func (m *Manager) setUpServices(
 	}, serviceUnits()...)
 }
 
-// applyChanges brings an existing installation to the images and files of this projpira.
+// applyChanges brings an existing installation to the images and files of this pira.
 // Services in use stay as they are.
 func (m *Manager) applyChanges(ctx context.Context) error {
 	targets, err := m.outdatedImages()
@@ -129,7 +129,7 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (config
 		return config.Config{}, err
 	}
 	if options.Media != "" && filepath.Clean(options.Media) != saved.Media {
-		return config.Config{}, fmt.Errorf("media is already in %s and projpira never moves it; "+
+		return config.Config{}, fmt.Errorf("media is already in %s and pira never moves it; "+
 			"run install without --media to keep that path", saved.Media)
 	}
 	if err := media.CheckMounted(saved.Media); err != nil {
@@ -159,7 +159,7 @@ func (m *Manager) createConfiguration(ctx context.Context, path string) (config.
 }
 
 var errNoMediaPath = errors.New(
-	"choose where videos are stored: projpira install --media <path>")
+	"choose where videos are stored: pira install --media <path>")
 
 func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
 	if !isTerminal() {

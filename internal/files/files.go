@@ -1,4 +1,4 @@
-// Package files writes and removes the files projpira owns.
+// Package files writes and removes the files pira owns.
 package files
 
 import (

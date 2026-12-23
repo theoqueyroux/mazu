@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/docker"
-	"github.com/theoqueyroux/projpira/internal/image"
-	"github.com/theoqueyroux/projpira/internal/media"
-	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
+	"github.com/theoqueyroux/pira/internal/docker"
+	"github.com/theoqueyroux/pira/internal/image"
+	"github.com/theoqueyroux/pira/internal/media"
+	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/systemd"
 )
 
 // startTimeout is in seconds. A service that takes longer than the first minute, such as to
@@ -37,8 +37,8 @@ func (m *Manager) Update(ctx context.Context) error {
 		return err
 	}
 	if configuration.PreviousLogin != nil {
-		return errors.New("only some services have the new login, so projpira cannot tell " +
-			"whether they are in use; run `projpira install` to finish that change first")
+		return errors.New("only some services have the new login, so pira cannot tell " +
+			"whether they are in use; run `pira install` to finish that change first")
 	}
 	if err := media.CheckMounted(configuration.Media); err != nil {
 		return err
@@ -62,7 +62,7 @@ func (m *Manager) Update(ctx context.Context) error {
 	skipped, err := m.replaceImages(ctx, targets)
 	if skipped {
 		err = errors.Join(err, errors.New("some services were in use and were not updated; "+
-			"run `projpira update` again later"))
+			"run `pira update` again later"))
 	}
 	fmt.Fprintln(m.out, "Backups of the configuration are in", m.paths.backups())
 	return errors.Join(lookupErr, err)
@@ -266,7 +266,7 @@ func (m *Manager) prove(ctx context.Context, update pending) error {
 	failed := images[service]
 	if err := m.restore(undo, update); err != nil {
 		return fmt.Errorf("%s %s did not start: %w\nand its backup in %s could not be put back; "+
-			"run `projpira update` to try again: %w",
+			"run `pira update` to try again: %w",
 			service, failed.Version, startErr, update.Backup, err)
 	}
 	if err := m.start(undo, service); err != nil {

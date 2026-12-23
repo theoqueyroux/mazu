@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/docker"
-	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
+	"github.com/theoqueyroux/pira/internal/docker"
+	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/systemd"
 )
 
 const (

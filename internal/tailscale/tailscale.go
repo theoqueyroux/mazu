@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// Published records the serve rules projpira made, so that it never touches another one.
+// Published records the serve rules pira made, so that it never touches another one.
 type Published struct {
 	// Name is the DNS name of the machine when the rules were made.
 	Name  string
@@ -56,7 +56,7 @@ func Withdraw(ctx context.Context, published Published) (changed []int, err erro
 	if len(published.Ports) == 0 {
 		return nil, nil
 	}
-	// An uninstalled Tailscale serves nothing and must not block projpira.
+	// An uninstalled Tailscale serves nothing and must not block pira.
 	if _, err := exec.LookPath("tailscale"); errors.Is(err, exec.ErrNotFound) {
 		return nil, nil
 	}

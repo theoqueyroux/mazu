@@ -1,6 +1,6 @@
 package qbittorrent
 
-import "github.com/theoqueyroux/projpira/internal/activity"
+import "github.com/theoqueyroux/pira/internal/activity"
 
 // State is what qBittorrent says a torrent is doing.
 type State string

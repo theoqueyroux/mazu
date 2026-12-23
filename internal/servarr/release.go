@@ -6,7 +6,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/theoqueyroux/projpira/internal/api"
+	"github.com/theoqueyroux/pira/internal/api"
 )
 
 // Release is one download that an indexer offers for a title.

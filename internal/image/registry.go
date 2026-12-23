@@ -201,7 +201,7 @@ func (r *repository) logIn(ctx context.Context, challenge string) error {
 		return err
 	}
 	if target.Scheme != "https" {
-		return fmt.Errorf("%s asks for a login that projpira does not know: %q", r.host, challenge)
+		return fmt.Errorf("%s asks for a login that pira does not know: %q", r.host, challenge)
 	}
 	target.RawQuery = url.Values{
 		"service": {fields["service"]}, "scope": {fields["scope"]},

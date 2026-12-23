@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/theoqueyroux/projpira/internal/bazarr"
-	"github.com/theoqueyroux/projpira/internal/config"
-	"github.com/theoqueyroux/projpira/internal/docker"
-	"github.com/theoqueyroux/projpira/internal/jellyfin"
-	"github.com/theoqueyroux/projpira/internal/qbittorrent"
-	"github.com/theoqueyroux/projpira/internal/servarr"
+	"github.com/theoqueyroux/pira/internal/bazarr"
+	"github.com/theoqueyroux/pira/internal/config"
+	"github.com/theoqueyroux/pira/internal/docker"
+	"github.com/theoqueyroux/pira/internal/jellyfin"
+	"github.com/theoqueyroux/pira/internal/qbittorrent"
+	"github.com/theoqueyroux/pira/internal/servarr"
 )
 
 // createAccounts gives qBittorrent and Jellyfin their login before anyone can reach them.

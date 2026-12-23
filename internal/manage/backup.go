@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/docker"
-	"github.com/theoqueyroux/projpira/internal/files"
-	"github.com/theoqueyroux/projpira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/docker"
+	"github.com/theoqueyroux/pira/internal/files"
+	"github.com/theoqueyroux/pira/internal/stack"
 )
 
 const (
@@ -23,14 +23,14 @@ const (
 	// partialBackup sorts after every finished one, which is named after its time.
 	partialBackup = "partial"
 	backupTime    = "20060102T150405Z"
-	// configArchive holds the configuration volume; the files next to it are projpira's.
+	// configArchive holds the configuration volume; the files next to it are pira's.
 	configArchive   = "config.tar"
 	configDirectory = "/config"
 	// spareSpace is left free next to a backup, for what the new version writes.
 	spareSpace = 200 << 20
 )
 
-// backUp copies the configuration of a stopped service and everything projpira knows to a
+// backUp copies the configuration of a stopped service and everything pira knows to a
 // new directory, which only the user can read.
 func (m *Manager) backUp(ctx context.Context, service stack.Service) (string, error) {
 	parent := filepath.Join(m.paths.backups(), service.Name)

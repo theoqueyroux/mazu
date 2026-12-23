@@ -1,4 +1,4 @@
-# Disposable headless server that the end-to-end tests install projpira on.
+# Disposable headless server that the end-to-end tests install pira on.
 {
   lib,
   modulesPath,
@@ -43,7 +43,7 @@ in
     };
   };
 
-  networking.hostName = "projpira-vm";
+  networking.hostName = "pira-vm";
 
   # Test downloads must not join the public BitTorrent network.
   networking.nftables = {
@@ -70,7 +70,7 @@ in
     after = [ "mnt-media.mount" ];
     unitConfig.ConditionPathIsMountPoint = "/mnt/media";
     serviceConfig.Type = "oneshot";
-    script = "install -d -o tester -g users /mnt/media/projpira";
+    script = "install -d -o tester -g users /mnt/media/pira";
   };
 
   networking.interfaces.lo.ipv4.addresses = [

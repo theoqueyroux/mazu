@@ -27,7 +27,7 @@ const (
 
 const capabilities = `<?xml version="1.0" encoding="UTF-8"?>
 <caps>
-  <server title="projpira fixture"/>
+  <server title="pira fixture"/>
   <limits default="100" max="100"/>
   <searching>
     <search available="yes" supportedParams="q"/>
@@ -96,7 +96,7 @@ func (s *webServer) search(w http.ResponseWriter, query url.Values) {
 		writeXML(w, torznabError{Code: errorIncorrectParameter, Description: err.Error()})
 		return
 	}
-	feed := rss{Version: "2.0", Namespace: torznabNamespace, Title: "projpira fixture"}
+	feed := rss{Version: "2.0", Namespace: torznabNamespace, Title: "pira fixture"}
 	for _, t := range s.torrents {
 		if filter.offset == 0 && filter.matches(t.release) {
 			feed.Items = append(feed.Items, s.item(t))

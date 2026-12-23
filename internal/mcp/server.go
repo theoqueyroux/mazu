@@ -15,8 +15,8 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/theoqueyroux/projpira/internal/qbittorrent"
-	"github.com/theoqueyroux/projpira/internal/servarr"
+	"github.com/theoqueyroux/pira/internal/qbittorrent"
+	"github.com/theoqueyroux/pira/internal/servarr"
 )
 
 const instructions = `Finds films and series and downloads them to the user's media server.
@@ -32,7 +32,7 @@ type Services struct {
 	Radarr   *servarr.Radarr
 	Sonarr   *servarr.Sonarr
 	Prowlarr *servarr.Prowlarr
-	// QBittorrent logs in with the password of the moment, which `projpira auth` can change
+	// QBittorrent logs in with the password of the moment, which `pira auth` can change
 	// during a conversation.
 	QBittorrent func() (*qbittorrent.Client, error)
 	// States reports on every service without waking any.
@@ -79,7 +79,7 @@ func Serve(ctx context.Context, services Services) error {
 }
 
 func (s *server) protocol() *mcp.Server {
-	implementation := &mcp.Implementation{Name: "projpira", Version: version()}
+	implementation := &mcp.Implementation{Name: "pira", Version: version()}
 	protocol := mcp.NewServer(implementation, &mcp.ServerOptions{
 		Instructions: instructions,
 		Capabilities: &mcp.ServerCapabilities{},

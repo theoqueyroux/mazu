@@ -9,10 +9,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/theoqueyroux/projpira/internal/docker"
-	"github.com/theoqueyroux/projpira/internal/files"
-	"github.com/theoqueyroux/projpira/internal/image"
-	"github.com/theoqueyroux/projpira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/docker"
+	"github.com/theoqueyroux/pira/internal/files"
+	"github.com/theoqueyroux/pira/internal/image"
+	"github.com/theoqueyroux/pira/internal/stack"
 )
 
 // loadImages reads which image each service runs. There are none before the first install.
@@ -63,7 +63,7 @@ func (m *Manager) addMissingImages() error {
 	return m.saveImages(images)
 }
 
-// outdatedImages returns the images of this projpira that are newer than the installed ones.
+// outdatedImages returns the images of this pira that are newer than the installed ones.
 func (m *Manager) outdatedImages() (stack.Images, error) {
 	installed, err := loadImages(m.paths.images())
 	if err != nil {
@@ -115,7 +115,7 @@ func (m *Manager) newestImages(ctx context.Context) (stack.Images, error) {
 	for i, s := range stack.Services {
 		wanted[s.Name] = releases[i].Newest
 		if next := releases[i].NextMajor; next != nil {
-			fmt.Fprintf(m.out, "%s %s exists; a later version of projpira will bring it\n",
+			fmt.Fprintf(m.out, "%s %s exists; a later version of pira will bring it\n",
 				s.Name, next)
 		}
 	}

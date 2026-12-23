@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/theoqueyroux/projpira/internal/activity"
+	"github.com/theoqueyroux/pira/internal/activity"
 )
 
 func ago(d time.Duration) string {
