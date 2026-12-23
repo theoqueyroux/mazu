@@ -27,5 +27,87 @@ services:
       start_period: 1m
       start_interval: 200ms
 
+  jellyfin: &jellyfin
+    <<: *hardening
+    image: jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+    user: 65534:65534
+    environment:
+      JELLYFIN_FFMPEG: /run/ffmpeg/ffmpeg
+    # Whoever reaches an unfinished setup wizard owns the server, so it must not start.
+    # Jellyfin asks ffmpeg at every start whether it can pause, which takes it 1.5 s to say:
+    # the wrapper answers that one question and runs ffmpeg for everything else.
+    entrypoint:
+      - /bin/sh
+      - -euc
+      - |
+        grep -qs '<IsStartupWizardCompleted>true<' /config/config/system.xml || {
+          echo 'Jellyfin has no administrator yet: run projpira install' >&2
+          exit 1
+        }
+        cat > /run/ffmpeg/ffmpeg <<'EOF'
+        #!/bin/sh
+        case "$$*" in
+          *' -re -f lavfi -i nullsrc=s=1x1:r=1:d=5 '*)
+            echo 'p      pause transcoding' >&2
+            exit
+            ;;
+        esac
+        exec /usr/lib/jellyfin-ffmpeg/ffmpeg "$$@"
+        EOF
+        chmod +x /run/ffmpeg/ffmpeg
+        ln -sf /usr/lib/jellyfin-ffmpeg/ffprobe /run/ffmpeg/ffprobe
+        exec /jellyfin/jellyfin
+    ports: ["127.0.0.1:18096:8096"]
+    volumes:
+      - jellyfin-config:/config
+      - jellyfin-cache:/cache
+      - type: bind
+        source: ${PROJPIRA_MEDIA}/library
+        target: /media/library
+        read_only: true
+        bind: { create_host_path: false }
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,nodev
+      - /run/ffmpeg:mode=0700,uid=65534,gid=65534,size=64k,exec,nosuid,nodev
+    healthcheck:
+      # While it starts, a placeholder server answers 200 with "Degraded".
+      test: [CMD-SHELL, '[ "$$(curl -fsS http://127.0.0.1:8096/health)" = Healthy ]']
+      interval: 5m
+      start_period: 1m
+      start_interval: 200ms
+
+  # Creates the administrator, given as JSON on standard input, with no network to reach it.
+  jellyfin-setup:
+    <<: *jellyfin
+    profiles: [setup]
+    network_mode: none
+    environment: {}
+    ports: []
+    volumes: ["jellyfin-config:/config", "jellyfin-cache:/cache"]
+    restart: "no"
+    entrypoint: [/bin/bash, -euc]
+    command:
+      - |
+        is_set_up() {
+          grep -qs '<IsStartupWizardCompleted>true<' /config/config/system.xml
+        }
+        is_set_up && exit
+        url=http://127.0.0.1:8096
+        /jellyfin/jellyfin < /dev/null &
+        until [[ $$(curl -fs "$$url/health") == Healthy ]]; do
+          kill -0 $$!
+          sleep 0.1
+        done
+        # After an interrupted setup that stored the password, Jellyfin finishes it by itself.
+        if ! is_set_up; then
+          curl -fsS -o /dev/null "$$url/Startup/User"
+          curl -sS --fail-with-body --json @- "$$url/Startup/User"
+          curl -fsS -X POST "$$url/Startup/Complete"
+        fi
+        kill $$!
+        wait $$!
+
 volumes:
+  jellyfin-cache:
+  jellyfin-config:
   prowlarr:
