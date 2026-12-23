@@ -23,6 +23,9 @@ var directories = []string{
 	"library/series",
 }
 
+// directoryMode lets Jellyfin read, which runs as another user than the owner.
+const directoryMode = 0o755
+
 // libraries each get a marker too, because Jellyfin does not watch a folder that is empty when
 // it starts: the first film would stay invisible until the next start.
 var libraries = []string{"library/movies", "library/series"}
@@ -33,13 +36,13 @@ func Prepare(path string) (id string, err error) {
 	if err := check(path); err != nil {
 		return "", err
 	}
-	for _, name := range directories {
-		err := os.Mkdir(filepath.Join(path, name), 0o755)
-		if err != nil && !errors.Is(err, fs.ErrExist) {
-			return "", err
-		}
+	if err := createDirectories(path); err != nil {
+		return "", err
 	}
 	if err := checkDirectories(path); err != nil {
+		return "", err
+	}
+	if err := checkReadable(path); err != nil {
 		return "", err
 	}
 	if err := checkSameFilesystem(path); err != nil {
@@ -174,4 +177,40 @@ func checkDirectories(path string) error {
 		}
 	}
 	return nil
+}
+
+// createDirectories gives the new ones the same mode whatever the umask of the shell is.
+func createDirectories(path string) error {
+	for _, name := range directories {
+		directory := filepath.Join(path, name)
+		err := os.Mkdir(directory, directoryMode)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err := errors.Join(err, os.Chmod(directory, directoryMode)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkReadable finds directories that existed before and keep Jellyfin out, which runs as
+// another user than their owner. Only the user may decide to open them.
+func checkReadable(path string) error {
+	var closed []string
+	for _, name := range append([]string{"library"}, libraries...) {
+		directory := filepath.Join(path, name)
+		info, err := os.Stat(directory)
+		if err != nil {
+			return err
+		}
+		if info.Mode().Perm()&0o005 != 0o005 {
+			closed = append(closed, "'"+directory+"'")
+		}
+	}
+	if len(closed) == 0 {
+		return nil
+	}
+	return fmt.Errorf("the library is closed to Jellyfin, which runs as a separate user; run:\n"+
+		"  chmod o+rx %s\nthen run the install again", strings.Join(closed, " "))
 }

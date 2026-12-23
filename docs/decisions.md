@@ -34,6 +34,8 @@
 - API keys reach containers through `secrets/<service>.env` (0600), named by the Compose file.
   `docker inspect` shows them, to nobody but the user, who can read the files anyway.
 - Sonarr, Radarr and Bazarr run as container root, which is the host user: they own the media.
+- New library directories are open to read whatever the umask, since Jellyfin runs as another user;
+  for one that exists and is closed, `install` prints the `chmod` instead of changing it.
 - Sonarr and Radarr get one mount for downloads and library, so that imports are hardlinks.
 - A held back or blocked queue item counts as idle; a stalled download counts as busy.
 - Jellyfin's wizard runs once in a container without a network; the server refuses to start before.

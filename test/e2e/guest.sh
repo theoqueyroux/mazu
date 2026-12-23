@@ -3,6 +3,9 @@
 # Usage: PRODUCT=<name> guest.sh <function> [arguments]
 set -euo pipefail
 
+# Some systems hide new files from other users, and Jellyfin runs as one.
+umask 0027
+
 export XDG_RUNTIME_DIR=/run/user/$UID
 export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock
 
