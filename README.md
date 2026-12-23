@@ -56,6 +56,7 @@ Every service listens on loopback only. From elsewhere, use an SSH tunnel, or ru
 with one of these:
 
 - `--tailscale` publishes Jellyfin and Prowlarr on your tailnet, never on the Internet.
+  It needs [Tailscale](https://tailscale.com/download/linux) installed and logged in.
 - `--lan` opens Jellyfin to your local network.
 
 Anyone who can reach Jellyfin and knows the long ID of a video can stream it without a login.
