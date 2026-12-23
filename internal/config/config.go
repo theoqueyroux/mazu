@@ -22,6 +22,10 @@ const defaultUsername = "pira"
 // Login opens every service.
 type Login struct{ Username, Password string }
 
+// MayBeGenerated reports whether the user may have never seen the password. They can also choose
+// the name that comes with a generated one.
+func (l Login) MayBeGenerated() bool { return l.Username == defaultUsername }
+
 // Config survives every rerun of install. It holds secrets, so only its owner may read it.
 type Config struct {
 	Media string

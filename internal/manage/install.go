@@ -57,9 +57,9 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.undoInterrupted(ctx); err != nil {
 		return err
 	}
-	var solverProblem string
+	var result setup
 	if err := m.whileHoldingDocker(ctx, func() (err error) {
-		solverProblem, err = m.setUpServices(ctx, configuration, login, plan)
+		result, err = m.setUpServices(ctx, configuration, login, plan)
 		return err
 	}); err != nil {
 		return err
@@ -70,25 +70,40 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.openAccess(ctx, plan); err != nil {
 		return err
 	}
-	return m.finish(ctx, m.openTailnet(ctx, plan)+solverProblem)
+	return m.finish(ctx, result.hasIndexer, m.openTailnet(ctx, plan)+result.solverProblem)
 }
 
 // finish says how to go on, and last what the user still has to do.
-func (m *Manager) finish(ctx context.Context, remaining string) error {
+func (m *Manager) finish(ctx context.Context, hasIndexer bool, remaining string) error {
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "\nReady. Log in to every service as %s; the password is in\n%s\n"+
-		"To change them, run `%s install` in a terminal.\n\n"+
-		"First add an indexer: `%[3]s indexer search <text>` finds them and\n`%[3]s indexer add <name>` "+
-		"adds one. Then request films in Radarr and series in Sonarr,\nand watch in Jellyfin.\n\n",
-		configuration.Login.Username, m.store.PasswordFile(), m.command())
+	fmt.Fprintf(m.out, "\nReady. Sign in to Jellyfin as %s.\n", configuration.Login.Username)
+	if configuration.Login.MayBeGenerated() {
+		fmt.Fprintf(m.out, "The password is in %s\n", m.store.PasswordFile())
+	}
+	fmt.Fprintf(m.out, "\n%s\n", m.nextSteps(hasIndexer))
 	if err := m.Status(ctx); err != nil {
 		return err
 	}
 	_, err = fmt.Fprint(m.out, remaining)
 	return err
+}
+
+func (m *Manager) nextSteps(hasIndexer bool) string {
+	request, byHand := "download a film or a series", ""
+	if !hasIndexer {
+		request = "add an indexer and " + request
+		byHand = fmt.Sprintf("add an indexer with `%s indexer`, ", m.command())
+	}
+	return fmt.Sprintf("Connect your AI assistant to pira, once:\n"+
+		"  claude mcp add --scope user pira -- %[1]s mcp\n"+
+		"  codex mcp add pira -- %[1]s mcp\n"+
+		"From another machine, put `ssh <server>` before the path.\n\n"+
+		"Then, in a new chat, ask it to %s.\nWatch in Jellyfin.\n\n"+
+		"Without an assistant: %suse Radarr and Sonarr.\n",
+		m.paths.binary, request, byHand)
 }
 
 // command is what the user types to run pira, which many systems do not find by its name.
@@ -99,27 +114,33 @@ func (m *Manager) command() string {
 	return m.paths.binary
 }
 
-// setUpServices also returns what the user has to know about FlareSolverr, or "".
+// setup is what the user has to know once the services are set up.
+type setup struct {
+	solverProblem string // About FlareSolverr, or "".
+	hasIndexer    bool
+}
+
 func (m *Manager) setUpServices(
 	ctx context.Context, configuration config.Config, login *config.Login, plan access,
-) (solverProblem string, err error) {
+) (result setup, err error) {
 	fmt.Fprintln(m.out, "Downloading the services...")
 	if err := m.compose(ctx, nil, "pull"); err != nil {
-		return "", err
+		return result, err
 	}
 	if err := m.applyChanges(ctx); err != nil {
-		return "", err
+		return result, err
 	}
 	fmt.Fprintln(m.out, "Creating the accounts...")
 	if err := m.createAccounts(ctx, configuration); err != nil {
-		return "", err
+		return result, err
 	}
 	fmt.Fprintln(m.out, "Connecting the services to each other...")
 	err = m.whileHolding(ctx, func() error {
 		if err := m.wire(ctx, configuration); err != nil {
 			return err
 		}
-		solverProblem = m.connectSolver(ctx)
+		result.solverProblem = m.connectSolver(ctx)
+		result.hasIndexer = m.hasIndexer(ctx)
 		if login != nil {
 			if err := m.changeLogin(ctx, *login); err != nil {
 				return fmt.Errorf("change the login, which `pira install` finishes: %w", err)
@@ -127,7 +148,17 @@ func (m *Manager) setUpServices(
 		}
 		return m.checkExposure(ctx, plan)
 	}, serviceUnits()...)
-	return solverProblem, err
+	return result, err
+}
+
+// hasIndexer only decides what to tell the user, so a failure counts as none.
+func (m *Manager) hasIndexer(ctx context.Context) bool {
+	clients, err := m.clients()
+	if err != nil {
+		return false
+	}
+	added, err := clients.prowlarr.AddedIndexers(ctx)
+	return err == nil && len(added) > 0
 }
 
 // applyChanges brings an existing installation to the images and files of this pira.
