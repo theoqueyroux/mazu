@@ -16,11 +16,20 @@ const marker = ".pira"
 
 var validID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
-// CheckMounted reports an error unless path is the directory where Prepare returned id.
+// CheckMounted reports an error unless path is on the disk where Prepare returned id and has
+// its directories.
 func CheckMounted(path, id string) error {
+	if err := CheckDisk(path, id); err != nil {
+		return err
+	}
+	return checkDirectories(path)
+}
+
+// CheckDisk reports an error unless path is the directory where Prepare returned id.
+func CheckDisk(path, id string) error {
 	found, err := readID(path)
 	if err == nil && found == id {
-		return checkDirectories(path)
+		return nil
 	}
 	if err == nil {
 		return fmt.Errorf("%s is on another disk than the one pira was installed with; "+
@@ -29,15 +38,28 @@ func CheckMounted(path, id string) error {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	point, err := configuredPoint(path)
+	unmounted, err := unmountedPoint(path)
 	if err != nil {
 		return err
 	}
-	if point == "" || point == "/" {
-		point = path
+	if unmounted != "" {
+		return fmt.Errorf("%s is not mounted, %s is missing there; run:\n  sudo mount %s",
+			path, marker, unmounted)
 	}
-	return fmt.Errorf("%s is not mounted, %s is missing there; run:\n  sudo mount %s",
-		path, marker, point)
+	return explainMissing(path, id)
+}
+
+// explainMissing leaves it to the user to say that this is the right disk: pira cannot tell a
+// directory that was emptied from the mount point of a disk that is not in fstab.
+func explainMissing(path, id string) error {
+	create := ""
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		create = fmt.Sprintf("mkdir '%s' && ", path)
+	}
+	return fmt.Errorf("%s has no %s file, so it may be the wrong disk or an empty mount point; "+
+		"if it is the right disk and you emptied the directory, run:\n"+
+		"  %sprintf %s > '%s'\nthen run `pira install` again",
+		path, marker, create, id, filepath.Join(path, marker))
 }
 
 // createMarker leaves a file that exists alone, whatever it is.

@@ -132,7 +132,7 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (config
 		return config.Config{}, fmt.Errorf("media is already in %s and pira never moves it; "+
 			"run install without --media to keep that path", saved.Media)
 	}
-	if err := media.CheckMounted(saved.Media, saved.MediaID); err != nil {
+	if err := media.CheckDisk(saved.Media, saved.MediaID); err != nil {
 		return config.Config{}, err
 	}
 	if _, err := media.Prepare(saved.Media); err != nil {
