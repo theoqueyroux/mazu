@@ -33,22 +33,25 @@ func (s *server) setPreference(
 	if err != nil {
 		return nil, changeOutput{}, err
 	}
-	if in.Quality != "" {
-		wanted.Resolution, _ = servarr.ParseResolution(in.Quality) // Check refuses zero.
+	current := wanted
+	if err := in.apply(&wanted); err != nil {
+		return nil, changeOutput{}, err
 	}
-	if in.MaxGigabytes != 0 {
-		wanted.MaxGigabytes = in.MaxGigabytes
+	text, fields := in.question(current, wanted), map[string]any{}
+	if canAsk(request) {
+		text, fields = openQuestion(current), in.form(wanted)
 	}
-	if err := wanted.Check(); err != nil {
-		return nil, changeOutput{}, problem(err.Error())
-	}
-	text := fmt.Sprintf("Let Radarr and Sonarr pick %s, for new titles?", wanted)
-	if in.Library {
-		text = fmt.Sprintf("Let Radarr and Sonarr pick %s, for new titles and all those in the "+
-			"library?", wanted)
-	}
-	if result, out, err := s.agree(request, text, in.Confirm); err != nil {
+	if result, out, err := s.agree(request, text, fields, in.Confirm); err != nil {
 		return result, out, unsettled(err)
+	}
+	if canAsk(request) {
+		in = answered(request, in)
+	}
+	if err := in.apply(&wanted); err != nil {
+		return nil, changeOutput{}, err
+	}
+	if in.Confirm != nil && !in.changes() {
+		return nil, changeOutput{}, problem("give what the user chose; nothing was changed")
 	}
 	done, err := s.wakeEach(ctx, "radarr", "sonarr")
 	if err != nil {
@@ -61,4 +64,66 @@ func (s *server) setPreference(
 	return nil, changeOutput{
 		State: changed, Result: fmt.Sprintf("Radarr and Sonarr now pick %s.", wanted),
 	}, nil
+}
+
+func (in preferenceInput) apply(wanted *servarr.Preference) error {
+	if in.Quality != "" {
+		wanted.Resolution, _ = servarr.ParseResolution(in.Quality) // Check refuses zero.
+	}
+	if in.MaxGigabytes != 0 {
+		wanted.MaxGigabytes = in.MaxGigabytes
+	}
+	if err := wanted.Check(); err != nil {
+		return problem(err.Error())
+	}
+	return nil
+}
+
+func (in preferenceInput) changes() bool {
+	return in.Quality != "" || in.MaxGigabytes != 0 || in.Library
+}
+
+func openQuestion(current servarr.Preference) string {
+	return fmt.Sprintf("What may Radarr and Sonarr pick by themselves? Now it is %s.", current)
+}
+
+// question asks for a yes to what the client gave, or for the values if it gave none.
+func (in preferenceInput) question(current, wanted servarr.Preference) string {
+	open := in.Confirm != nil && in.Confirm.Question == openQuestion(current)
+	if open || !in.changes() {
+		return openQuestion(current)
+	}
+	titles := "new titles"
+	if in.Library {
+		titles += " and all those in the library"
+	}
+	return fmt.Sprintf("Let Radarr and Sonarr pick %s, for %s?", wanted, titles)
+}
+
+func (in preferenceInput) form(wanted servarr.Preference) map[string]any {
+	return map[string]any{
+		"quality": field("Best quality", []string{"720p", "1080p", "4K"}, wanted.Quality()),
+		"size": map[string]any{
+			"type": "integer", "title": "Largest film in GB",
+			"default": wanted.MaxGigabytes,
+		},
+		"library": map[string]any{
+			"type": "boolean", "title": "Also for titles in the library", "default": in.Library,
+		},
+	}
+}
+
+// answered keeps what the client gave for a field that the user left out.
+func answered(request *mcp.CallToolRequest, in preferenceInput) preferenceInput {
+	answer := request.Params.InputResponses[question].(*mcp.ElicitResult).Content
+	if quality := text(answer["quality"]); quality != "" {
+		in.Quality = quality
+	}
+	if size, ok := answer["size"].(float64); ok {
+		in.MaxGigabytes = int(size)
+	}
+	if library, ok := answer["library"].(bool); ok {
+		in.Library = library
+	}
+	return in
 }

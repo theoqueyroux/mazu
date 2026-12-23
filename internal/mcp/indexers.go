@@ -119,7 +119,7 @@ func (s *server) addIndexer(
 	}
 	text := fmt.Sprintf(
 		"Add the indexer %q, so that Radarr and Sonarr search it?", found.Definition)
-	if result, out, err := s.agree(request, text, in.Confirm); err != nil {
+	if result, out, err := s.agree(request, text, map[string]any{}, in.Confirm); err != nil {
 		return result, out, unsettled(err)
 	}
 	id, err := s.Prowlarr.AddIndexer(ctx, found, nil)

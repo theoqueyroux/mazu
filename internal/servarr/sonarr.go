@@ -57,8 +57,8 @@ func (s *Sonarr) Lookup(ctx context.Context, text string) ([]Series, error) {
 }
 
 // Add puts a series in the library without looking for downloads, not even for seasons
-// announced later, and returns its ID there.
-func (s *Sonarr) Add(ctx context.Context, tvdbID, profileID int) (int, error) {
+// announced later, and returns its ID there and whether it is new.
+func (s *Sonarr) Add(ctx context.Context, tvdbID, profileID int) (id int, added bool, err error) {
 	return s.add(ctx, fmt.Sprintf("tvdb:%d", tvdbID), profileID, map[string]any{
 		"monitorNewItems": "none",
 		"seasonFolder":    true,

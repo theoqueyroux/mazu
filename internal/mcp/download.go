@@ -1,10 +1,11 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"fmt"
-	"slices"
+	"os"
 	"strings"
 	"time"
 
@@ -19,8 +20,10 @@ const startTimeout = 5 * time.Minute
 
 type downloadInput struct {
 	titleInput
-	Release string        `json:"release_id,omitempty" jsonschema:"only if the user chose one"`
-	Confirm *confirmation `json:"confirm,omitempty" jsonschema:"only after the user chose"`
+	Quality   string        `json:"quality,omitempty" jsonschema:"720p, 1080p or 4K, if they said it"`
+	Audio     string        `json:"audio,omitempty" jsonschema:"English name of a language, or Any"`
+	Subtitles string        `json:"subtitles,omitempty" jsonschema:"the same, or As set in Bazarr"`
+	Confirm   *confirmation `json:"confirm,omitempty" jsonschema:"only after the user chose"`
 }
 
 // confirmation names what the user agreed to. Only one from a proposal can match it.
@@ -36,6 +39,7 @@ const (
 	needsChoice       downloadState = "choice_required"
 	needsConfirmation downloadState = "confirmation_required"
 	declined          downloadState = "declined"
+	chosen            downloadState = "chosen"
 	started           downloadState = "started"
 	changed           downloadState = "changed"
 )
@@ -45,6 +49,7 @@ type downloadOutput struct {
 	Title    servarr.Untrusted `json:"untrusted_title"`
 	Year     int               `json:"year,omitempty"`
 	Proposal string            `json:"proposal_id,omitempty"`
+	Reasons  []string          `json:"untrusted_reasons,omitempty" jsonschema:"against them all"`
 	Choices  *choices          `json:"choices,omitempty"`
 	Releases []release         `json:"releases,omitempty" jsonschema:"what was started"`
 	Next     string            `json:"next"`
@@ -58,6 +63,9 @@ type proposal struct {
 	title  title
 	offers []offer // Any of them may be downloaded; best first.
 	usual  servarr.Preference
+	said   servarr.Choice // By the user, with the request.
+	first  servarr.Choice // What to offer first: what they said, or else took the last time.
+	beyond bool           // The offers are outside the limits, because nothing is within them.
 }
 
 func (p proposal) output(state downloadState, next string) downloadOutput {
@@ -71,23 +79,43 @@ func (s *server) download(
 	if err != nil {
 		return nil, downloadOutput{}, err
 	}
-	if canAsk(request) {
-		return s.downloadAsking(ctx, request, wanted, in.Release)
-	}
 	if in.Confirm != nil {
 		out, err := s.downloadConfirmed(ctx, wanted, *in.Confirm)
 		return nil, out, err
 	}
-	proposed, err := s.propose(ctx, wanted, in.Release)
+	if answer, ok := request.Params.InputResponses[question].(*mcp.ElicitResult); ok {
+		out, err := s.downloadAnswered(ctx, request.Params.RequestState, wanted, answer)
+		return nil, out, err
+	}
+	said, err := in.said()
 	if err != nil {
 		return nil, downloadOutput{}, err
 	}
-	out := proposed.output(needsChoice, "Nothing was started. Let the user choose a quality, an "+
-		"audio language and subtitles, if possible with a form of your own. The first of each is "+
-		"the usual one. Only then call download again with the same arguments and confirm: this "+
-		"proposal_id and untrusted_title, and the text of each choice, unchanged.")
+	proposed, err := s.propose(ctx, wanted, said)
+	if err != nil {
+		return nil, downloadOutput{}, err
+	}
+	if proposed.settled() {
+		out, err := s.start(ctx, proposed, choice{})
+		return nil, out, err
+	}
+	if canAsk(request) {
+		return ask(proposed.id, proposed.question(), proposed.choices().form()),
+			downloadOutput{}, nil
+	}
+	next := "Nothing was started. Ask the user for the quality, the audio and the subtitles, with " +
+		"the first of each preselected. " + askYourself + " Skip what they said already. Then call " +
+		"download again with the same arguments and confirm: this proposal_id and " +
+		"untrusted_title, and the text of each choice, unchanged."
+	if proposed.beyond {
+		next = "Nothing fits the user's limits; tell them so, with the reasons. " + next
+	}
+	if proposed.missing() {
+		next = "Not everything that the user asked for is available; tell them so. " + next
+	}
+	out := proposed.output(needsChoice, next)
 	all := proposed.choices()
-	out.Proposal, out.Choices = proposed.id, &all
+	out.Proposal, out.Choices, out.Reasons = proposed.id, &all, proposed.reasons()
 	return nil, out, nil
 }
 
@@ -102,9 +130,20 @@ func (s *server) downloadConfirmed(
 	return s.start(ctx, proposed, confirm.choice)
 }
 
+// hidesForms reports whether this is Claude Code without a terminal, such as under Remote Control.
+// It says that it can show forms, but nobody sees them and the call hangs.
+func hidesForms() bool {
+	entry := os.Getenv("CLAUDE_CODE_ENTRYPOINT")
+	return strings.HasPrefix(entry, "sdk-") || entry == "remote-control" ||
+		os.Getenv("CLAUDE_CODE_ENVIRONMENT_KIND") == "bridge"
+}
+
 // canAsk reports whether the client can put a question to the user. One that names no mode
 // supports forms.
 func canAsk(request *mcp.CallToolRequest) bool {
+	if hidesForms() {
+		return false
+	}
 	capabilities := request.ClientCapabilities()
 	if capabilities == nil || capabilities.Elicitation == nil {
 		return false
@@ -112,55 +151,33 @@ func canAsk(request *mcp.CallToolRequest) bool {
 	return capabilities.Elicitation.Form != nil || capabilities.Elicitation.URL == nil
 }
 
-// downloadAsking runs twice: it answers the first call with a form for the user, and the
-// client calls again with their answer.
-func (s *server) downloadAsking(
-	ctx context.Context, request *mcp.CallToolRequest, wanted target, releaseID string,
-) (*mcp.CallToolResult, downloadOutput, error) {
-	answer, ok := request.Params.InputResponses[question].(*mcp.ElicitResult)
-	if !ok {
-		proposed, err := s.propose(ctx, wanted, releaseID)
-		if err != nil {
-			return nil, downloadOutput{}, err
-		}
-		return ask(proposed.id, proposed.question(), proposed.choices().form()),
-			downloadOutput{}, nil
-	}
-	proposed, ok := s.proposals.get(request.Params.RequestState)
+// downloadAnswered takes the form that the first call showed, as the client calls again with it.
+func (s *server) downloadAnswered(
+	ctx context.Context, id string, wanted target, answer *mcp.ElicitResult,
+) (downloadOutput, error) {
+	proposed, ok := s.proposals.get(id)
 	if !ok || proposed.wanted != wanted {
-		return nil, downloadOutput{}, problem("the user's answer belongs to no proposal, so " +
+		return downloadOutput{}, problem("the user's answer belongs to no proposal, so " +
 			"nothing was started; call download again")
 	}
 	if answer.Action != "accept" {
-		s.proposals.Delete(proposed.id)
-		return nil, proposed.output(declined, "The user did not agree or did not answer. "+
+		s.withdraw(ctx, proposed)
+		return proposed.output(declined, "The user did not agree or did not answer. "+
 			"Nothing was started."), nil
 	}
-	out, err := s.start(ctx, proposed, choice{
+	return s.start(ctx, proposed, choice{
 		Quality:   text(answer.Content["quality"]),
 		Audio:     text(answer.Content["audio"]),
 		Subtitles: text(answer.Content["subtitles"]),
 	})
-	return nil, out, err
 }
 
-func text(value any) string {
-	answer, _ := value.(string)
-	return answer
-}
-
-// form uses the plainest schema, since each client knows other ways to name the choices.
 func (c choices) form() map[string]any {
-	field := func(title string, values []string) map[string]any {
-		return map[string]any{
-			"type": "string", "title": title, "enum": values, "default": values[0],
-		}
-	}
-	return map[string]any{"type": "object", "properties": map[string]any{
-		"quality":   field("Quality", c.Quality),
-		"audio":     field("Audio language", c.Audio),
-		"subtitles": field("Subtitles", c.Subtitles),
-	}}
+	return object(map[string]any{
+		"quality":   field("Quality", c.Quality, c.Quality[0]),
+		"audio":     field("Audio language", c.Audio, c.Audio[0]),
+		"subtitles": field("Subtitles", c.Subtitles, c.Subtitles[0]),
+	})
 }
 
 // question quotes the title, so that it cannot pass for a part of the question.
@@ -169,16 +186,27 @@ func (p proposal) question() string {
 	if p.wanted.kind == series {
 		name += fmt.Sprintf(", season %d", p.wanted.season)
 	}
-	return fmt.Sprintf("Download %s? Your limit is %d GB per film. The audio is a guess from the "+
+	name += "?"
+	if p.beyond {
+		name += fmt.Sprintf(" Nothing fits your limits. Reasons: %q.", p.reasons())
+	}
+	if p.missing() {
+		name += " Not everything that you asked for is available."
+	}
+	return fmt.Sprintf("Download %s Your limit is %d GB per film. The audio is a guess from the "+
 		"names of the releases. Subtitles are looked for once the video is in the library, and may "+
 		"not exist.", name, p.usual.MaxGigabytes)
 }
 
 // propose finds what can be downloaded and remembers it under a new ID. It starts nothing.
 func (s *server) propose(
-	ctx context.Context, wanted target, releaseID string,
+	ctx context.Context, wanted target, said servarr.Choice,
 ) (proposal, error) {
 	usual, err := s.Preference()
+	if err != nil {
+		return proposal{}, err
+	}
+	last, err := s.LastChoice()
 	if err != nil {
 		return proposal{}, err
 	}
@@ -198,53 +226,73 @@ func (s *server) propose(
 	if err != nil {
 		return proposal{}, failed(from.service(), "check what the library has", err)
 	}
-	offers, err := choose(found.offers, releaseID, taken)
+	offers, beyond, err := choose(found.offers, taken)
 	if err != nil {
+		s.withdraw(ctx, proposal{wanted: wanted, title: found.title})
 		return proposal{}, err
 	}
 	proposed := proposal{
 		id: rand.Text(), wanted: wanted, title: found.title, offers: offers, usual: usual,
+		beyond: beyond, said: said, first: servarr.Choice{
+			Resolution: cmp.Or(said.Resolution, last.Resolution),
+			Audio:      cmp.Or(said.Audio, last.Audio),
+			Subtitles:  cmp.Or(said.Subtitles, last.Subtitles),
+		},
 	}
 	s.proposals.Store(proposed.id, proposed)
 	return proposed, nil
 }
 
-// choose returns the release with the given ID, or without an ID all that Radarr or Sonarr
-// would accept themselves.
-func choose(offers []offer, releaseID string, taken map[int]string) ([]offer, error) {
-	if releaseID == "" {
-		return chooseAcceptable(offers, taken)
-	}
-	for _, o := range offers {
-		if o.id() == releaseID {
-			return []offer{o}, checkFree(o, taken)
-		}
-	}
-	return nil, problem("no release has this release_id now; call options for the current ones")
-}
-
-func chooseAcceptable(offers []offer, taken map[int]string) ([]offer, error) {
-	acceptable := slices.DeleteFunc(slices.Clone(offers), func(o offer) bool {
-		return len(o.Rejections) > 0 || checkFree(o, taken) != nil
-	})
-	if len(acceptable) > 0 {
-		return acceptable, nil
-	}
-	return nil, whyNone(offers, taken)
-}
-
-func whyNone(offers []offer, taken map[int]string) error {
+// choose returns what Radarr or Sonarr would accept themselves or, if there is nothing, what else
+// can be downloaded. Cinema recordings have no resolution.
+func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, err error) {
 	if len(offers) == 0 {
-		return problem("no indexer offers this title now")
+		return nil, false, problem("no indexer offers this title now; one that just failed is " +
+			"left out for a few minutes, so a later try may find it")
 	}
+	var others []offer
 	for _, o := range offers {
-		if checkFree(o, taken) == nil {
-			return problem("nothing fits the user's limits, so nothing was started; options says " +
-				"why. Ask the user whether to pick one of those releases anyway, by its " +
-				"release_id, or to change the limits with set_preference")
+		switch {
+		case checkFree(o, taken) != nil:
+			err = checkFree(o, taken)
+		case len(o.Rejections) == 0:
+			chosen = append(chosen, o)
+		case o.Seeders > 0 && o.Quality.Resolution > 0:
+			others = append(others, o)
 		}
 	}
-	return checkFree(offers[0], taken)
+	if len(chosen) > 0 {
+		return chosen, false, nil
+	}
+	if len(others) > 0 {
+		return others, true, nil
+	}
+	if err == nil {
+		err = problem("no release of this title can be downloaded now: they have no seeders or " +
+			"are cinema recordings")
+	}
+	return nil, false, err
+}
+
+// withdraw forgets a proposal, and the title if only this proposal needed it. Radarr and Sonarr
+// can only search for what is in their library.
+func (s *server) withdraw(ctx context.Context, refused proposal) {
+	s.proposals.Delete(refused.id)
+	if !refused.title.added {
+		return
+	}
+	from := s.catalogs[refused.wanted.kind]
+	done, err := s.wake(ctx, from.service())
+	if err != nil {
+		return // The title stays, but nothing looks for it.
+	}
+	defer done()
+	s.grabbing.Lock()
+	defer s.grabbing.Unlock()
+	if taken, err := from.taken(ctx, refused.title); err == nil && len(taken) == 0 {
+		s.listings.Delete(refused.wanted)
+		from.Forget(ctx, refused.title.id) // The same goes for a failure here.
+	}
 }
 
 // checkFree refuses what is there already: an import would delete the video it replaces.
@@ -293,6 +341,9 @@ func (s *server) start(
 	}
 	if len(running) == 0 {
 		return downloadOutput{}, problem(strings.Join(problems, "\n"))
+	}
+	if len(problems) == 0 {
+		s.SaveChoice(agreed.taken(answer)) // Without it, the next form only starts elsewhere.
 	}
 	if subtitles != nil {
 		if err := s.wantSubtitles(ctx, from, agreed.title, *subtitles); err != nil {

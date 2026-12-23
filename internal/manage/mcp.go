@@ -45,5 +45,24 @@ func (m *Manager) MCP(ctx context.Context) error {
 			}
 			return m.moveLibrary(ctx)
 		},
+		LastChoice: func() (servarr.Choice, error) {
+			configuration, err := m.store.Load()
+			return configuration.LastChoice, err
+		},
+		SaveChoice: m.saveChoice,
 	})
+}
+
+func (m *Manager) saveChoice(choice servarr.Choice) error {
+	lock, err := lockOperation()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	configuration, err := m.store.Load()
+	if err != nil || configuration.LastChoice == choice {
+		return err
+	}
+	configuration.LastChoice = choice
+	return m.store.Save(configuration)
 }

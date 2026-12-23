@@ -2,8 +2,6 @@ package mcp
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,7 +11,6 @@ import (
 )
 
 const (
-	maxOptions = 25
 	// fewSeeders often means a download that never ends.
 	fewSeeders = 5
 	// listingAge is how long Radarr and Sonarr remember the releases that they listed.
@@ -36,16 +33,7 @@ func (in titleInput) target() (target, error) {
 	return target{kind: series, id: in.ID, season: *in.Season}, nil
 }
 
-type optionsOutput struct {
-	Title    servarr.Untrusted `json:"untrusted_title"`
-	Year     int               `json:"year,omitempty"`
-	Releases []release         `json:"releases" jsonschema:"best first"`
-	Omitted  int               `json:"omitted,omitempty" jsonschema:"worse releases left out"`
-	Note     string            `json:"note,omitempty"`
-}
-
 type release struct {
-	ID         string   `json:"release_id" jsonschema:"pass it to download if the user chose this one"`
 	Quality    string   `json:"quality"`
 	SizeBytes  int64    `json:"size_bytes"`
 	Size       string   `json:"size"`
@@ -53,9 +41,8 @@ type release struct {
 	Languages  []string `json:"languages"`
 	Episodes   []int    `json:"episodes,omitempty"`
 	FullSeason bool     `json:"full_season,omitempty"`
-	Acceptable bool     `json:"acceptable" jsonschema:"within the user's limits"`
 
-	Warnings []string `json:"warnings,omitempty" jsonschema:"tell the user before they choose"`
+	Warnings []string `json:"warnings,omitempty" jsonschema:"tell the user"`
 
 	Name       servarr.Untrusted   `json:"untrusted_name"`
 	Indexer    servarr.Untrusted   `json:"untrusted_indexer"`
@@ -67,33 +54,6 @@ type listing struct {
 	title  title
 	offers []offer
 	at     time.Time
-}
-
-func (s *server) options(ctx context.Context, in titleInput) (optionsOutput, error) {
-	wanted, err := in.target()
-	if err != nil {
-		return optionsOutput{}, err
-	}
-	from := s.catalogs[wanted.kind]
-	done, err := s.wake(ctx, from.service())
-	if err != nil {
-		return optionsOutput{}, err
-	}
-	defer done()
-	found, err := s.list(ctx, from, wanted)
-	if err != nil {
-		return optionsOutput{}, err
-	}
-	shown := found.offers[:min(len(found.offers), maxOptions)]
-	out := optionsOutput{
-		Title: found.title.name, Year: found.title.year,
-		Releases: describeAll(shown, s.maxBytes()), Omitted: len(found.offers) - len(shown),
-	}
-	if len(shown) == 0 {
-		out.Note = "No indexer offers this title now. If that is unlikely, check that the " +
-			"indexers work in Prowlarr, at " + address("prowlarr") + "."
-	}
-	return out, nil
 }
 
 // list asks the indexers, which the service must be awake for.
@@ -169,11 +129,10 @@ func (o offer) describe() release {
 		languages[i] = language.Name
 	}
 	return release{
-		ID: o.id(), Quality: o.Quality.Name, SizeBytes: o.Size, Size: formatSize(o.Size),
+		Quality: o.Quality.Name, SizeBytes: o.Size, Size: formatSize(o.Size),
 		Seeders: o.Seeders, Languages: languages,
 		Episodes: o.Release.Episodes, FullSeason: o.FullSeason,
-		Acceptable: len(o.Rejections) == 0,
-		Name:       o.Title, Indexer: clean(o.Indexer), Rejections: o.Rejections,
+		Name: o.Title, Indexer: clean(o.Indexer), Rejections: o.Rejections,
 	}
 }
 
@@ -194,21 +153,6 @@ func (o offer) warnings(limit int64) []string {
 // over reports whether an episode takes more than limit, unless that is zero.
 func (o offer) over(limit int64) bool {
 	return limit > 0 && o.Size > limit*int64(len(o.episodes))
-}
-
-// maxBytes is zero, for no warning, when the preference cannot be read.
-func (s *server) maxBytes() int64 {
-	current, err := s.Preference()
-	if err != nil {
-		return 0
-	}
-	return current.MaxBytes()
-}
-
-// id stands for the GUID, which can be a link that holds the user's key for the indexer.
-func (o offer) id() string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d %s", o.IndexerID, o.GUID))
-	return hex.EncodeToString(sum[:8])
 }
 
 func clean(text string) servarr.Untrusted {

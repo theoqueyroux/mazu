@@ -7,7 +7,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const question = "question"
+const (
+	question = "question"
+	// askYourself is for clients that cannot show a form.
+	askYourself = "Use your own question tool, such as AskUserQuestion, with everything in one go; " +
+		"write a list only if you have no such tool. If it takes few answers, offer the first ones."
+)
 
 // consent names a question that the user said yes to. Only one that was asked can match it.
 type consent struct {
@@ -26,9 +31,10 @@ type changeOutput struct {
 var errNotAgreed = errors.New("the user has not agreed yet")
 
 // agree returns no error once the user said yes to text, which has to tell all that will happen.
-// Until then, the caller answers with what it returns.
+// Until then, the caller answers with what it returns. A form can have fields, which the caller
+// reads.
 func (s *server) agree(
-	request *mcp.CallToolRequest, text string, confirm *consent,
+	request *mcp.CallToolRequest, text string, fields map[string]any, confirm *consent,
 ) (*mcp.CallToolResult, changeOutput, error) {
 	if !canAsk(request) {
 		if confirm != nil {
@@ -37,14 +43,14 @@ func (s *server) agree(
 		id := s.askLater(text)
 		return nil, changeOutput{
 			State: needsConfirmation, Confirm: &consent{Proposal: id, Question: text},
-			Next: "Nothing was changed. Ask the user this question. Only if they agree, call again " +
-				"with the same arguments and this confirm object, unchanged.",
+			Next: "Nothing was changed. Ask the user this question. " + askYourself + " Only if they " +
+				"agree, call again with this confirm object, unchanged, and the same arguments or " +
+				"those that they chose.",
 		}, errNotAgreed
 	}
 	answer, ok := request.Params.InputResponses[question].(*mcp.ElicitResult)
 	if !ok {
-		none := map[string]any{"type": "object", "properties": map[string]any{}}
-		return ask(s.askLater(text), text, none), changeOutput{}, errNotAgreed
+		return ask(s.askLater(text), text, object(fields)), changeOutput{}, errNotAgreed
 	}
 	if answer.Action != "accept" {
 		s.questions.Delete(request.Params.RequestState)
@@ -90,4 +96,18 @@ func ask(id, text string, schema map[string]any) *mcp.CallToolResult {
 		}},
 		RequestState: id,
 	}
+}
+
+func object(fields map[string]any) map[string]any {
+	return map[string]any{"type": "object", "properties": fields}
+}
+
+// field uses the plainest schema, since each client knows other ways to name the choices.
+func field(title string, values []string, usual string) map[string]any {
+	return map[string]any{"type": "string", "title": title, "enum": values, "default": usual}
+}
+
+func text(value any) string {
+	answer, _ := value.(string)
+	return answer
 }

@@ -11,7 +11,7 @@ import (
 
 func newOffer(guid string, rejected bool, episodes ...int) offer {
 	release := servarr.Release{GUID: guid, Title: servarr.Untrusted(guid), Size: 1}
-	release.Quality.Resolution = 1080
+	release.Quality.Resolution, release.Seeders = 1080, 9
 	if rejected {
 		release.Rejections = []servarr.Untrusted{"too large"}
 	}
@@ -26,35 +26,45 @@ func TestChoose(t *testing.T) {
 		newOffer("one", false, 1),
 		newOffer("other one", false, 1),
 	}
+	impossible := newOffer("no seeders", true, 1)
+	impossible.Seeders = 0
 	tests := []struct {
-		name, releaseID string
-		taken           map[int]string
-		want            []string // Nothing when it has to refuse.
+		name   string
+		offers []offer
+		taken  map[int]string
+		beyond bool
+		want   []string // Nothing when it has to refuse.
 	}{
-		{name: "all acceptable ones", want: []string{"two", "pack", "one", "other one"}},
 		{
-			name: "never what the library has", taken: map[int]string{2: inLibrary},
+			name: "all acceptable ones", offers: offers,
+			want: []string{"two", "pack", "one", "other one"},
+		},
+		{
+			name: "never what the library has", offers: offers, taken: map[int]string{2: inLibrary},
 			want: []string{"one", "other one"},
 		},
 		{
-			name:  "everything is there",
+			name: "everything is there", offers: offers,
 			taken: map[int]string{1: inLibrary, 2: downloading, 3: inLibrary},
 		},
-		{name: "a rejected one if asked for", releaseID: offers[0].id(), want: []string{"huge pack"}},
 		{
-			name: "asked for, but there", releaseID: offers[0].id(),
-			taken: map[int]string{3: inLibrary},
+			name: "nothing within the limits", offers: []offer{offers[0], impossible}, beyond: true,
+			want: []string{"huge pack"},
 		},
-		{name: "unknown release", releaseID: "0"},
+		{name: "nothing that can work", offers: []offer{impossible}},
+		{name: "no offers"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			chosen, err := choose(offers, test.releaseID, test.taken)
+			chosen, beyond, err := choose(test.offers, test.taken)
 			if refused := err != nil; refused != (test.want == nil) {
 				t.Fatalf("got error %v, want %v", err, test.want)
 			}
 			if err != nil {
 				return
+			}
+			if beyond != test.beyond {
+				t.Errorf("got beyond %v, want %v", beyond, test.beyond)
 			}
 			var got []string
 			for _, o := range chosen {
@@ -100,6 +110,59 @@ func TestPick(t *testing.T) {
 			}
 			if !slices.Equal(got, test.want) || (err != nil) != (test.want == nil) {
 				t.Errorf("got %v and error %v, want %v", got, err, test.want)
+			}
+		})
+	}
+}
+
+func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
+	add := func(resolution int, audio string) offer {
+		o := newOffer(audio, false, 0)
+		o.Quality.Resolution, o.Languages = resolution, []servarr.Language{{Name: audio}}
+		return o
+	}
+	p := proposal{usual: servarr.Preference{Resolution: 1080, MaxGigabytes: 9}, offers: []offer{
+		add(1080, "English"), add(720, "French"),
+	}}
+	all := servarr.Choice{Resolution: 1080, Audio: "English", Subtitles: "French"}
+	tests := []struct {
+		name             string
+		said, last       servarr.Choice
+		resolution       int
+		audio            string
+		settled, missing bool
+	}{
+		{name: "nothing known", resolution: 1080, audio: anyAudio},
+		{name: "all said", said: all, resolution: 1080, audio: "English", settled: true},
+		{name: "taken last", last: all, resolution: 1080, audio: "English"},
+		{
+			name: "last audio only in another quality", resolution: 1080, audio: anyAudio,
+			last: servarr.Choice{Resolution: 1080, Audio: "French"},
+		},
+		{
+			name: "said audio only in another quality", resolution: 720, audio: "French",
+			said: servarr.Choice{Audio: "French"},
+		},
+		{
+			name: "said audio that nothing has", resolution: 1080, audio: anyAudio, missing: true,
+			said: servarr.Choice{Resolution: 1080, Audio: "Korean", Subtitles: "French"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			p.said, p.first = test.said, test.last
+			if test.said != (servarr.Choice{}) {
+				p.first = test.said
+			}
+			if p.settled() != test.settled || p.missing() != test.missing {
+				t.Errorf("got settled %v and missing %v", p.settled(), p.missing())
+			}
+			got := p.taken(choice{})
+			if got.Resolution != test.resolution || got.Audio != test.audio {
+				t.Errorf("got %+v first", got)
+			}
+			if _, _, err := p.pick(choice{}); err != nil {
+				t.Errorf("a yes to the form is not enough: %v", err)
 			}
 		})
 	}

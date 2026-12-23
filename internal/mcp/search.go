@@ -26,7 +26,7 @@ type searchOutput struct {
 
 type match struct {
 	Kind      kind              `json:"kind"`
-	ID        int               `json:"id" jsonschema:"for options and download, with the same kind"`
+	ID        int               `json:"id" jsonschema:"for download, with the same kind"`
 	Year      int               `json:"year,omitempty"`
 	InLibrary bool              `json:"in_library" jsonschema:"known there, with or without video"`
 	Seasons   []int             `json:"seasons,omitempty" jsonschema:"season 0 holds specials"`
@@ -71,7 +71,11 @@ func (s *server) find(ctx context.Context, from catalog, text string) ([]match, 
 	if err != nil {
 		return nil, failed(from.service(), "search", err)
 	}
-	return matches[:min(len(matches), maxMatches)], nil
+	matches = matches[:min(len(matches), maxMatches)]
+	for _, m := range matches {
+		s.matches.Store(target{kind: m.Kind, id: m.ID}, m)
+	}
+	return matches, nil
 }
 
 func shorten(text servarr.Untrusted) servarr.Untrusted {

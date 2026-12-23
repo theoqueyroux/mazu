@@ -26,6 +26,7 @@ type title struct {
 	id, season int
 	name       servarr.Untrusted
 	year       int
+	added      bool // It was not in the library before.
 }
 
 // offer is a release and the episodes it brings. A film is its own episode 0.
@@ -48,6 +49,8 @@ type catalog interface {
 
 	// AcceptAnyQuality lets a search rate all of them, until restore is called.
 	AcceptAnyQuality(ctx context.Context, titleID int) (restore func() error, err error)
+	// Forget takes a title out of the library and deletes no file.
+	Forget(ctx context.Context, titleID int) error
 	SetTag(ctx context.Context, titleID int, prefix, label string) error
 	Indexers(ctx context.Context) (int, error)
 	Queue(ctx context.Context) ([]servarr.QueueItem, error)
@@ -81,12 +84,12 @@ func (f films) open(ctx context.Context, wanted target) (title, error) {
 	if err != nil {
 		return title{}, err
 	}
-	id, err := f.Add(ctx, wanted.id, profile)
+	id, added, err := f.Add(ctx, wanted.id, profile)
 	if err != nil {
 		return title{}, err
 	}
 	movie, err := f.Movie(ctx, id)
-	return title{id: id, name: movie.Title, year: movie.Year}, err
+	return title{id: id, name: movie.Title, year: movie.Year, added: added}, err
 }
 
 func (f films) offers(ctx context.Context, wanted title) ([]offer, error) {
@@ -154,7 +157,7 @@ func (s shows) open(ctx context.Context, wanted target) (title, error) {
 	if err != nil {
 		return title{}, err
 	}
-	id, err := s.Add(ctx, wanted.id, profile)
+	id, added, err := s.Add(ctx, wanted.id, profile)
 	if err != nil {
 		return title{}, err
 	}
@@ -166,7 +169,9 @@ func (s shows) open(ctx context.Context, wanted target) (title, error) {
 		return title{}, problem(fmt.Sprintf("there is no season %d; the seasons are %v",
 			wanted.season, numbers))
 	}
-	return title{id: id, season: wanted.season, name: show.Title, year: show.Year}, nil
+	return title{
+		id: id, season: wanted.season, name: show.Title, year: show.Year, added: added,
+	}, nil
 }
 
 func (s shows) offers(ctx context.Context, wanted title) ([]offer, error) {

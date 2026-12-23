@@ -34,6 +34,12 @@ const (
 	indexerOptions = "/config/indexer/1"
 )
 
+// Choice is what the user took for one title. Empty fields are open.
+type Choice struct {
+	Resolution       int
+	Audio, Subtitles string
+}
+
 // Check refuses values that no service could follow.
 func (p Preference) Check() error {
 	if !slices.Contains([]int{720, 1080, 2160}, p.Resolution) {

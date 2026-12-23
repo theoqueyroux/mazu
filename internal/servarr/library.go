@@ -90,32 +90,38 @@ func (l *library) lookup(ctx context.Context, term string, titles any) error {
 var ErrNoTitle = errors.New("no title has this ID")
 
 // add puts the only title that matches term in the library, unless it is there already,
-// and waits until the app knows everything about it.
+// and waits until the app knows everything about it. It reports whether the title is new.
 func (l *library) add(
 	ctx context.Context, term string, profileID int, options map[string]any,
-) (int, error) {
+) (id int, added bool, err error) {
 	var found []map[string]any
 	if err := l.lookup(ctx, term, &found); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if len(found) == 0 {
-		return 0, ErrNoTitle
+		return 0, false, ErrNoTitle
 	}
 	if len(found) > 1 {
-		return 0, fmt.Errorf("%s matches %d titles", term, len(found))
+		return 0, false, fmt.Errorf("%s matches %d titles", term, len(found))
 	}
 	title := found[0]
 	if id, ok := title["id"].(float64); ok && id > 0 {
-		return int(id), nil
+		return int(id), false, nil
 	}
 	title["qualityProfileId"] = profileID
 	title["rootFolderPath"] = l.root
 	maps.Copy(title, options)
-	var added struct{ ID int }
-	if err := l.api.Do(ctx, http.MethodPost, l.titles, title, &added); err != nil {
-		return 0, err
+	var created struct{ ID int }
+	if err := l.api.Do(ctx, http.MethodPost, l.titles, title, &created); err != nil {
+		return 0, false, err
 	}
-	return added.ID, l.runToEnd(ctx, l.refresh, map[string]any{
-		l.titleID + "s": []int{added.ID}, l.isNew: true,
+	return created.ID, true, l.runToEnd(ctx, l.refresh, map[string]any{
+		l.titleID + "s": []int{created.ID}, l.isNew: true,
 	})
+}
+
+// Forget takes a title out of the library and deletes no file.
+func (l *library) Forget(ctx context.Context, titleID int) error {
+	path := fmt.Sprintf("%s/%d?deleteFiles=false", l.titles, titleID)
+	return l.api.Do(ctx, http.MethodDelete, path, nil, nil)
 }

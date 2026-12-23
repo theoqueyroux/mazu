@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/theoqueyroux/pira/internal/bazarr"
 	"github.com/theoqueyroux/pira/internal/servarr"
@@ -27,15 +29,16 @@ type choice struct {
 	Subtitles string `json:"subtitles,omitempty"`
 }
 
-func (c choice) wantedAudio() string {
-	if c.Audio == anyAudio {
+// audioName is empty if every language will do.
+func audioName(answer string) string {
+	if answer == anyAudio {
 		return ""
 	}
-	return c.Audio
+	return answer
 }
 
 func (p proposal) choices() choices {
-	all := choices{Audio: []string{anyAudio}, Subtitles: []string{usualSubtitles}}
+	all := choices{Audio: []string{anyAudio}, Subtitles: subtitles()}
 	for _, quality := range p.qualities("") {
 		all.Quality = append(all.Quality, quality.label)
 	}
@@ -47,19 +50,125 @@ func (p proposal) choices() choices {
 	}
 	slices.Sort(spoken)
 	all.Audio = append(all.Audio, slices.Compact(spoken)...)
+	// What is first in each has to exist together, so that a yes to the form is enough.
+	if p.offered(p.qualities("")[0], p.first.Audio) {
+		putFirst(all.Audio, p.first.Audio)
+	} else if spoken := p.qualities(p.said.Audio); p.said.Audio != "" && len(spoken) > 0 {
+		putFirst(all.Audio, p.said.Audio)
+		putFirst(all.Quality, p.labelOf(spoken[0]))
+	}
+	putFirst(all.Subtitles, p.first.Subtitles)
+	return all
+}
+
+func subtitles() []string {
+	all := []string{usualSubtitles}
 	for _, language := range bazarr.Languages {
-		all.Subtitles = append(all.Subtitles, language.Name)
+		all = append(all, language.Name)
 	}
 	return all
 }
 
-// quality is a resolution with the releases that it means.
-type quality struct {
-	label  string
-	offers []offer
+// offered reports whether the resolution of q exists with that audio too.
+func (p proposal) offered(q quality, audio string) bool {
+	return slices.ContainsFunc(p.qualities(audioName(audio)), func(other quality) bool {
+		return other.resolution == q.resolution
+	})
 }
 
-// qualities puts the user's usual one first, then the others from the best on.
+// labelOf names a quality as the choices do, which hold any audio.
+func (p proposal) labelOf(q quality) string {
+	all := p.qualities("")
+	return all[slices.IndexFunc(all, func(other quality) bool {
+		return other.resolution == q.resolution
+	})].label
+}
+
+// putFirst leaves list alone if value is not in it.
+func putFirst(list []string, value string) {
+	if at := slices.Index(list, value); at > 0 {
+		copy(list[1:at+1], list[:at])
+		list[0] = value
+	}
+}
+
+// said refuses what no title could have, so that the client corrects it without the user.
+func (in downloadInput) said() (servarr.Choice, error) {
+	said := servarr.Choice{Audio: in.Audio, Subtitles: in.Subtitles}
+	if in.Quality != "" {
+		resolution, ok := servarr.ParseResolution(in.Quality)
+		if !ok {
+			return said, problem("quality can be 720p, 1080p or 4K; leave it out for the user to choose")
+		}
+		said.Resolution = resolution
+	}
+	if known := subtitles(); in.Subtitles != "" && !slices.Contains(known, in.Subtitles) {
+		return said, problem("subtitles can be: " + strings.Join(known, ", ") +
+			"; leave it out for the user to choose")
+	}
+	return said, nil
+}
+
+// missing reports whether the user asked for something that no offer has.
+func (p proposal) missing() bool {
+	return !slices.ContainsFunc(p.qualities(audioName(p.said.Audio)), func(q quality) bool {
+		return p.said.Resolution == 0 || p.said.Resolution == q.resolution
+	})
+}
+
+// settled reports whether the user said everything that a form would ask.
+func (p proposal) settled() bool {
+	return p.said.Resolution != 0 && p.said.Audio != "" && p.said.Subtitles != "" &&
+		!p.beyond && !p.missing()
+}
+
+// taken is the answer in a form that fits other titles too.
+func (p proposal) taken(answer choice) servarr.Choice {
+	all := p.choices()
+	return servarr.Choice{
+		Resolution: p.named(cmp.Or(answer.Quality, all.Quality[0])).resolution,
+		Audio:      cmp.Or(answer.Audio, all.Audio[0]),
+		Subtitles:  cmp.Or(answer.Subtitles, all.Subtitles[0]),
+	}
+}
+
+const maxReasons = 4
+
+// reasons says why Radarr or Sonarr would not pick what is offered.
+func (p proposal) reasons() []string {
+	if !p.beyond {
+		return nil
+	}
+	var reasons []string
+	for _, quality := range p.qualities("") {
+		for _, reason := range quality.offers[0].Rejections {
+			if len(reasons) < maxReasons && !slices.Contains(reasons, string(reason)) {
+				reasons = append(reasons, string(reason))
+			}
+		}
+	}
+	return reasons
+}
+
+// quality is a resolution with the releases that it means.
+type quality struct {
+	label      string
+	resolution int // Some episodes may only exist in a lower one.
+	offers     []offer
+}
+
+// named finds one of the choices, or nothing.
+func (p proposal) named(label string) quality {
+	for _, q := range p.qualities("") {
+		if q.label == label {
+			return q
+		}
+	}
+	return quality{}
+}
+
+// qualities starts with the one that the user said, took last or usually has, in this order. The
+// others follow from the best on.
 func (p proposal) qualities(audio string) []quality {
 	var resolutions []int
 	for _, o := range p.offers {
@@ -70,7 +179,10 @@ func (p proposal) qualities(audio string) []quality {
 	slices.Sort(resolutions)
 	resolutions = slices.Compact(resolutions)
 	slices.Reverse(resolutions)
-	usual := slices.IndexFunc(resolutions, func(r int) bool { return r <= p.usual.Resolution })
+	usual := slices.Index(resolutions, p.first.Resolution)
+	if usual < 0 {
+		usual = slices.IndexFunc(resolutions, func(r int) bool { return r <= p.usual.Resolution })
+	}
 	if usual > 0 {
 		preferred := resolutions[usual]
 		resolutions = slices.Insert(slices.Delete(resolutions, usual, usual+1), 0, preferred)
@@ -78,7 +190,7 @@ func (p proposal) qualities(audio string) []quality {
 	qualities := make([]quality, len(resolutions))
 	for i, resolution := range resolutions {
 		offers := best(p.offers, resolution, audio)
-		qualities[i] = quality{p.label(resolution, offers), offers}
+		qualities[i] = quality{p.label(resolution, offers), resolution, offers}
 	}
 	return qualities
 }
@@ -135,16 +247,15 @@ func (o offer) speaks(audio string) bool {
 // pick returns what the user chose to download, and the subtitles for it, if any.
 func (p proposal) pick(c choice) ([]offer, *bazarr.Language, error) {
 	all := p.choices()
-	if c.Quality == "" {
-		c.Quality = all.Quality[0]
-	}
-	index := slices.Index(all.Quality, c.Quality)
-	if index < 0 || c.Audio != "" && !slices.Contains(all.Audio, c.Audio) ||
-		c.Subtitles != "" && !slices.Contains(all.Subtitles, c.Subtitles) {
+	c.Quality = cmp.Or(c.Quality, all.Quality[0])
+	c.Audio = cmp.Or(c.Audio, all.Audio[0])
+	c.Subtitles = cmp.Or(c.Subtitles, all.Subtitles[0])
+	if !slices.Contains(all.Quality, c.Quality) || !slices.Contains(all.Audio, c.Audio) ||
+		!slices.Contains(all.Subtitles, c.Subtitles) {
 		return nil, nil, problem("the answer is none of the choices, so nothing was started; " +
 			"copy the text of a choice exactly")
 	}
-	chosen, err := p.pickOffers(index, c.wantedAudio())
+	chosen, err := p.pickOffers(p.named(c.Quality), audioName(c.Audio))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -157,16 +268,14 @@ func (p proposal) pick(c choice) ([]offer, *bazarr.Language, error) {
 }
 
 // pickOffers does not replace the quality that the user chose with another to get the audio.
-func (p proposal) pickOffers(index int, audio string) ([]offer, error) {
-	chosen := p.qualities("")[index].offers
+func (p proposal) pickOffers(wanted quality, audio string) ([]offer, error) {
 	if audio == "" {
-		return chosen, nil
+		return wanted.offers, nil
 	}
-	resolution := chosen[0].Quality.Resolution
 	text := "no release has that quality with that audio, so nothing was started. " +
 		"With that audio there is:"
 	for _, quality := range p.qualities(audio) {
-		if quality.offers[0].Quality.Resolution == resolution {
+		if quality.resolution == wanted.resolution {
 			return quality.offers, nil
 		}
 		text += "\n" + quality.label

@@ -100,6 +100,15 @@
 - MCP asks before each new indexer or change of quality; one yes is good for one change.
 - An MCP download asks one form: quality, audio and subtitles. The answer is the yes. A client
   without forms gets the same choices as short texts, which it has to send back unchanged.
+- Every choice in MCP is a form: the title or season if several fit, the download, the preference
+  and a new indexer. No tool lists releases, as an assistant turns such a list into a table.
+- Claude Code says that it shows forms under Remote Control too, but hides them, so there it counts
+  as a client without forms and is told to use its own question tool.
+- A title takes one form at most. What the user said with the request is filled in, and the rest
+  with what they took the last time. If they said everything, it downloads without a form.
+- If nothing fits the user's limits, the form offers what is outside them and says why.
+- A title enters the library before the search, unmonitored, as Radarr and Sonarr search for nothing
+  else. It leaves again if the user declines the form or nothing can be downloaded.
 - Radarr and Sonarr search, filter and rank; pira only takes the first release with the quality and
   audio that the user chose. For that search the title has a profile that accepts every quality.
 - A choice of subtitles is a tag on the title, which Bazarr follows by itself after the import.

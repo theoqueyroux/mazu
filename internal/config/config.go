@@ -42,6 +42,8 @@ type Config struct {
 	LANAddress string
 	// Preference is what Radarr and Sonarr may pick for new titles.
 	Preference servarr.Preference
+	// LastChoice is what MCP offers first for the next title.
+	LastChoice servarr.Choice
 }
 
 // Store reads and writes the configuration in one directory.
