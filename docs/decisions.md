@@ -50,3 +50,4 @@
 - Subtitles inside a video count: Bazarr looks for a file only when the language is missing.
 - Sonarr's and Radarr's history says whether to wake Bazarr: watching downloads misses the ones
   that end while somebody still has the page open.
+- `images.json`, a second Compose file, holds what each service runs. A rerun of `install` keeps it.

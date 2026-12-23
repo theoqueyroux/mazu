@@ -21,10 +21,10 @@ x-healthcheck: &healthcheck
   start_period: 1m
   start_interval: 200ms
 
+# The images are in images.json, which `projpira update` changes.
 services:
   prowlarr:
     <<: *hardening
-    image: ghcr.io/home-operations/prowlarr:3.2.1.5871@sha256:7c632a95c5a5d131c7df5a448eb022b7d4c0634836bea2196efae24fbdce16dc
     user: 65534:65534
     env_file: secrets/prowlarr.env
     environment:
@@ -39,7 +39,6 @@ services:
 
   sonarr:
     <<: *media-writer
-    image: ghcr.io/home-operations/sonarr:5.0.0.3190@sha256:fe7ae20ae8230a13bf1cc6998cc322fbbc7c58b1fb898bf73e8beda7c98f8843
     env_file: secrets/sonarr.env
     environment:
       SONARR__AUTH__METHOD: Forms
@@ -61,7 +60,6 @@ services:
 
   radarr:
     <<: *media-writer
-    image: ghcr.io/home-operations/radarr:7.1.1.11035@sha256:413f77b7d1620fab6cf6910f1872d86326d0f18bb6eef9c5c98cdbb497670a2c
     env_file: secrets/radarr.env
     environment:
       RADARR__AUTH__METHOD: Forms
@@ -77,7 +75,6 @@ services:
 
   bazarr:
     <<: *media-writer
-    image: ghcr.io/home-operations/bazarr:1.6.3@sha256:5afbb62d26aab61e98f0e238176d0d0e06618c17f48e02a7c201262de2bfe1a9
     env_file: secrets/bazarr.env
     environment:
       DYNACONF_ANALYTICS__ENABLED: "false"
@@ -99,7 +96,6 @@ services:
 
   qbittorrent:
     <<: *media-writer
-    image: ghcr.io/home-operations/qbittorrent:5.3.1@sha256:fcdbc4ac4a66d8c205ac67e4fe1b578158aaee0a50369c3d04918977f4f359c4
     # The image's own entrypoint falls back to a configuration that lets private networks log in.
     entrypoint: [/app/qbittorrent-nox]
     ports: ["127.0.0.1:18080:8080"]
@@ -115,7 +111,6 @@ services:
 
   jellyfin: &jellyfin
     <<: *hardening
-    image: jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
     user: 65534:65534
     environment:
       JELLYFIN_FFMPEG: /run/ffmpeg/ffmpeg

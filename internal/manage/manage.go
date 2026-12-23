@@ -39,7 +39,8 @@ func New(out io.Writer) (*Manager, error) {
 
 func (m *Manager) composeArgs(args ...string) []string {
 	return append(
-		[]string{"compose", "--progress", "quiet", "--file", m.paths.compose()}, args...)
+		[]string{"compose", "--progress", "quiet",
+			"--file", m.paths.compose(), "--file", m.paths.images()}, args...)
 }
 
 // compose runs `docker compose` on the rootless daemon. Input may be nil. What the command

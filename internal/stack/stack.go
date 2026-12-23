@@ -64,6 +64,17 @@ func (s Service) Socket() string { return "projpira-" + s.Name + ".socket" }
 // HoldUnit is the systemd unit that keeps the service up until it is idle.
 func (s Service) HoldUnit() string { return "projpira-" + s.Name + "-hold.service" }
 
+// Proxy is the systemd unit that forwards connections while there are any.
+func (s Service) Proxy() string { return "projpira-" + s.Name + "-proxy.service" }
+
+// ConfigVolume is the Docker volume mounted at /config.
+func (s Service) ConfigVolume() string {
+	if s.Name == "jellyfin" {
+		return Project + "_jellyfin-config"
+	}
+	return Project + "_" + s.Name
+}
+
 // Sockets lists the socket units of every service.
 func Sockets() []string {
 	units := make([]string, len(Services))
@@ -104,8 +115,8 @@ func Units(host Host) (map[string][]byte, error) {
 			s.Unit():                  "service.service",
 			s.Socket():                "service.socket",
 			prefix + "-check.service": "check.service",
-			prefix + "-proxy.service": "proxy.service",
 			s.HoldUnit():              "hold.service",
+			s.Proxy():                 "proxy.service",
 		} {
 			if err := render(units, unit, name, host, s); err != nil {
 				return nil, err

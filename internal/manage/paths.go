@@ -29,3 +29,6 @@ func newPaths() (paths, error) {
 }
 
 func (p paths) compose() string { return filepath.Join(p.data, "compose.yaml") }
+
+// images is a second Compose file, which names the image of each service.
+func (p paths) images() string { return filepath.Join(p.data, "images.json") }

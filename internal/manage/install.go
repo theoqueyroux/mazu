@@ -154,6 +154,9 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 	if err := files.Write(m.paths.compose(), compose, 0o644); err != nil {
 		return err
 	}
+	if err := m.addMissingImages(); err != nil {
+		return err
+	}
 	for name, content := range configuration.EnvironmentFiles() {
 		if err := files.Write(filepath.Join(m.paths.data, name), content, 0o600); err != nil {
 			return err
