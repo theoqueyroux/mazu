@@ -4,8 +4,8 @@ x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: [no-new-privileges=true]
   read_only: true
-  # systemd decides what runs: Docker only retries a crash, never starts on its own.
-  restart: on-failure:3
+  # Any other policy lets Docker start containers after an unclean shutdown.
+  restart: "no"
   logging:
     driver: local
     options: { max-size: 5m, max-file: "2" }

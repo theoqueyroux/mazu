@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/theoqueyroux/projpira/internal/manage"
 )
@@ -18,32 +19,35 @@ const usage = `Usage: projpira <command>
   uninstall  remove projpira and keep service configuration
 `
 
+type command func(m *manage.Manager, ctx context.Context) error
+
+var commands = map[string]command{
+	"install":   (*manage.Manager).Install,
+	"up":        (*manage.Manager).Up,
+	"down":      (*manage.Manager).Down,
+	"status":    (*manage.Manager).Status,
+	"uninstall": (*manage.Manager).Uninstall,
+}
+
 // Run executes the command named by args and writes its output to stdout.
 func Run(ctx context.Context, args []string, stdout io.Writer) error {
-	if len(args) != 1 {
-		return fmt.Errorf("expected one command\n%s", usage)
+	if len(args) == 0 || slices.Contains([]string{"help", "-h", "--help"}, args[0]) {
+		_, err := io.WriteString(stdout, usage)
+		return err
 	}
 	manager, err := manage.New(stdout)
 	if err != nil {
 		return err
 	}
-	switch args[0] {
-	case "install":
-		return manager.Install(ctx)
-	case "up":
-		return manager.Up(ctx)
-	case "down":
-		return manager.Down(ctx)
-	case "status":
-		return manager.Status(ctx)
-	case "uninstall":
-		return manager.Uninstall(ctx)
-	case "release-docker": // Called by projpira-docker.service, not by people.
+	switch { // These two are for the systemd units, so usage leaves them out.
+	case args[0] == "run" && len(args) == 2:
+		return manager.Run(ctx, args[1])
+	case args[0] == "release-docker":
 		return manager.ReleaseDocker(ctx)
-	case "help", "-h", "--help":
-		_, err := io.WriteString(stdout, usage)
-		return err
-	default:
-		return fmt.Errorf("unknown command %q\n%s", args[0], usage)
 	}
+	run, ok := commands[args[0]]
+	if !ok || len(args) != 1 {
+		return fmt.Errorf("unknown command %q\n%s", args, usage)
+	}
+	return run(manager, ctx)
 }

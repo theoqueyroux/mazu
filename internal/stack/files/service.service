@@ -3,11 +3,13 @@ Description=projpira {{.Service.Name}}
 Requires=projpira-docker.service
 After=projpira-docker.service
 StopWhenUnneeded=yes
+StartLimitIntervalSec=10min
+StartLimitBurst=20
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
+Type=notify
 Environment=DOCKER_HOST=unix://%t/docker.sock
-ExecStart={{.Compose}} up --detach --wait --no-deps {{.Service.Name}}
-ExecStop={{.Compose}} stop {{.Service.Name}}
+ExecStart={{.Binary}} run {{.Service.Name}}
+ExecStopPost={{.Compose}} stop {{.Service.Name}}
+Restart=on-failure
 TimeoutStartSec=3min

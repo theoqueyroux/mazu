@@ -2,8 +2,10 @@
 
 - Images come from home-operations where upstream has none that runs without root and s6.
 - systemd-socket-proxyd holds each public port, so nothing of projpira runs while idle.
-- A service unit is a oneshot around `docker compose up --wait`; no process stays attached.
-- Docker retries a crashed container three times (`on-failure`); it never starts one itself.
+- `projpira run <service>` calls `docker compose up --wait` and stays while the container runs,
+  about 10 MB, so that systemd sees a crash and restarts it.
+- Containers use `restart: "no"`: with `on-failure` Docker restarted one by itself after an
+  unclean shutdown.
 - `StopWhenUnneeded` stops a service, then the daemon, so systemd orders stops and new starts.
 - `projpira-settle.service` holds and releases the daemon at boot, since hosts enable Docker.
 - Configuration lives in named volumes: images own them as non-root without a chown on the host.
