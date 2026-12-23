@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/mazu-banner.svg" width="600" alt="Mazu, goddess of the sea">
+</p>
+
 # mazu
 
 mazu installs Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr on a Linux

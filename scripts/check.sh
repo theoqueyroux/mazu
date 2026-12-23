@@ -11,11 +11,11 @@ fail() {
   exit 1
 }
 
-# A line may exceed the limit only for a URL or an image digest.
+# A line may exceed the limit only for a URL or an image digest, or in a drawing.
 check_line_length() {
   local long
   long=$(awk -v max="$max_line" '
-    FILENAME ~ /(^|\/)(go\.sum|flake\.lock)$/ { next }
+    FILENAME ~ /(^|\/)(go\.sum|flake\.lock|[^/]+\.svg)$/ { next }
     length($0) > max && !/https?:\/\/|@sha256:/ { print FILENAME ":" FNR }
   ' "${files[@]}")
   [[ -z $long ]] || fail "lines over $max_line characters:"$'\n'"$long"
