@@ -1,0 +1,9 @@
+[Unit]
+Description=projpira {{.Service.Name}} on-demand listener
+
+[Socket]
+ListenStream=127.0.0.1:{{.Service.Port}}
+Service=projpira-{{.Service.Name}}-proxy.service
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Stop rootless Docker unless something needs it
+# Holding and releasing the daemon lets systemd decide, without racing a service that starts.
+Requires=projpira-docker.service
+After=projpira-docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env true
+
+[Install]
+WantedBy=default.target

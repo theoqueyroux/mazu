@@ -1,0 +1,13 @@
+[Unit]
+Description=projpira {{.Service.Name}}
+Requires=projpira-docker.service
+After=projpira-docker.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=DOCKER_HOST=unix://%t/docker.sock
+ExecStart={{.Compose}} up --detach --wait --no-deps {{.Service.Name}}
+ExecStop={{.Compose}} stop {{.Service.Name}}
+TimeoutStartSec=3min

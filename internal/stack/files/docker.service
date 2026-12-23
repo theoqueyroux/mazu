@@ -1,0 +1,10 @@
+[Unit]
+Description=Rootless Docker held for projpira
+Requires=docker.service
+After=docker.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop={{.Binary}} release-docker

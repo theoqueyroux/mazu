@@ -1,0 +1,31 @@
+name: projpira
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges=true]
+  read_only: true
+  # systemd decides what runs: Docker only retries a crash, never starts on its own.
+  restart: on-failure:3
+  logging:
+    driver: local
+    options: { max-size: 5m, max-file: "2" }
+
+services:
+  prowlarr:
+    <<: *hardening
+    image: ghcr.io/home-operations/prowlarr:3.2.1.5871@sha256:7c632a95c5a5d131c7df5a448eb022b7d4c0634836bea2196efae24fbdce16dc
+    user: 65534:65534
+    environment:
+      PROWLARR__AUTH__METHOD: Forms
+      PROWLARR__AUTH__REQUIRED: Enabled
+    ports: ["127.0.0.1:19696:9696"]
+    volumes: ["prowlarr:/config"]
+    tmpfs: ["/tmp:mode=1777,noexec,nosuid,nodev"]
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:9696/ping"]
+      interval: 5m
+      start_period: 1m
+      start_interval: 200ms
+
+volumes:
+  prowlarr:
