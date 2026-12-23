@@ -36,7 +36,8 @@
 - Only a serve rule that is saved as ours and still points where mazu put it is removed.
   The same rule made by hand is accepted but never removed.
 - A problem with Tailscale does not fail an install: the services work without it. Where only root
-  may change its rules, mazu prints that command instead of asking for more rights.
+  may change its rules, mazu prints that command instead of asking for more rights. It remembers the
+  rules that it could not remove, and repeats the command at each `install` until they are gone.
 - An uninstall forgets the tailnet and LAN choices: installing again starts on loopback only.
 - Jellyfin listens on the one private address that leads to the router, not on all of them,
   which would include VPNs and public networks; `FreeBind` opens it before the network is up.

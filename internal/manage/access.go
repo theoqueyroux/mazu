@@ -48,7 +48,7 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 		return access{}, err
 	}
 	plan := access{requests: cmp.Or(options.Requests, saved.TailnetRequests)}
-	if choose(options.Tailscale, saved.Tailnet.Name != "") {
+	if choose(options.Tailscale, saved.UsesTailnet()) {
 		if err := m.planTailnet(ctx, saved, &plan); err != nil {
 			return access{}, err
 		}
@@ -96,7 +96,7 @@ func choose(flag *bool, saved bool) bool {
 // closeAccess ends what the plan no longer has, before anything else can fail, and returns what is
 // left of the configuration.
 func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, error) {
-	if err := m.saveRequests(plan.requests); err != nil {
+	if err := m.saveChoices(plan); err != nil {
 		return config.Config{}, err
 	}
 	if !plan.usesTailnet() {
@@ -114,12 +114,15 @@ func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, 
 	return m.store.Load()
 }
 
-func (m *Manager) saveRequests(requests *bool) error {
+func (m *Manager) saveChoices(plan access) error {
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
 	}
-	configuration.TailnetRequests = requests
+	configuration.TailnetRequests = plan.requests
+	if plan.usesTailnet() {
+		configuration.TailnetOff = false
+	}
 	return m.store.Save(configuration)
 }
 
@@ -143,12 +146,15 @@ func (m *Manager) retirePorts(ctx context.Context) error {
 
 // unwantedPorts are those with a rule of mazu that the user or this version no longer wants.
 func unwantedPorts(configuration config.Config) []int {
+	if configuration.TailnetOff {
+		return slices.Clone(configuration.Tailnet.Ports)
+	}
 	wanted := tailnetPorts(configuration.OpensRequests())
 	return slices.DeleteFunc(slices.Clone(configuration.Tailnet.Ports),
 		func(port int) bool { return slices.Contains(wanted, port) })
 }
 
-// stillPublished returns how the user removes what retirePorts could not, or "".
+// stillPublished returns how the user removes what retirePorts and withdraw could not, or "".
 func (m *Manager) stillPublished(ctx context.Context) string {
 	configuration, err := m.store.Load()
 	if err != nil {
@@ -243,6 +249,8 @@ func (m *Manager) publish(ctx context.Context) error {
 	return tailscale.Publish(ctx, previous, planned)
 }
 
+// withdraw takes back every rule of mazu. Where only root may do that they stay saved, so that each
+// install tries again and tells the user until they are gone.
 func (m *Manager) withdraw(ctx context.Context) error {
 	configuration, err := m.store.Load()
 	if err != nil {
@@ -252,14 +260,17 @@ func (m *Manager) withdraw(ctx context.Context) error {
 	if refused, ok := errors.AsType[*tailscale.RootOnly](err); ok {
 		fmt.Fprintf(m.out, "\nStill PUBLISHED on your tailnet, because Tailscale lets only root "+
 			"change that here.\nTo stop it, run:\n%s\n\n", refused.Commands())
-	} else if err != nil {
+		configuration.TailnetOff = true
+		return m.store.Save(configuration)
+	}
+	if err != nil {
 		return err
 	}
 	for _, port := range changed {
 		fmt.Fprintf(m.out, "Tailscale keeps serving port %d: "+
 			"its rule changed since mazu made it\n", port)
 	}
-	configuration.Tailnet = tailscale.Published{}
+	configuration.Tailnet, configuration.TailnetOff = tailscale.Published{}, false
 	return m.store.Save(configuration)
 }
 

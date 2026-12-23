@@ -42,6 +42,8 @@ type Config struct {
 	JellyfinKey string
 	// Tailnet has no ports when mazu publishes nothing there.
 	Tailnet tailscale.Published
+	// TailnetOff means that the user no longer wants these rules, but only root could remove them.
+	TailnetOff bool
 	// TailnetRequests adds Radarr and Sonarr there. It is nil until the user decides.
 	TailnetRequests *bool
 	// LANAddress is where Jellyfin listens for the local network, if anywhere.
@@ -51,6 +53,9 @@ type Config struct {
 	// LastChoice is what MCP offers first for the next title.
 	LastChoice servarr.Choice
 }
+
+// UsesTailnet reports whether the user wants mazu to publish there.
+func (c Config) UsesTailnet() bool { return c.Tailnet.Name != "" && !c.TailnetOff }
 
 // OpensRequests reports whether Radarr and Sonarr belong on the tailnet, if anything does.
 func (c Config) OpensRequests() bool { return c.TailnetRequests != nil && *c.TailnetRequests }
