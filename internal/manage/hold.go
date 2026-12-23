@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"github.com/theoqueyroux/projpira/internal/systemd"
 )
 
 const holdInterval = 5 * time.Second
@@ -40,12 +38,8 @@ func (m *Manager) Hold(ctx context.Context, service string) error {
 			}
 		}
 	}
-	if downloads.imported {
-		// Bazarr wakes Sonarr and Radarr again, so it must not hold up their stop.
-		err := systemd.Run(ctx, "start", "--no-block", "projpira-bazarr-check.service")
-		if err != nil {
-			return err
-		}
+	if err := clients.startSubtitleSearch(ctx, service); err != nil {
+		return err
 	}
 	if checker, ok := clients.checker(service); ok {
 		return m.schedule(ctx, service, checker)

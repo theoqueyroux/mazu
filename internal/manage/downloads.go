@@ -1,18 +1,38 @@
 package manage
 
-import "context"
+import (
+	"context"
+
+	"github.com/theoqueyroux/projpira/internal/systemd"
+)
+
+// importer is a service that moves complete downloads into the library.
+type importer interface {
+	RefreshDownloads(ctx context.Context) error
+	HasImported(ctx context.Context) (bool, error)
+}
+
+func (c clients) importer(service string) (importer, bool) {
+	switch service {
+	case "sonarr":
+		return c.sonarr, true
+	case "radarr":
+		return c.radarr, true
+	default:
+		return nil, false
+	}
+}
 
 // downloadWatch tells Sonarr or Radarr as soon as one of its downloads is complete. By
 // themselves they only look once a minute.
 type downloadWatch struct {
 	category string          // The name of the service, which is also its category.
 	complete map[string]bool // Hashes; nil until the first look.
-	imported bool            // Whether a download completed since that look.
 }
 
 func (w *downloadWatch) look(ctx context.Context, clients clients) error {
-	refresh := clients.refreshDownloads(w.category)
-	if refresh == nil {
+	importer, ok := clients.importer(w.category)
+	if !ok {
 		return nil
 	}
 	torrents, err := clients.qbittorrent.Torrents(ctx)
@@ -27,23 +47,23 @@ func (w *downloadWatch) look(ctx context.Context, clients clients) error {
 		}
 	}
 	if news {
-		if err := refresh(ctx); err != nil {
+		if err := importer.RefreshDownloads(ctx); err != nil {
 			return err
 		}
-		w.imported = true
 	}
 	w.complete = complete
 	return nil
 }
 
-// refreshDownloads returns nil for the services that import nothing.
-func (c clients) refreshDownloads(service string) func(context.Context) error {
-	switch service {
-	case "sonarr":
-		return c.sonarr.RefreshDownloads
-	case "radarr":
-		return c.radarr.RefreshDownloads
-	default:
+// startSubtitleSearch makes Bazarr look at what service imported, if anything. Bazarr wakes
+// Sonarr and Radarr again, so this does not wait for it.
+func (c clients) startSubtitleSearch(ctx context.Context, service string) error {
+	importer, ok := c.importer(service)
+	if !ok {
 		return nil
 	}
+	if imported, err := importer.HasImported(ctx); err != nil || !imported {
+		return err
+	}
+	return systemd.Run(ctx, "start", "--no-block", "projpira-bazarr-check.service")
 }

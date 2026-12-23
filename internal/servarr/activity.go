@@ -2,6 +2,7 @@ package servarr
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"time"
 
@@ -91,8 +92,8 @@ func (l *library) Activity(ctx context.Context) (activity.State, error) {
 // hasSeenDownloads reports whether the app asked its download client for news since it
 // started. Until then, up to a minute, its queue is empty whatever is being downloaded.
 func (l *library) hasSeenDownloads(ctx context.Context) (bool, error) {
-	var status struct{ StartTime time.Time }
-	if err := l.api.Get(ctx, "/system/status", &status); err != nil {
+	start, err := l.startTime(ctx)
+	if err != nil {
 		return false, err
 	}
 	var tasks []struct {
@@ -104,8 +105,26 @@ func (l *library) hasSeenDownloads(ctx context.Context) (bool, error) {
 	}
 	for _, task := range tasks {
 		if task.TaskName == refreshDownloads {
-			return task.LastStartTime.After(status.StartTime), nil
+			return task.LastStartTime.After(start), nil
 		}
 	}
 	return false, nil
+}
+
+// HasImported reports whether anything reached the library since the app started.
+func (l *library) HasImported(ctx context.Context) (bool, error) {
+	start, err := l.startTime(ctx)
+	if err != nil {
+		return false, err
+	}
+	query := url.Values{"eventType": {eventImported}, "date": {start.Format(time.RFC3339)}}
+	var imports []struct{}
+	err = l.api.Get(ctx, "/history/since?"+query.Encode(), &imports)
+	return len(imports) > 0, err
+}
+
+func (l *library) startTime(ctx context.Context) (time.Time, error) {
+	var status struct{ StartTime time.Time }
+	err := l.api.Get(ctx, "/system/status", &status)
+	return status.StartTime, err
 }
