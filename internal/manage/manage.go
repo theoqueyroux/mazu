@@ -140,6 +140,10 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	}, stack.DockerUnit); err != nil {
 		return err
 	}
+	// Its stop runs the binary, so that must not be gone yet.
+	if err := systemd.Run(ctx, "stop", stack.DockerUnit); err != nil {
+		return err
+	}
 	units, err := filepath.Glob(filepath.Join(m.paths.units, "projpira-*"))
 	if err != nil {
 		return err
