@@ -1,10 +1,18 @@
 # pira
 
-Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr on one Linux server, wired
-together, started on demand and stopped when idle.
+pira installs Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr on a Linux
+server and runs them as one thing. It is a Go command line tool and an MCP server. The services run
+in rootless Docker under systemd user units.
 
-pira is a Go command line tool and an MCP server. The services run in rootless Docker under systemd
-user units. No indexers are included.
+**Why?** A home media server does nothing most of the day, but these services normally run all the
+time, and you have to copy API keys between them before they work together. pira does the wiring,
+starts a service when something connects to it, and stops it when it is idle. With everything
+asleep, Docker is stopped too and about 6 MiB of memory is in use. Waking Jellyfin takes about 3 s.
+
+**Status:** new. The end-to-end tests run on x86-64 NixOS in a VM. Other distributions with systemd
+should work, but nobody has tested them yet.
+
+pira comes with no indexers and suggests none. You add your own.
 
 ## Requirements
 
@@ -56,6 +64,8 @@ pira mcp                         MCP server on standard input and output
 pira uninstall [--all]           remove pira; --all deletes downloads and videos too
 ```
 
+`update` backs up each service first and restores the old version if the new one fails to start.
+
 ## MCP
 
 ```sh
@@ -63,24 +73,19 @@ claude mcp add --scope user pira -- ~/.local/bin/pira mcp
 ```
 
 From another machine, the command is `ssh <server> .local/bin/pira mcp`. The tools search, download,
-cancel, show progress, set the quality and add indexers. A download first asks for quality, audio
-and subtitles. No tool deletes media.
-
-## How it works
-
-- systemd holds each port. The first connection starts Docker and the service behind it.
-- A service stops once it reports being idle. Docker stops after the last one.
-- `update` backs up a service first and restores the old version if the new one fails to start.
-- Asleep, everything uses about 6 MiB of memory; waking Jellyfin takes about 3 s.
+cancel, show progress, set the quality and add indexers. Before a download you choose the quality,
+audio and subtitles, unless your request already said all three. No tool deletes media.
 
 ## Network
 
-Services listen on loopback only; use an SSH tunnel, or run `pira install` with:
+Services listen on loopback only. Use an SSH tunnel, or run `pira install` with:
 
 - `--tailscale` to publish Jellyfin on your tailnet
 - `--lan` to open Jellyfin to the local network
 
 ## Limits
+
+These are known, and you should know them too:
 
 - Anyone who can reach Jellyfin and knows the long ID of a video can stream it without a login.
 - Imports are hardlinks, so a hijacked qBittorrent could change a film while it seeds.
@@ -91,4 +96,5 @@ Services listen on loopback only; use an SSH tunnel, or run `pira install` with:
 ## Development
 
 `nix develop -c scripts/check.sh` runs the checks, `scripts/e2e.sh` the end-to-end tests in a VM.
-See [decisions](docs/decisions.md) and [performance](docs/performance.md).
+The reasons behind the design are in [decisions](docs/decisions.md), the measurements in
+[performance](docs/performance.md).
