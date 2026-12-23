@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,6 +56,7 @@ type downloadOutput struct {
 	Reasons  []string          `json:"untrusted_reasons,omitempty" jsonschema:"against them all"`
 	Choices  *choices          `json:"choices,omitempty"`
 	Releases []release         `json:"releases,omitempty" jsonschema:"what was started"`
+	Choice   *choice           `json:"choice,omitempty" jsonschema:"for more seasons of it"`
 	Next     string            `json:"next"`
 	Problems []string          `json:"problems,omitempty"`
 }
@@ -77,7 +80,7 @@ func (p proposal) output(state downloadState, next string) downloadOutput {
 func (s *server) download(
 	ctx context.Context, request *mcp.CallToolRequest, in downloadInput,
 ) (*mcp.CallToolResult, downloadOutput, error) {
-	wanted, err := in.target()
+	wanted, err := s.target(in.titleInput)
 	if err != nil {
 		return nil, downloadOutput{}, err
 	}
@@ -108,7 +111,8 @@ func (s *server) download(
 	next := "Nothing was started. Ask the user for the quality, the audio and the subtitles, with " +
 		"the first of each preselected. " + askYourself + " Skip what they said already. Then call " +
 		"download again with the same arguments and confirm: this proposal_id and " +
-		"untrusted_title, and the text of each choice, unchanged."
+		"untrusted_title, unchanged, and each choice as it is written there. Of a quality, the part " +
+		"before the comma or colon is enough."
 	if proposed.beyond {
 		next = "Nothing fits the user's limits; tell them so, with the reasons. " + next
 	}
@@ -186,7 +190,7 @@ func (c choices) form() map[string]any {
 func (p proposal) question() string {
 	name := fmt.Sprintf("%q (%d)", p.title.name, p.title.year)
 	if p.wanted.kind == series {
-		name += fmt.Sprintf(", season %d", p.wanted.season)
+		name += ", " + part(p.wanted.season, p.title.episodes)
 	}
 	name += "?"
 	if p.beyond {
@@ -241,6 +245,7 @@ func (s *server) propose(
 		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, err
 	}
+	said.Audio = as(spoken(offers), said.Audio)
 	proposed := proposal{
 		id: rand.Text(), wanted: wanted, title: found.title, offers: offers, usual: usual,
 		beyond: beyond, said: said, first: servarr.Choice{
@@ -257,8 +262,9 @@ func (s *server) propose(
 // can be downloaded. Cinema recordings have no resolution.
 func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, err error) {
 	if len(offers) == 0 {
-		return nil, false, problem("no indexer offers this title now; one that just failed is " +
-			"left out for a few minutes, so a later try may find it")
+		return nil, false, problem("no indexer offers this now; one that just failed is left out " +
+			"for a few minutes, so a later try may find it. Single episodes of older seasons often " +
+			"only exist as a part of the whole season")
 	}
 	var others []offer
 	for _, o := range offers {
@@ -276,6 +282,11 @@ func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, 
 	}
 	if len(others) > 0 {
 		return others, true, nil
+	}
+	if numbers := slices.Sorted(maps.Keys(taken)); err != nil && numbers[0] > 0 {
+		err = problem(fmt.Sprintf("nothing was started: every release that is offered brings an "+
+			"episode that is there or on its way already, which mazu never replaces. These are: %v. "+
+			"For the others, give their numbers as episodes", numbers))
 	}
 	if err == nil {
 		err = problem("no release of this title can be downloaded now: they have no seeders or " +
@@ -423,8 +434,9 @@ func (s *server) start(
 	if len(running) == 0 {
 		return downloadOutput{}, problem(strings.Join(problems, "\n"))
 	}
+	took := agreed.taken(answer)
 	if len(problems) == 0 {
-		s.SaveChoice(agreed.taken(answer)) // Without it, the next form only starts elsewhere.
+		s.SaveChoice(took) // Without it, the next form only starts elsewhere.
 	}
 	if subtitles != nil {
 		if err := s.wantSubtitles(ctx, from, agreed, *subtitles); err != nil {
@@ -435,6 +447,9 @@ func (s *server) start(
 	out := agreed.output(started, "Tell the user what was chosen, with its size and seeders. "+
 		"Call status to follow the download.")
 	out.Releases, out.Problems = describeAll(running, agreed.usual.MaxBytes()), problems
+	if agreed.wanted.kind == series {
+		out.Choice = again(took)
+	}
 	return out, nil
 }
 

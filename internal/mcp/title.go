@@ -63,7 +63,7 @@ func (s *server) labels(titles []titleInput) ([]string, error) {
 		}
 		label := fmt.Sprintf("%s (%d), %s", found.Title, found.Year, t.Kind)
 		if t.Season != nil {
-			label += fmt.Sprintf(", season %d", *t.Season)
+			label += ", " + part(*t.Season, t.Episodes)
 		}
 		if slices.Contains(labels, label) {
 			label += fmt.Sprintf(" [%d]", t.ID)

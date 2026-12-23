@@ -58,6 +58,7 @@ func TestProposesOther(t *testing.T) {
 		want  bool
 	}{
 		"another season": {target{kind: series, id: 7, season: 2}, true},
+		"an episode":     {target{kind: series, id: 7, season: 1, episodes: "3"}, true},
 		"the same one":   {first.wanted, false},
 		"another series": {target{kind: series, id: 8, season: 2}, false},
 	}

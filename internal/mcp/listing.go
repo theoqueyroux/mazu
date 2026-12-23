@@ -20,17 +20,29 @@ const (
 type titleInput struct {
 	Kind   kind `json:"kind"`
 	ID     int  `json:"id" jsonschema:"id from search"`
-	Season *int `json:"season,omitempty" jsonschema:"required for a series"`
+	Season *int `json:"season,omitempty" jsonschema:"for a series that has several"`
+
+	Episodes []int `json:"episodes,omitempty" jsonschema:"their numbers; omit for the whole season"`
 }
 
-func (in titleInput) target() (target, error) {
+func (s *server) target(in titleInput) (target, error) {
+	wanted := target{kind: in.Kind, id: in.ID}
 	if in.Kind == film {
-		return target{kind: film, id: in.ID}, nil
+		return wanted, nil
 	}
-	if in.Season == nil {
-		return target{}, problem("a series needs a season; search lists the seasons")
+	if in.Season != nil {
+		wanted.season = *in.Season
+	} else {
+		found, _ := s.matches.get(wanted)
+		seasons := slices.DeleteFunc(slices.Clone(found.Seasons), func(n int) bool { return n == 0 })
+		if len(seasons) != 1 {
+			return target{}, problem(fmt.Sprintf("this series needs a season, one of %v; if the user "+
+				"did not say which, let them choose with choose_title", seasons))
+		}
+		wanted.season = seasons[0]
 	}
-	return target{kind: series, id: in.ID, season: *in.Season}, nil
+	wanted.episodes = joinEpisodes(in.Episodes)
+	return wanted, nil
 }
 
 type release struct {

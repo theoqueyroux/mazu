@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
@@ -19,11 +22,31 @@ const (
 type target struct {
 	kind       kind
 	id, season int
+	episodes   string // Such as "3, 4", or empty for a film or a whole season.
+}
+
+func joinEpisodes(numbers []int) string {
+	numbers = slices.Compact(slices.Sorted(slices.Values(numbers)))
+	return strings.Trim(strings.ReplaceAll(fmt.Sprint(numbers), " ", ", "), "[]")
+}
+
+// part names what is wanted of a series.
+func part(season int, episodes []int) string {
+	name := fmt.Sprintf("season %d", season)
+	switch len(episodes) {
+	case 0:
+		return name
+	case 1:
+		return name + ", episode " + joinEpisodes(episodes)
+	default:
+		return name + ", episodes " + joinEpisodes(episodes)
+	}
 }
 
 // title is a target in the library of Radarr or Sonarr.
 type title struct {
 	id, season int
+	episodes   []int // Empty for the whole season.
 	name       servarr.Untrusted
 	year       int
 	added      bool // It was not in the library before.
@@ -182,8 +205,7 @@ func (s shows) find(ctx context.Context, text string) ([]match, error) {
 			Seasons: seasonNumbers(show), Title: show.Title, Overview: shorten(show.Overview),
 		}
 		if show.ID > 0 {
-			matches[i].Library, matches[i].Present, err = s.presence(ctx, show.ID)
-			if err != nil {
+			if err := s.addPresence(ctx, show.ID, &matches[i]); err != nil {
 				return nil, err
 			}
 		}
@@ -191,18 +213,18 @@ func (s shows) find(ctx context.Context, text string) ([]match, error) {
 	return matches, nil
 }
 
-// presence asks for the series itself, as a lookup does not count its files.
-func (s shows) presence(ctx context.Context, seriesID int) (presence, []season, error) {
+// addPresence asks for the series itself, as a lookup does not count its files.
+func (s shows) addPresence(ctx context.Context, seriesID int, to *match) error {
 	// The queue is read first: a download that leaves it meanwhile shows up as a file.
 	queue, err := s.Queue(ctx)
 	if err != nil {
-		return "", nil, err
+		return err
 	}
 	show, err := s.Series(ctx, seriesID)
 	if err != nil {
-		return "", nil, err
+		return err
 	}
-	overall, seasons := isAdded, []season{}
+	to.Library = isAdded
 	for _, known := range show.Seasons {
 		coming := slices.ContainsFunc(queue, func(q servarr.QueueItem) bool {
 			return q.SeriesID == seriesID && q.SeasonNumber == known.Number
@@ -211,14 +233,14 @@ func (s shows) presence(ctx context.Context, seriesID int) (presence, []season, 
 		if files == 0 && !coming {
 			continue
 		}
-		seasons = append(seasons, season{known.Number, files, known.Statistics.Episodes, coming})
+		to.Present = append(to.Present, season{known.Number, files, known.Statistics.Episodes, coming})
 		if files > 0 {
-			overall = isPresent
-		} else if overall == isAdded {
-			overall = isComing
+			to.Library = isPresent
+		} else if to.Library == isAdded {
+			to.Library = isComing
 		}
 	}
-	return overall, seasons, nil
+	return nil
 }
 
 func seasonNumbers(show servarr.Series) []int {
@@ -229,26 +251,48 @@ func seasonNumbers(show servarr.Series) []int {
 	return numbers
 }
 
+// open checks the season and the episodes only once the title is there, as no lookup lists them.
 func (s shows) open(ctx context.Context, wanted target) (title, error) {
-	profile, err := s.NewTitleProfile(ctx)
+	show, opened, err := s.add(ctx, wanted)
 	if err != nil {
-		return title{}, err
-	}
-	id, added, err := s.Add(ctx, wanted.id, profile)
-	if err != nil {
-		return title{}, err
-	}
-	show, err := s.Series(ctx, id)
-	if err != nil {
-		return title{}, err
+		return opened, err
 	}
 	if numbers := seasonNumbers(show); !slices.Contains(numbers, wanted.season) {
-		return title{}, problem(fmt.Sprintf("there is no season %d; the seasons are %v",
+		return opened, problem(fmt.Sprintf("there is no season %d; the seasons are %v",
 			wanted.season, numbers))
 	}
-	return title{
-		id: id, season: wanted.season, name: show.Title, year: show.Year, added: added,
-	}, nil
+	if wanted.episodes == "" {
+		return opened, nil
+	}
+	episodes, err := s.Episodes(ctx, opened.id, wanted.season)
+	if err != nil {
+		return opened, err
+	}
+	for text := range strings.SplitSeq(wanted.episodes, ", ") {
+		number, _ := strconv.Atoi(text) // It was made of numbers.
+		if !slices.ContainsFunc(episodes, func(e servarr.Episode) bool { return e.Number == number }) {
+			return opened, problem(fmt.Sprintf("season %d has no episode %d; it has %d episodes",
+				wanted.season, number, len(episodes)))
+		}
+		opened.episodes = append(opened.episodes, number)
+	}
+	return opened, nil
+}
+
+// add returns the series as the library has it, and adds it first if it has to.
+func (s shows) add(ctx context.Context, wanted target) (servarr.Series, title, error) {
+	profile, err := s.NewTitleProfile(ctx)
+	if err != nil {
+		return servarr.Series{}, title{}, err
+	}
+	id, added, err := s.Add(ctx, wanted.id, profile)
+	opened := title{id: id, season: wanted.season, added: added}
+	if err != nil {
+		return servarr.Series{}, opened, err
+	}
+	show, err := s.Series(ctx, id)
+	opened.name, opened.year = show.Title, show.Year
+	return show, opened, err
 }
 
 func (s shows) offers(ctx context.Context, wanted title) ([]offer, error) {
@@ -256,20 +300,56 @@ func (s shows) offers(ctx context.Context, wanted title) ([]offer, error) {
 	if err != nil {
 		return nil, err
 	}
-	known := make(map[int]bool, len(episodes))
-	for _, episode := range episodes {
-		known[episode.Number] = true
+	episodes = slices.DeleteFunc(episodes, func(e servarr.Episode) bool {
+		return len(wanted.episodes) > 0 && !slices.Contains(wanted.episodes, e.Number)
+	})
+	if err := checkAired(episodes); err != nil {
+		return nil, err
 	}
-	releases, err := s.Releases(ctx, wanted.id, wanted.season)
+	releases, err := s.releases(ctx, wanted, episodes)
 	var offers []offer
 	for _, release := range releases {
 		// Nothing can tell whether an episode that Sonarr does not know is there already.
-		unknown := slices.ContainsFunc(release.Episodes, func(n int) bool { return !known[n] })
-		if matchesSeason(release, wanted) && !unknown {
+		other := slices.ContainsFunc(release.Episodes, func(number int) bool {
+			return !slices.ContainsFunc(episodes, func(e servarr.Episode) bool {
+				return e.Number == number
+			})
+		})
+		if matchesSeason(release, wanted) && !other {
 			offers = append(offers, offer{release, release.Episodes})
 		}
 	}
 	return offers, err
+}
+
+// releases asks for one episode by its number: an indexer may cut the answer for a whole season.
+func (s shows) releases(
+	ctx context.Context, wanted title, episodes []servarr.Episode,
+) ([]servarr.Release, error) {
+	if len(wanted.episodes) == 1 && len(episodes) == 1 {
+		return s.EpisodeReleases(ctx, episodes[0].ID)
+	}
+	return s.Releases(ctx, wanted.id, wanted.season)
+}
+
+// earlyRelease is how long before its hour an episode may appear somewhere.
+const earlyRelease = 24 * time.Hour
+
+// checkAired refuses a search that can only find fakes.
+func checkAired(episodes []servarr.Episode) error {
+	var first time.Time
+	for _, episode := range episodes {
+		if episode.Airs.IsZero() || time.Until(episode.Airs) < earlyRelease {
+			return nil
+		}
+		if first.IsZero() || episode.Airs.Before(first) {
+			first = episode.Airs
+		}
+	}
+	if first.IsZero() {
+		return nil
+	}
+	return problem("this has not aired yet; it starts on " + first.Local().Format(time.DateOnly))
 }
 
 func matchesSeason(release servarr.Release, wanted title) bool {
@@ -331,5 +411,14 @@ func (s shows) needed(ctx context.Context, titleID int) (bool, error) {
 }
 
 func (s shows) grab(ctx context.Context, wanted title, chosen offer) error {
-	return s.Grab(ctx, wanted.id, wanted.season, chosen.Release)
+	return s.Grab(ctx, wanted.id, chosen.Release, func() ([]servarr.Release, error) {
+		episodes, err := s.Episodes(ctx, wanted.id, wanted.season)
+		if err != nil {
+			return nil, err
+		}
+		episodes = slices.DeleteFunc(episodes, func(e servarr.Episode) bool {
+			return !slices.Contains(wanted.episodes, e.Number)
+		})
+		return s.releases(ctx, wanted, episodes)
+	})
 }

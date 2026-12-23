@@ -27,6 +27,8 @@ the first call can take several seconds, and download asks every indexer, which 
 Radarr and Sonarr pick the release. The user picks quality, audio and subtitles.
 Give download what they said about these and leave out what they did not say; with all three, it
 starts at once. One question per title is the most they want: ask nothing before or after it.
+For several seasons, call download for one after the other, and give the later calls the choice that
+the first one returned, so that the user answers once.
 The tools that need a choice or a yes from the user show them a form themselves, so call them
 without asking first. Where no form can be shown, they answer choice_required or
 confirmation_required: then ask with your own question tool, such as AskUserQuestion, everything in
@@ -124,9 +126,9 @@ func (s *server) protocol() *mcp.Server {
 	}, s.chooseTitle)
 	addTool(protocol, &mcp.Tool{
 		Name: "download",
-		Description: "Download a film or a season, as soon as you know the title. The user chooses " +
-			"the quality, the audio and the subtitles that they did not say, all in one form. " +
-			"Never replaces a video that is in the library.",
+		Description: "Download a film, a season or single episodes, as soon as you know the title. " +
+			"The user chooses the quality, the audio and the subtitles that they did not say, all in " +
+			"one form. Never replaces a video that is in the library.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: no, OpenWorldHint: yes},
 	}, s.download)
 	addTool(protocol, &mcp.Tool{

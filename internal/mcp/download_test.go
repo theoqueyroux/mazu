@@ -97,6 +97,7 @@ func TestPick(t *testing.T) {
 	}{
 		{"usual quality, each episode once", choice{}, []string{"two", "one"}},
 		{"better quality", choice{Quality: fourK}, []string{"4K", "two"}},
+		{"in short", choice{Quality: "4k", Audio: "english"}, []string{"4K", "two"}},
 		{"audio", choice{Quality: usual, Audio: "Korean"}, []string{"other one"}},
 		{"audio only in another quality", choice{Quality: usual, Audio: "French"}, nil},
 		{"none of the choices", choice{Quality: "8K"}, nil},

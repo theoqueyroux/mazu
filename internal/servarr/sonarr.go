@@ -51,6 +51,7 @@ type Episode struct {
 	ID      int
 	Number  int `json:"episodeNumber"`
 	HasFile bool
+	Airs    time.Time `json:"airDateUtc"` // Zero when it is unknown.
 }
 
 // Lookup searches all series by text.
@@ -94,10 +95,18 @@ func (s *Sonarr) Releases(ctx context.Context, seriesID, season int) ([]Release,
 	return releases, err
 }
 
-// Grab downloads a release that Releases listed. Whether Sonarr looks for others stays the
+// EpisodeReleases is Releases for one episode.
+func (s *Sonarr) EpisodeReleases(ctx context.Context, episodeID int) ([]Release, error) {
+	var releases []Release
+	err := s.api.Get(ctx, "/release?episodeId="+strconv.Itoa(episodeID), &releases)
+	return releases, err
+}
+
+// Grab downloads a release that search listed. Whether Sonarr looks for others stays the
 // caller's choice. Prowlarr and qBittorrent must be awake.
-func (s *Sonarr) Grab(ctx context.Context, seriesID, season int, release Release) error {
-	search := func() ([]Release, error) { return s.Releases(ctx, seriesID, season) }
+func (s *Sonarr) Grab(
+	ctx context.Context, seriesID int, release Release, search func() ([]Release, error),
+) error {
 	return s.grab(ctx, seriesID, release, search)
 }
 
