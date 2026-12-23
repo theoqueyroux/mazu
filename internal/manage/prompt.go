@@ -13,6 +13,11 @@ import (
 
 var errNoInput = errors.New("the input ended early")
 
+// mistake is an answer that the user can correct.
+type mistake string
+
+func (m mistake) Error() string { return string(m) }
+
 // prompt asks questions on the terminal, or takes one answer per line from a pipe.
 type prompt struct {
 	in  *bufio.Reader
@@ -63,7 +68,7 @@ func (p prompt) askSecretTwice(ctx context.Context, question string) (secret str
 	repeated, err := p.ask(ctx, question+" again: ")
 	fmt.Fprintln(p.out)
 	if err == nil && repeated != secret {
-		err = errors.New("the two answers differ")
+		err = mistake("the two answers differ")
 	}
 	return secret, err
 }

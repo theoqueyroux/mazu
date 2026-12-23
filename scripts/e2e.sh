@@ -81,7 +81,7 @@ missing_disk() {
 trap finish EXIT
 step 'start a new VM' start_vm
 step 'install' guest install
-step 'auth: killed halfway, then another login' guest interrupt_auth
+step 'login: change killed halfway, then another one' guest interrupt_login
 step 'a: request, download, import and play a film' guest film
 step 'b: everything stops when idle' guest wait_for_sleep
 step 'b: a slow download keeps its services up' guest stay_awake

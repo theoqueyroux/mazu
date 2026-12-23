@@ -32,7 +32,7 @@ type Services struct {
 	Radarr   *servarr.Radarr
 	Sonarr   *servarr.Sonarr
 	Prowlarr *servarr.Prowlarr
-	// QBittorrent logs in with the password of the moment, which `pira auth` can change
+	// QBittorrent logs in with the password of the moment, which `pira install` can change
 	// during a conversation.
 	QBittorrent func() (*qbittorrent.Client, error)
 	// States reports on every service without waking any.

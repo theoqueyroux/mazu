@@ -40,7 +40,8 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err != nil {
 		return err
 	}
-	if _, err := m.configure(ctx, options); err != nil {
+	login, err := m.configure(ctx, options)
+	if err != nil {
 		return err
 	}
 	configuration, err := m.closeAccess(ctx, plan)
@@ -57,7 +58,7 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	if err := m.whileHoldingDocker(ctx, func() error {
-		return m.setUpServices(ctx, configuration, plan)
+		return m.setUpServices(ctx, configuration, login, plan)
 	}); err != nil {
 		return err
 	}
@@ -77,7 +78,7 @@ func (m *Manager) finish(ctx context.Context, remaining string) error {
 		return err
 	}
 	fmt.Fprintf(m.out, "\nReady. Log in to every service as %s; the password is in\n%s\n"+
-		"To change them, run `%s auth`.\n\n"+
+		"To change them, run `%s install` in a terminal.\n\n"+
 		"Add your indexers in Prowlarr first. Then request films in Radarr and series in Sonarr,\n"+
 		"and watch in Jellyfin.\n\n",
 		configuration.Login.Username, m.store.PasswordFile(), m.command())
@@ -97,7 +98,7 @@ func (m *Manager) command() string {
 }
 
 func (m *Manager) setUpServices(
-	ctx context.Context, configuration config.Config, plan access,
+	ctx context.Context, configuration config.Config, login *config.Login, plan access,
 ) error {
 	fmt.Fprintln(m.out, "Downloading the services...")
 	if err := m.compose(ctx, nil, "pull"); err != nil {
@@ -114,6 +115,11 @@ func (m *Manager) setUpServices(
 	return m.whileHolding(ctx, func() error {
 		if err := m.wire(ctx, configuration); err != nil {
 			return err
+		}
+		if login != nil {
+			if err := m.changeLogin(ctx, *login); err != nil {
+				return fmt.Errorf("change the login, which `pira install` finishes: %w", err)
+			}
 		}
 		return m.checkExposure(ctx, plan)
 	}, serviceUnits()...)
@@ -142,31 +148,35 @@ func serviceUnits() []string {
 	return units
 }
 
-// configure loads the saved configuration, or creates it on the first install.
-func (m *Manager) configure(ctx context.Context, options InstallOptions) (config.Config, error) {
+// configure saves the configuration, which it creates on the first install. Later it returns the
+// login that the user wants instead of the current one, or nil.
+func (m *Manager) configure(ctx context.Context, options InstallOptions) (*config.Login, error) {
 	saved, err := m.store.Load()
 	if errors.Is(err, config.ErrNotInstalled) {
-		return m.createConfiguration(ctx, options.Media)
+		return nil, m.createConfiguration(ctx, options.Media)
 	}
 	if err != nil {
-		return config.Config{}, err
+		return nil, err
 	}
 	if options.Media != "" && media.Resolve(options.Media) != saved.Media {
-		return config.Config{}, fmt.Errorf("media is already in %s and pira never moves it; "+
+		return nil, fmt.Errorf("media is already in %s and pira never moves it; "+
 			"run install without --media to keep that path", saved.Media)
 	}
 	if err := m.checkDisk(ctx, saved); err != nil {
-		return config.Config{}, err
+		return nil, err
 	}
 	if _, err := media.Prepare(saved.Media); err != nil {
-		return config.Config{}, err
+		return nil, err
 	}
 	saved.MediaLocation, err = media.Location(saved.Media)
 	if err != nil {
-		return config.Config{}, err
+		return nil, err
 	}
 	saved.AddKeys()
-	return saved, m.store.Save(saved)
+	if err := m.store.Save(saved); err != nil {
+		return nil, err
+	}
+	return m.askNewLogin(ctx, saved.Login.Username)
 }
 
 // checkDisk also accepts a media directory that the user emptied, on the same disk as before.
@@ -186,28 +196,32 @@ func (m *Manager) checkDisk(ctx context.Context, saved config.Config) error {
 	return media.CheckDisk(saved.Media, saved.MediaID)
 }
 
-func (m *Manager) createConfiguration(ctx context.Context, path string) (config.Config, error) {
+func (m *Manager) createConfiguration(ctx context.Context, path string) error {
 	if path == "" {
 		asked, err := m.askMediaPath(ctx)
 		if err != nil {
-			return config.Config{}, err
+			return err
 		}
 		path = asked
 	}
 	path = media.Resolve(path)
 	if err := media.CheckOutside(path, m.paths.data); err != nil {
-		return config.Config{}, err
+		return err
 	}
 	id, err := media.Prepare(path)
 	if err != nil {
-		return config.Config{}, err
+		return err
 	}
 	created := config.New(path, id)
 	created.MediaLocation, err = media.Location(path)
 	if err != nil {
-		return config.Config{}, err
+		return err
 	}
-	return created, m.store.Save(created)
+	created.Login, err = m.askFirstLogin(ctx, created.Login)
+	if err != nil {
+		return err
+	}
+	return m.store.Save(created)
 }
 
 var errNoMediaPath = errors.New(

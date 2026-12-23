@@ -47,7 +47,8 @@
 - Jellyfin's official image runs unprivileged; a wrapper skips an ffmpeg probe that takes 1.5 s.
 - Jellyfin scans as it wakes and watches the library while awake, so nothing has to notify it.
 - Jellyfin trusts no proxy headers; a paused film keeps it up for 30 minutes.
-- `auth` first finishes an interrupted change, since only some services may have the new login.
+- `install` asks for the login, also to change it; without a terminal it generates one. It first
+  finishes an interrupted change, since only some services may have the new login.
 - `pira mcp` uses the official MCP Go SDK, 2.4 MB for both protocol eras and elicitation.
 - MCP downloads never monitor a title: Sonarr and Radarr would download more without asking.
 - MCP refuses to download what the library has, because an import deletes the video it replaces.
@@ -66,11 +67,11 @@
 - `update` waits 90 s for services in use, then skips them: a download may take days. Sonarr and
   Radarr take a minute after their start to know whether they are idle.
 - An update replaces one service at a time; `update.json` exists until its container is healthy.
-  After an interruption, `run` confirms a healthy one; `update`, `install` and `auth` undo others.
+  After an interruption, `run` confirms a healthy one; `update` and `install` undo others.
 - Backups are tar archives read through Docker, which sees the container's owners. The last three
   of each service stay in `~/.local/share/pira/backups`; a failed update keeps none.
 - `run` waits for a lock while its service is updated; once that has stopped, connections wait.
-- `auth` never overlaps an update, so a rollback cannot bring back an old login.
+- A login never changes during an update, so a rollback cannot bring back an old login.
 - `install` stops a service to apply changed files only when it is idle.
 - A service that woke only for another one is checked before that one lets it sleep.
 - Docker commands ignore the DOCKER_CONTEXT and COMPOSE_* of the shell: they could lead to root's

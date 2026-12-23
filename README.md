@@ -33,11 +33,12 @@ nix build
 Without Nix, `CGO_ENABLED=0 go build` makes the same program. The install puts it in
 `~/.local/bin`.
 
-1. Run `pira auth` to choose one name and password for every service.
-2. Add your indexers in Prowlarr, <http://127.0.0.1:9696>.
-3. Request a film in Radarr, <http://127.0.0.1:7878>, or a series in Sonarr,
+The install asks for one name and password for every service, and ends with their addresses. Then:
+
+1. Add your indexers in Prowlarr, <http://127.0.0.1:9696>.
+2. Request a film in Radarr, <http://127.0.0.1:7878>, or a series in Sonarr,
    <http://127.0.0.1:8989>.
-4. Watch it in Jellyfin, <http://127.0.0.1:8096>.
+3. Watch it in Jellyfin, <http://127.0.0.1:8096>.
 
 ## Commands
 
@@ -46,8 +47,8 @@ Without Nix, `CGO_ENABLED=0 go build` makes the same program. The install puts i
 | `pira status` | shows each service, its state and its address |
 | `pira up`, `pira down` | starts or stops listening; `down` stops every service at once |
 | `pira update` | updates idle services; one that fails to start gets its old version back |
-| `pira auth` | changes the name and password of every service |
 | `pira mcp` | lets an AI assistant search and download |
+| `pira install` | repairs, or changes the name and password |
 | `pira uninstall` | removes pira and keeps your media and the configuration |
 
 ## Access from other machines

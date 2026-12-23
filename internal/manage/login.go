@@ -14,44 +14,12 @@ const minPasswordLength = 12
 // plainName matches the user names that every service accepts.
 var plainName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
-// Auth asks for a user name and a password and sets them in every service. It reads two
-// lines when standard input is not a terminal.
-func (m *Manager) Auth(ctx context.Context) error {
-	lock, err := lockOperation()
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
+// changeLogin gives every service another login, after wire has finished an interrupted change.
+// A rerun of wire completes it.
+func (m *Manager) changeLogin(ctx context.Context, login config.Login) error {
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
-	}
-	// Undoing an update after the change would bring back the old login.
-	if err := m.undoInterrupted(ctx); err != nil {
-		return err
-	}
-	login, err := m.askLogin(ctx)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(m.out, "Changing the login of every service...")
-	if err := m.whileHolding(ctx, func() error {
-		return m.changeLogin(ctx, configuration, login)
-	}, serviceUnits()...); err != nil {
-		return fmt.Errorf("%w\nrun `pira auth` again to finish the change", err)
-	}
-	_, err = fmt.Fprintf(m.out, "Log in to every service as %s.\n", login.Username)
-	return err
-}
-
-func (m *Manager) changeLogin(
-	ctx context.Context, configuration config.Config, login config.Login,
-) error {
-	if configuration.PreviousLogin != nil {
-		// Only some services took the login of an interrupted change. Finish that first.
-		if err := m.wire(ctx, configuration); err != nil {
-			return err
-		}
 	}
 	clients, err := newClients(configuration)
 	if err != nil {
@@ -69,24 +37,62 @@ func (m *Manager) changeLogin(
 	return m.wire(ctx, configuration)
 }
 
-func (m *Manager) askLogin(ctx context.Context) (config.Login, error) {
-	prompt := newPrompt(m.out)
+func askLogin(ctx context.Context, prompt prompt) (config.Login, error) {
 	username, err := prompt.ask(ctx, "User name: ")
 	if err != nil {
 		return config.Login{}, err
 	}
 	if !plainName.MatchString(username) {
-		return config.Login{}, errors.New("use only letters, digits, '.', '_' and '-' in the name")
+		return config.Login{}, mistake("use only letters, digits, '.', '_' and '-' in the name")
 	}
-	password, err := prompt.askSecretTwice(ctx, "Password")
+	password, err := prompt.askSecretTwice(ctx, fmt.Sprintf(
+		"Password, at least %d characters", minPasswordLength))
 	if err != nil {
 		return config.Login{}, err
 	}
 	if len(password) < minPasswordLength {
-		return config.Login{}, fmt.Errorf(
-			"use a password of at least %d characters", minPasswordLength)
+		return config.Login{}, mistake(fmt.Sprintf(
+			"use a password of at least %d characters", minPasswordLength))
 	}
 	return config.Login{Username: username, Password: password}, nil
+}
+
+// askFirstLogin keeps generated where nobody can answer.
+func (m *Manager) askFirstLogin(
+	ctx context.Context, generated config.Login,
+) (config.Login, error) {
+	if !isTerminal() {
+		return generated, nil
+	}
+	fmt.Fprintln(m.out, "Choose one login for every service.")
+	return m.askValidLogin(ctx)
+}
+
+// askNewLogin returns nil to keep the current login, which is also what no terminal means.
+func (m *Manager) askNewLogin(ctx context.Context, username string) (*config.Login, error) {
+	if !isTerminal() {
+		return nil, nil
+	}
+	question := fmt.Sprintf("Every service has the login %s. "+
+		"Press Enter to keep it, or type \"new\" to change it: ", username)
+	answer, err := newPrompt(m.out).ask(ctx, question)
+	if err != nil || answer != "new" {
+		return nil, err
+	}
+	login, err := m.askValidLogin(ctx)
+	return &login, err
+}
+
+// askValidLogin asks until the answers fit.
+func (m *Manager) askValidLogin(ctx context.Context) (config.Login, error) {
+	for {
+		login, err := askLogin(ctx, newPrompt(m.out))
+		wrong, ok := errors.AsType[mistake](err)
+		if !ok {
+			return login, err
+		}
+		fmt.Fprintf(m.out, "%v. Try again.\n", wrong)
+	}
 }
 
 // changeLogins moves the two services that check the old login to the new one. The others

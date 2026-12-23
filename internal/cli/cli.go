@@ -16,11 +16,11 @@ import (
 
 const usage = `Usage: pira <command>
 
-  install    set up every service: install [--media <path>]
+  install    set up every service and choose its login: install [--media <path>]
              --tailscale  publish Jellyfin and Prowlarr on your tailnet
              --lan        open Jellyfin to your local network
-             A rerun keeps both; --tailscale=false and --lan=false turn them off.
-  auth       choose the user name and password of every service
+             A rerun repairs, changes the login and keeps both options;
+             --tailscale=false and --lan=false turn them off.
   update     move every service to its newest version
   up         listen for connections and start services on demand
   down       stop every service and stop listening
@@ -33,7 +33,6 @@ type command func(m *manage.Manager, ctx context.Context) error
 
 var commands = map[string]command{
 	"up":        (*manage.Manager).Up,
-	"auth":      (*manage.Manager).Auth,
 	"down":      (*manage.Manager).Down,
 	"status":    (*manage.Manager).Status,
 	"mcp":       (*manage.Manager).MCP,

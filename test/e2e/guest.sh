@@ -15,7 +15,7 @@ data=$HOME/.local/share/$PRODUCT
 fixture=http://198.51.100.1:8000
 idle_seconds=20
 
-# The login that `auth` leaves behind; the other one belongs to the change that gets killed.
+# The login that the tests end up with; the other one belongs to the change that gets killed.
 username=final-user password=final-password-2
 interrupted_username=interrupted-user interrupted_password=interrupted-password-1
 
@@ -114,20 +114,25 @@ shorten_idle_time() {
   done
 }
 
-interrupt_auth() {
+# Answers the questions of a rerun on a terminal, which `script` provides.
+install_with_login() {
+  printf '%s\n' new "$1" "$2" "$2" \
+    | script --quiet --return --command "$HOME/.local/bin/$PRODUCT install" /dev/null
+}
+
+interrupt_login() {
   local generated direct=http://127.0.0.1:18096
   generated=$(< "$data/password")
-  printf "%s\n" "$interrupted_username" "$interrupted_password" \
-    | "$HOME/.local/bin/$PRODUCT" auth &
+  install_with_login "$interrupted_username" "$interrupted_password" &
   # Jellyfin changes first and Bazarr last.
   wait_until 60 'Jellyfin takes the new login' eval \
     "jellyfin_login $interrupted_username $interrupted_password $direct > /dev/null 2>&1"
-  kill -KILL $!
+  pkill -KILL -u "$UID" -f "bin/$PRODUCT install"
   wait || true
   ! accepts bazarr "$interrupted_username" "$interrupted_password" \
-    || fail 'auth was killed too late: every service has the new login'
+    || fail 'the install was killed too late: every service has the new login'
 
-  printf '%s\n' "$username" "$password" | product auth
+  install_with_login "$username" "$password"
   every_service_accepts_login
   local service
   for service in "${!ports[@]}"; do
