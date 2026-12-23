@@ -17,6 +17,15 @@ The rest is written to the agent.
 - If a command fails, show its message. mazu usually prints the command that fixes it.
 - If this page and `mazu --help` differ, `mazu --help` is right.
 
+## Explain as you go
+
+- Write in the user's language.
+- Before each step, say in one or two plain sentences what it does and why.
+- Explain a term when it first comes up and the user seems not to know it. The [glossary](#glossary)
+  has the words to use.
+- Skip the explanations for a user who knows the subject or asks you to be brief. Still ask for the
+  yes that the rules require.
+
 ## Ask first
 
 Ask these together, and skip what the user already said:
@@ -178,3 +187,40 @@ use. To upgrade mazu itself, run the command from step 2 again.
 backups, and keeps downloads and videos. `mazu uninstall --all` deletes those too, and cannot be
 undone. The user runs either one in their own terminal and types the confirmation. For `--all`,
 the agent first asks whether every video may go.
+
+## Glossary
+
+**Getting videos**
+
+- **Torrent**: a way to share files in which people send pieces to each other, instead of all
+  downloading from one server.
+- **Peer**: any computer that takes part in sharing a torrent. Peers see each other's IP address.
+- **Seeder**: a peer that has the complete file and sends it to others. More seeders usually mean a
+  faster download; with none, it may never finish.
+- **Indexer**: a site that lists torrents and can be searched. It holds the lists, not the videos.
+  Some need an account.
+- **Release**: one published version of a film or episode. The same title often has many, which
+  differ in quality, size and audio.
+- **Quality**: here, the resolution of the picture: 720p, 1080p (Full HD) or 4K. Higher is sharper,
+  but takes more space and a faster connection.
+- **Library**: the films and series that are ready to watch. A finished download joins it by itself.
+
+**The services**
+
+- **Jellyfin**: where you watch, in a browser or an app, much like a streaming site of your own.
+- **Radarr** and **Sonarr**: find, download and organize films (Radarr) and series (Sonarr).
+- **Prowlarr**: keeps your indexers in one place and searches them for Radarr and Sonarr.
+- **qBittorrent**: downloads the torrents.
+- **Bazarr**: looks for subtitles for what is in the library.
+- **FlareSolverr**: helps Prowlarr with sites that first check whether the visitor is a browser. It
+  works by itself, and not on every site.
+
+**The machine**
+
+- **Container**: a program packed with all it needs and kept apart from the rest of the system.
+- **Docker**: the program that runs containers. mazu runs each service in one.
+- **Rootless**: Docker runs as your own user, not as the administrator (root), so a problem in a
+  service can do less harm.
+- **Tailnet**: your private network of devices in Tailscale, which reach each other from anywhere
+  without being open to the internet.
+- **MCP**: the way an AI assistant uses other programs. With it, you can ask yours for a film.
