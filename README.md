@@ -5,7 +5,7 @@ runs them as one thing. They start when you use them and stop when they are idle
 Docker. Asleep, everything takes about 6 MiB of memory.
 
 pira connects the services to each other, so you never copy an API key. It includes no indexers:
-you add your own in Prowlarr.
+you add your own.
 
 ## Requirements
 
@@ -35,7 +35,7 @@ Without Nix, `CGO_ENABLED=0 go build` makes the same program. The install puts i
 
 The install asks for one name and password for every service, and ends with their addresses. Then:
 
-1. Add your indexers in Prowlarr, <http://127.0.0.1:9696>.
+1. Find an indexer with `pira indexer search <text>` and add it with `pira indexer add <name>`.
 2. Request a film in Radarr, <http://127.0.0.1:7878>, or a series in Sonarr,
    <http://127.0.0.1:8989>.
 3. Watch it in Jellyfin, <http://127.0.0.1:8096>.
@@ -47,7 +47,9 @@ The install asks for one name and password for every service, and ends with thei
 | `pira status` | shows each service, its state and its address |
 | `pira up`, `pira down` | starts or stops listening; `down` stops every service at once |
 | `pira update` | updates idle services; one that fails to start gets its old version back |
-| `pira mcp` | lets an AI assistant search and download |
+| `pira quality` | shows the best quality and size to pick; `pira quality 4K 40GB` sets them |
+| `pira indexer` | searches, adds, lists, tests and removes the sites to look for releases |
+| `pira mcp` | lets an AI assistant search, download and change the two above |
 | `pira install` | repairs, or changes the name and password |
 | `pira uninstall` | removes pira and all it made, except your downloads and videos |
 | `pira uninstall --all` | removes those too |
@@ -68,8 +70,9 @@ Anyone who can reach Jellyfin and knows the long ID of a video can stream it wit
 
 `pira mcp` speaks over standard input and output, so a client runs it on the server, for example
 with `ssh server .local/bin/pira mcp`. It can search, list releases, download, show progress and
-cancel. It cannot delete media or add indexers. It asks before every download, but a client that
-cannot show the question has to pass it on to you, and pira cannot check that it did.
+cancel, set the quality, and add indexers that need no account. It cannot delete media. It asks
+before every download and change, but a client that cannot show the question has to pass it on to
+you, and pira cannot check that it did.
 
 ## Known limits
 

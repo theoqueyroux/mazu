@@ -90,3 +90,11 @@
   tags those that Prowlarr's own definitions mark, again if the user removes the tag.
 - Containers only use IPv4, whatever the host's Docker does by default: Cloudflare ties a solved
   challenge to the address, which Prowlarr and FlareSolverr have to share.
+- Radarr and Sonarr get a profile of pira's own, such as "1080p (pira)", whose name puts it first
+  on their pages. `install` only creates it, so what the user changes there stays.
+- The size limit is absolute in Radarr. Sonarr gets it per minute of video, as an absolute one would
+  refuse whole seasons.
+- `quality` moves existing titles to that profile only if the user says so; that starts no download.
+- `indexer add` takes only torrent sites that Prowlarr's own definitions name, never an address.
+  pira suggests none. An account is typed in a terminal, hidden, and never passes through MCP.
+- MCP asks before each new indexer or change of quality; one yes is good for one change.

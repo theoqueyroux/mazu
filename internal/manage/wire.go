@@ -102,6 +102,13 @@ func (c clients) wireDownloads(ctx context.Context, configuration config.Config)
 	if err != nil {
 		return fmt.Errorf("set up Sonarr and Radarr: %w", err)
 	}
+	err = parallel(
+		func() error { return c.sonarr.AddPreference(ctx, configuration.Preference) },
+		func() error { return c.radarr.AddPreference(ctx, configuration.Preference) },
+	)
+	if err != nil {
+		return fmt.Errorf("set the quality in Sonarr and Radarr: %w", err)
+	}
 	if err := c.prowlarr.Configure(ctx, login, keys["sonarr"], keys["radarr"]); err != nil {
 		return fmt.Errorf("set up Prowlarr: %w", err)
 	}

@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/theoqueyroux/pira/internal/config"
@@ -82,8 +81,8 @@ func (m *Manager) finish(ctx context.Context, remaining string) error {
 	}
 	fmt.Fprintf(m.out, "\nReady. Log in to every service as %s; the password is in\n%s\n"+
 		"To change them, run `%s install` in a terminal.\n\n"+
-		"Add your indexers in Prowlarr first. Then request films in Radarr and series in Sonarr,\n"+
-		"and watch in Jellyfin.\n\n",
+		"First add an indexer: `%[3]s indexer search <text>` finds them and\n`%[3]s indexer add <name>` "+
+		"adds one. Then request films in Radarr and series in Sonarr,\nand watch in Jellyfin.\n\n",
 		configuration.Login.Username, m.store.PasswordFile(), m.command())
 	if err := m.Status(ctx); err != nil {
 		return err
@@ -258,11 +257,11 @@ func (m *Manager) confirmPlace(
 		fmt.Fprintln(m.out, "That is the SYSTEM DISK. If you expected another one, answer no and "+
 			"mount it first.")
 	}
-	answer, err := newPrompt(m.out).ask(ctx, "Go on? [y/N] ")
+	agreed, err := m.agree(ctx, "Go on? [y/N] ")
 	if err != nil {
 		return err
 	}
-	if !slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(answer))) {
+	if !agreed {
 		return errors.New("nothing was created; mount the right disk or choose another directory")
 	}
 	return nil

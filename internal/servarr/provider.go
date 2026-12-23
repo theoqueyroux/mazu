@@ -82,11 +82,21 @@ func (e providerEntry) setFields(values map[string]any) {
 
 // field returns the named field, or an empty one when the provider does not have it.
 func (e providerEntry) field(name string) map[string]any {
-	fields, _ := e["fields"].([]any)
-	for _, candidate := range fields {
-		if field, ok := candidate.(map[string]any); ok && field["name"] == name {
+	for _, field := range e.allFields() {
+		if field["name"] == name {
 			return field
 		}
 	}
 	return map[string]any{}
+}
+
+func (e providerEntry) allFields() []map[string]any {
+	candidates, _ := e["fields"].([]any)
+	var fields []map[string]any
+	for _, candidate := range candidates {
+		if field, ok := candidate.(map[string]any); ok {
+			fields = append(fields, field)
+		}
+	}
+	return fields
 }

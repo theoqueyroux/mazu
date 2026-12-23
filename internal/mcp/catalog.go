@@ -52,21 +52,6 @@ type catalog interface {
 	Imported(ctx context.Context) (map[string]bool, error)
 }
 
-// A new title gets this profile, which leaves out cinema recordings and the largest files.
-const preferredProfile = "HD - 720p/1080p"
-
-func pickProfile(profiles []servarr.Profile) (int, error) {
-	for _, profile := range profiles {
-		if profile.Name == preferredProfile {
-			return profile.ID, nil
-		}
-	}
-	if len(profiles) == 0 {
-		return 0, problem("no quality profile exists; add one in Radarr and Sonarr")
-	}
-	return profiles[0].ID, nil
-}
-
 const (
 	inLibrary   = "is already in the library"
 	downloading = "is already being downloaded"
@@ -89,11 +74,7 @@ func (f films) find(ctx context.Context, text string) ([]match, error) {
 }
 
 func (f films) open(ctx context.Context, wanted target) (title, error) {
-	profiles, err := f.Profiles(ctx)
-	if err != nil {
-		return title{}, err
-	}
-	profile, err := pickProfile(profiles)
+	profile, err := f.NewTitleProfile(ctx)
 	if err != nil {
 		return title{}, err
 	}
@@ -166,11 +147,7 @@ func seasonNumbers(show servarr.Series) []int {
 }
 
 func (s shows) open(ctx context.Context, wanted target) (title, error) {
-	profiles, err := s.Profiles(ctx)
-	if err != nil {
-		return title{}, err
-	}
-	profile, err := pickProfile(profiles)
+	profile, err := s.NewTitleProfile(ctx)
 	if err != nil {
 		return title{}, err
 	}

@@ -82,19 +82,6 @@ func (l *library) qbittorrent(login Login) provider {
 	}
 }
 
-// Profile is a named choice of acceptable qualities.
-type Profile struct {
-	ID   int
-	Name string
-}
-
-// Profiles lists the quality profiles that a new title can use.
-func (l *library) Profiles(ctx context.Context) ([]Profile, error) {
-	var profiles []Profile
-	err := l.api.Get(ctx, "/qualityprofile", &profiles)
-	return profiles, err
-}
-
 func (l *library) lookup(ctx context.Context, term string, titles any) error {
 	return l.api.Get(ctx, l.titles+"/lookup?term="+url.QueryEscape(term), titles)
 }

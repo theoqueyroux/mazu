@@ -1,0 +1,170 @@
+package manage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/theoqueyroux/pira/internal/servarr"
+)
+
+const indexerUsage = "usage: pira indexer search <text> | add <name> | list | test <name> | " +
+	"remove <name>"
+
+// Indexer manages the sites that Prowlarr searches for Sonarr and Radarr.
+func (m *Manager) Indexer(ctx context.Context, args []string) error {
+	if len(args) == 0 || (len(args) == 1) != (args[0] == "list") {
+		return errors.New(indexerUsage)
+	}
+	name := strings.Join(args[1:], " ")
+	awake := []string{librarian("prowlarr")}
+	var run func(context.Context, clients, string) error
+	switch args[0] {
+	case "search":
+		run = m.searchIndexers
+	case "list":
+		run = m.listIndexers
+	case "test":
+		run = m.testIndexer
+	case "add", "remove":
+		run = m.addIndexer
+		if args[0] == "remove" {
+			run = m.removeIndexer
+		}
+		awake = append(awake, librarian("sonarr"), librarian("radarr"))
+	default:
+		return errors.New(indexerUsage)
+	}
+	clients, err := m.clients()
+	if err != nil {
+		return err
+	}
+	return m.whileHolding(ctx, func() error { return run(ctx, clients, name) }, awake...)
+}
+
+func (m *Manager) searchIndexers(ctx context.Context, clients clients, text string) error {
+	available, err := clients.prowlarr.AvailableIndexers(ctx)
+	if err != nil {
+		return err
+	}
+	return m.printIndexers(servarr.FilterIndexers(available, text),
+		"Prowlarr knows no such indexer.")
+}
+
+func (m *Manager) listIndexers(ctx context.Context, clients clients, _ string) error {
+	added, err := clients.prowlarr.AddedIndexers(ctx)
+	if err != nil {
+		return err
+	}
+	return m.printIndexers(added, "There is no indexer yet; `pira indexer add <name>` adds one.")
+}
+
+func (m *Manager) printIndexers(indexers []servarr.Indexer, none string) error {
+	if len(indexers) == 0 {
+		_, err := fmt.Fprintln(m.out, none)
+		return err
+	}
+	table := tabwriter.NewWriter(m.out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(table, "NAME\tACCOUNT\tLANGUAGE\tDESCRIPTION")
+	for _, indexer := range indexers {
+		account := "needed"
+		if indexer.Public() {
+			account = "no"
+		}
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\n",
+			indexer.Definition, account, indexer.Language, indexer.Description)
+	}
+	return table.Flush()
+}
+
+func (m *Manager) addIndexer(ctx context.Context, clients clients, name string) error {
+	available, err := clients.prowlarr.AvailableIndexers(ctx)
+	if err != nil {
+		return err
+	}
+	indexer, err := servarr.FindIndexer(available, name)
+	if err != nil {
+		return fmt.Errorf("%w; `pira indexer search <text>` lists what Prowlarr knows", err)
+	}
+	account, err := m.askAccount(ctx, indexer)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(m.out, "Adding %s, which can take a minute or two...\n", indexer.Name)
+	id, err := clients.prowlarr.AddIndexer(ctx, indexer, account)
+	if err != nil {
+		return fmt.Errorf("%s was not added: %w", indexer.Name, err)
+	}
+	users, err := servarr.ShareIndexer(ctx, clients.prowlarr, clients.sonarr, clients.radarr, id)
+	if err != nil {
+		return fmt.Errorf("%s is in Prowlarr, but may be missing elsewhere: %w", indexer.Name, err)
+	}
+	if len(users) == 0 {
+		return fmt.Errorf("%s is in Prowlarr, but Sonarr and Radarr did not take it; "+
+			"it may have neither films nor series", indexer.Name)
+	}
+	_, err = fmt.Fprintf(m.out, "%s works, and %s will search it.\n",
+		indexer.Name, strings.Join(users, " and "))
+	return err
+}
+
+func (m *Manager) askAccount(
+	ctx context.Context, indexer servarr.Indexer,
+) (map[string]string, error) {
+	settings := indexer.Settings()
+	if len(settings) == 0 {
+		return nil, nil
+	}
+	fmt.Fprintf(m.out, "%s needs your account there. What you type stays hidden; "+
+		"press Enter to skip what you do not have.\n", indexer.Name)
+	account := map[string]string{}
+	prompt := newPrompt(m.out)
+	for _, setting := range settings {
+		answer, err := prompt.askSecret(ctx, string(setting.Label))
+		if err != nil {
+			return nil, err
+		}
+		if answer != "" {
+			account[setting.Name] = answer
+		}
+	}
+	return account, nil
+}
+
+func (m *Manager) testIndexer(ctx context.Context, clients clients, name string) error {
+	indexer, err := findAdded(ctx, clients, name)
+	if err != nil {
+		return err
+	}
+	if err := clients.prowlarr.TestIndexer(ctx, indexer); err != nil {
+		return fmt.Errorf("%s does not work now: %w", indexer.Name, err)
+	}
+	_, err = fmt.Fprintf(m.out, "%s works.\n", indexer.Name)
+	return err
+}
+
+func (m *Manager) removeIndexer(ctx context.Context, clients clients, name string) error {
+	indexer, err := findAdded(ctx, clients, name)
+	if err != nil {
+		return err
+	}
+	if err := clients.prowlarr.RemoveIndexer(ctx, indexer); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(m.out, "%s is removed.\n", indexer.Name)
+	return err
+}
+
+func findAdded(ctx context.Context, clients clients, name string) (servarr.Indexer, error) {
+	added, err := clients.prowlarr.AddedIndexers(ctx)
+	if err != nil {
+		return servarr.Indexer{}, err
+	}
+	indexer, err := servarr.FindIndexer(added, name)
+	if err != nil {
+		return indexer, fmt.Errorf("%w; `pira indexer list` shows those that you added", err)
+	}
+	return indexer, nil
+}

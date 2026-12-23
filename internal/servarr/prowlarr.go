@@ -5,6 +5,9 @@ import (
 	"fmt"
 )
 
+// prowlarrAddress is how Sonarr and Radarr reach it.
+const prowlarrAddress = "http://prowlarr:9696"
+
 // Prowlarr manages the indexers that Sonarr and Radarr search.
 type Prowlarr struct{ app }
 
@@ -41,7 +44,7 @@ func application(name, address, key string) provider {
 		implementation: name,
 		addressField:   "baseUrl",
 		fields: map[string]any{
-			"prowlarrUrl": "http://prowlarr:9696",
+			"prowlarrUrl": prowlarrAddress,
 			"baseUrl":     address,
 			"apiKey":      key,
 		},

@@ -51,8 +51,8 @@ func (p prompt) ask(ctx context.Context, question string) (string, error) {
 	}
 }
 
-// askSecretTwice hides what the user types and makes sure that they typed what they meant.
-func (p prompt) askSecretTwice(ctx context.Context, question string) (secret string, err error) {
+// askSecret hides what the user types.
+func (p prompt) askSecret(ctx context.Context, question string) (secret string, err error) {
 	if !isTerminal() {
 		return p.ask(ctx, "")
 	}
@@ -62,11 +62,16 @@ func (p prompt) askSecretTwice(ctx context.Context, question string) (secret str
 	defer func() { err = errors.Join(err, setEcho("echo")) }()
 	secret, err = p.ask(ctx, question+": ")
 	fmt.Fprintln(p.out)
-	if err != nil {
-		return "", err
+	return secret, err
+}
+
+// askSecretTwice also makes sure that they typed what they meant.
+func (p prompt) askSecretTwice(ctx context.Context, question string) (string, error) {
+	secret, err := p.askSecret(ctx, question)
+	if err != nil || !isTerminal() {
+		return secret, err
 	}
-	repeated, err := p.ask(ctx, question+" again: ")
-	fmt.Fprintln(p.out)
+	repeated, err := p.askSecret(ctx, question+" again")
 	if err == nil && repeated != secret {
 		err = mistake("the two answers differ")
 	}

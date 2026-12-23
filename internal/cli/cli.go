@@ -26,6 +26,9 @@ const usage = `Usage: pira <command>
   up         listen for connections and start services on demand
   down       stop every service and stop listening
   status     show each service, its state and its address
+  quality    show the best quality and size to download, or set it: quality 1080p 15GB
+  indexer    manage where to look for releases:
+             search <text>, add <name>, list, test <name>, remove <name>
   mcp        let an AI assistant search and download, over standard input and output
   uninstall  remove pira and everything it made except your downloads and videos
              --all        delete those too
@@ -76,6 +79,12 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if args[0] == "uninstall" {
 		return withAnswer(uninstall(ctx, manager, args[1:]))
+	}
+	if args[0] == "quality" {
+		return withAnswer(manager.Quality(ctx, args[1:]))
+	}
+	if args[0] == "indexer" {
+		return withAnswer(manager.Indexer(ctx, args[1:]))
 	}
 	run, ok := commands[args[0]]
 	if !ok || len(args) != 1 {
