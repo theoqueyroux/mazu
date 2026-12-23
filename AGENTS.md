@@ -7,8 +7,9 @@ mazu is a Go command line tool and MCP server for Linux. It installs Jellyfin, S
 Prowlarr, Bazarr, qBittorrent and FlareSolverr in rootless Docker under systemd user units, starts
 each when something connects to it and stops it when it is idle.
 
-Read [docs/decisions.md](docs/decisions.md) before you change behavior: it has the reason for most
-choices. Update it when a decision changes, and the README when commands or options do.
+The rules below and the comments in the code say why things are as they are. Keep them right when
+you change behavior, the README when installing changes, and the usage text in `internal/cli` when
+commands or options do.
 
 ## Build and check
 
@@ -87,6 +88,10 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - A service lives while its proxy, hold or check unit needs it (`StopWhenUnneeded`). FlareSolverr
   only wakes through its socket.
 - Unknown activity counts as busy. `install` and `update` leave busy services alone.
+- An update backs up and replaces one service at a time; `update.json` lets a later run undo it.
+- Never lower the version of a service: databases only migrate forward. A new major version needs a
+  new mazu, tested on it.
+- Prowlarr shares its indexers again whenever Sonarr or Radarr wakes, as they sleep through changes.
 - Commands that change the installation take `lockOperation`; whatever starts or replaces one
   container takes `lockService`.
 
@@ -98,17 +103,25 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 
 **Network**
 - Services listen on loopback unless the user chooses `--lan` or `--tailscale`.
+- `--lan` opens Jellyfin on the one address that leads to the router: others can be VPNs or public.
+- qBittorrent publishes no peer port, and bans an address only for a minute after 20 wrong logins,
+  because every visitor shares one address with mazu itself.
 - For Tailscale use `serve`, never Funnel. Remove only rules that are recorded as mazu's and still
   look as mazu made them. Where only root may change them, print the command and do not fail.
 - `--tailscale` publishes only Jellyfin; `--requests` adds Radarr and Sonarr.
 
 **MCP**
 - At most one form per title, never a list of releases, and nothing that deletes media.
+- Add titles unmonitored, or Radarr and Sonarr download more without asking. Refuse what the library
+  has: an import deletes the video it replaces.
+- Start exactly the release that the user agreed to. If a new search differs, start nothing.
+- Say in mazu's own words why an import failed: messages of Radarr and Sonarr repeat release names.
 - Quality changes and new indexers need the user's yes. Accounts and passwords never pass through
   it.
 
 **Scope**
 - Never suggest or include an indexer, and add no VPN support.
+- `install` never installs Docker and never edits a shell file; it prints the command instead.
 - Binaries come only from the release workflow, for a tag such as `v0.1.0`. Never upload one by
   hand. Keep its actions pinned by commit and its permissions minimal.
 
@@ -122,6 +135,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Add an interface, helper or package at its second real use, not before.
 - An error says what failed and, if the user can fix it, the command that does.
 - Call something faster or smaller only with numbers from before and after, measured the same way.
+  Asleep, all of it takes about 6 MiB (`scripts/idle-memory.sh <uid>`); Jellyfin wakes in about 3 s.
 
 ## Commits
 
