@@ -27,6 +27,16 @@ var commands = map[string]command{
 	"down":      (*manage.Manager).Down,
 	"status":    (*manage.Manager).Status,
 	"uninstall": (*manage.Manager).Uninstall,
+
+	"release-docker": (*manage.Manager).ReleaseDocker, // For projpira-docker.service.
+}
+
+// unitCommands act on one service for the systemd units, so usage leaves them out.
+var unitCommands = map[string]func(m *manage.Manager, ctx context.Context, service string) error{
+	"check": (*manage.Manager).Check,
+	"hold":  (*manage.Manager).Hold,
+	"knock": (*manage.Manager).Knock,
+	"run":   (*manage.Manager).Run,
 }
 
 // Run executes the command named by args and writes its output to stdout.
@@ -39,15 +49,11 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	switch { // Three are for the systemd units, so usage leaves them out.
-	case args[0] == "run" && len(args) == 2:
-		return manager.Run(ctx, args[1])
-	case args[0] == "install":
+	if run, ok := unitCommands[args[0]]; ok && len(args) == 2 {
+		return run(manager, ctx, args[1])
+	}
+	if args[0] == "install" {
 		return install(ctx, manager, args[1:])
-	case args[0] == "hold" && len(args) == 2:
-		return manager.Hold(ctx, args[1])
-	case args[0] == "release-docker":
-		return manager.ReleaseDocker(ctx)
 	}
 	run, ok := commands[args[0]]
 	if !ok || len(args) != 1 {

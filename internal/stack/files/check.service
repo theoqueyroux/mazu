@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for what projpira {{.Service.Name}} is missing
+Requires=projpira-{{.Service.Name}}.service
+After=projpira-{{.Service.Name}}.service
+OnSuccess=projpira-{{.Service.Name}}-hold.service
+OnFailure=projpira-{{.Service.Name}}-hold.service
+
+[Service]
+Type=oneshot
+ExecStart={{.Binary}} check {{.Service.Name}}
+TimeoutStartSec=30min

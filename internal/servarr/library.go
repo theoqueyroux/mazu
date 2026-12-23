@@ -125,10 +125,3 @@ func (l *library) add(
 		l.titleID + "s": []int{added.ID}, l.isNew: true,
 	})
 }
-
-// SyncRSS looks for monitored titles among the newest releases of every indexer.
-// Prowlarr and qBittorrent must be awake until the app is idle again.
-func (l *library) SyncRSS(ctx context.Context) error {
-	_, err := l.run(ctx, "RssSync", nil)
-	return err
-}

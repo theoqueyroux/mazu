@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -59,15 +60,23 @@ func (m *Manager) Up(ctx context.Context) error {
 	if err := systemd.Run(ctx, "reset-failed", "projpira-*"); err != nil {
 		return err
 	}
-	units := append([]string{"enable", "--now", stack.SettleUnit}, stack.Sockets()...)
-	return systemd.Run(ctx, units...)
+	return m.switchUnits(ctx, "enable")
 }
 
 // Down stops every service and stops listening, also after a reboot.
 func (m *Manager) Down(ctx context.Context) error {
-	units := append([]string{"disable", "--now", stack.SettleUnit}, stack.Sockets()...)
-	err := systemd.Run(ctx, units...)
+	err := m.switchUnits(ctx, "disable")
 	return errors.Join(err, systemd.Run(ctx, "stop", stack.DockerUnit))
+}
+
+// switchUnits enables or disables everything that can wake a service, now and at boot.
+func (m *Manager) switchUnits(ctx context.Context, action string) error {
+	timers, err := m.timers()
+	if err != nil {
+		return err
+	}
+	units := slices.Concat([]string{action, "--now", stack.SettleUnit}, stack.Sockets(), timers)
+	return systemd.Run(ctx, units...)
 }
 
 // Uninstall removes everything projpira installed except the configuration and the media.

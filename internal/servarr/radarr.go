@@ -3,8 +3,6 @@ package servarr
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"slices"
 	"strconv"
 )
 
@@ -87,16 +85,7 @@ func (r *Radarr) GrabBest(ctx context.Context, movieID int) error {
 	return err
 }
 
-// Missing lists the monitored films without a file that are available by now.
-func (r *Radarr) Missing(ctx context.Context) ([]Movie, error) {
-	movies, err := all[Movie](ctx, &r.app, "/wanted/missing", url.Values{"monitored": {"true"}})
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(movies, func(m Movie) bool { return !m.IsAvailable }), nil
-}
-
-// SearchMissing starts a search for every film that Missing lists. Prowlarr and
+// SearchMissing starts a search for every monitored film without a file. Prowlarr and
 // qBittorrent must be awake until Radarr is idle again.
 func (r *Radarr) SearchMissing(ctx context.Context) error {
 	_, err := r.run(ctx, "MissingMoviesSearch", nil)

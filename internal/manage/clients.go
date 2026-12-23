@@ -23,6 +23,15 @@ type clients struct {
 	qbittorrent *qbittorrent.Client
 }
 
+// clients loads the saved configuration to reach every service.
+func (m *Manager) clients() (clients, error) {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return clients{}, err
+	}
+	return newClients(configuration)
+}
+
 func newClients(configuration config.Config) (clients, error) {
 	downloader, err := qbittorrent.NewClient(
 		address("qbittorrent"), config.Username, configuration.Password)

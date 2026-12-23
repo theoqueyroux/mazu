@@ -84,7 +84,7 @@ func ComposeFile() ([]byte, error) { return files.ReadFile("files/compose.yaml")
 
 // Units renders every systemd unit, keyed by file name.
 func Units(host Host) (map[string][]byte, error) {
-	units := make(map[string][]byte, 2+4*len(Services))
+	units := make(map[string][]byte, 2+5*len(Services))
 	for unit, name := range map[string]string{
 		DockerUnit: "docker.service",
 		SettleUnit: "settle.service",
@@ -98,6 +98,7 @@ func Units(host Host) (map[string][]byte, error) {
 		for unit, name := range map[string]string{
 			s.Unit():                  "service.service",
 			s.Socket():                "service.socket",
+			prefix + "-check.service": "check.service",
 			prefix + "-proxy.service": "proxy.service",
 			prefix + "-hold.service":  "hold.service",
 		} {

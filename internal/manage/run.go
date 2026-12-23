@@ -3,6 +3,7 @@ package manage
 import (
 	"context"
 	"fmt"
+	"net"
 
 	"github.com/theoqueyroux/projpira/internal/docker"
 	"github.com/theoqueyroux/projpira/internal/media"
@@ -43,4 +44,15 @@ func (m *Manager) checkMedia(service string) error {
 		return err
 	}
 	return media.CheckMounted(configuration.Media)
+}
+
+// Knock opens and closes one connection to the proxy of service.
+func (m *Manager) Knock(ctx context.Context, service string) error {
+	var dialer net.Dialer
+	address := fmt.Sprintf("127.0.0.1:%d", stack.ByName(service).Port)
+	connection, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return err
+	}
+	return connection.Close()
 }
