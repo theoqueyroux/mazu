@@ -1,20 +1,19 @@
 # pira
 
-Installs Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr and qBittorrent on a headless Linux server and
-runs them as one thing. They start when you use them and stop when they are idle, together with
-Docker. Asleep, everything takes about 6 MiB of memory.
+Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr on one Linux server, wired
+together, started on demand and stopped when idle.
 
-pira connects the services to each other, so you never copy an API key. It includes no indexers:
-you add your own.
+pira is a Go command line tool and an MCP server. The services run in rootless Docker under systemd
+user units. No indexers are included.
 
 ## Requirements
 
 - Linux with systemd, including `systemd-socket-proxyd`
-- Docker with its Compose plugin, set up in
-  [rootless mode](https://docs.docker.com/engine/security/rootless/)
-- A disk with ext4, XFS or Btrfs for downloads and videos; the install can create the directory
+- [Rootless Docker](https://docs.docker.com/engine/security/rootless/) with the Compose plugin
+- Go 1.21 or newer, or Nix, to build
+- ext4, XFS or Btrfs for downloads and videos
 
-If something is missing, `pira install` prints the command that fixes it. It never runs `sudo`.
+`pira install` checks the host and prints the command for what is missing. It never runs `sudo`.
 
 On NixOS:
 
@@ -25,69 +24,69 @@ users.users.<you>.linger = true;
 
 ## Install
 
+There are no binaries to download. Build from a clone:
+
 ```sh
-nix build
-./result/bin/pira install --media /mnt/media/pira
+git clone https://github.com/theoqueyroux/pira
+cd pira
+CGO_ENABLED=0 go build    # or: nix build
+./pira install            # or: ./result/bin/pira install
 ```
 
-Without Nix, `CGO_ENABLED=0 go build` makes the same program. The install puts it in
-`~/.local/bin`.
+It asks for one login for all services, copies itself to `~/.local/bin` and prints the addresses.
+Then add an indexer:
 
-The install asks for one name and password for every service, and ends with their addresses. Then:
-
-1. Find an indexer with `pira indexer search <text>` and add it with `pira indexer add <name>`.
-2. Request a film in Radarr, <http://127.0.0.1:7878>, or a series in Sonarr,
-   <http://127.0.0.1:8989>.
-3. Watch it in Jellyfin, <http://127.0.0.1:8096>.
+```sh
+pira indexer search <text>
+pira indexer add <name>
+```
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `pira status` | shows each service, its state and its address |
-| `pira up`, `pira down` | starts or stops listening; `down` stops every service at once |
-| `pira update` | updates idle services; one that fails to start gets its old version back |
-| `pira quality` | shows the best quality and size to pick; `pira quality 4K 40GB` sets them |
-| `pira indexer` | searches, adds, lists, tests and removes the sites to look for releases |
-| `pira mcp` | lets an AI assistant search, download and change the two above |
-| `pira install` | repairs, or changes the name and password |
-| `pira uninstall` | removes pira and all it made, except your downloads and videos |
-| `pira uninstall --all` | removes those too |
-
-## Access from other machines
-
-Every service listens on loopback only. From elsewhere, use an SSH tunnel, or run the install again
-with one of these:
-
-- `--tailscale` publishes Jellyfin and Prowlarr on your tailnet, never on the Internet.
-  It needs [Tailscale](https://tailscale.com/download/linux) installed and logged in. If only root
-  may publish there, the install ends with the command to run.
-- `--lan` opens Jellyfin to your local network.
-
-Anyone who can reach Jellyfin and knows the long ID of a video can stream it without a login.
+```
+pira install [--media <path>]    set up, repair or change the login
+pira status                      state and address of each service
+pira up | down                   start or stop listening; down stops every service
+pira update                      update the services, not pira itself
+pira quality [1080p 15GB]        show or set the best quality and size
+pira indexer <command>           search, add, list, test, remove
+pira mcp                         MCP server on standard input and output
+pira uninstall [--all]           remove pira; --all deletes downloads and videos too
+```
 
 ## MCP
 
-`pira mcp` speaks over standard input and output, so a client runs it on the server, for example
-with `ssh server .local/bin/pira mcp`. It can search, download, show progress and cancel, set
-the quality, and add indexers that need no account. It cannot delete media.
+```sh
+claude mcp add --scope user pira -- ~/.local/bin/pira mcp
+```
 
-Before a download it shows a form with the quality, audio language and subtitles, and Radarr or
-Sonarr pick the release. It also asks before every change. A client that cannot show forms has to
-pass the question on to you, and pira cannot check that it did.
+From another machine, the command is `ssh <server> .local/bin/pira mcp`. The tools search, download,
+cancel, show progress, set the quality and add indexers. A download first asks for quality, audio
+and subtitles. No tool deletes media.
 
-## Known limits
+## How it works
 
-- An imported film and its download are one file on disk. While qBittorrent shares it, a hijacked
-  qBittorrent could change it.
-- On a machine with other users, one of them could take the port of a sleeping service and receive
-  the password that pira sends there.
-- pira recognises an unmounted disk by its marker file. If you mount the disk by hand, add it to
-  `/etc/fstab` so that systemd knows about it too.
+- systemd holds each port. The first connection starts Docker and the service behind it.
+- A service stops once it reports being idle. Docker stops after the last one.
+- `update` backs up a service first and restores the old version if the new one fails to start.
+- Asleep, everything uses about 6 MiB of memory; waking Jellyfin takes about 3 s.
 
-## More
+## Network
 
-[Decisions](docs/decisions.md), [performance](docs/performance.md).
+Services listen on loopback only; use an SSH tunnel, or run `pira install` with:
 
-`nix develop -c scripts/check.sh` runs the checks and `scripts/e2e.sh` runs the end-to-end tests in
-a virtual machine.
+- `--tailscale` to publish Jellyfin and Prowlarr on your tailnet
+- `--lan` to open Jellyfin to the local network
+
+## Limits
+
+- Anyone who can reach Jellyfin and knows the long ID of a video can stream it without a login.
+- Imports are hardlinks, so a hijacked qBittorrent could change a film while it seeds.
+- Another local user could take the port of a sleeping service and receive the password pira sends.
+- An MCP client that cannot show forms asks you in its own words; pira cannot check that it did.
+- A media disk mounted by hand also needs a line in `/etc/fstab`, so that systemd knows about it.
+
+## Development
+
+`nix develop -c scripts/check.sh` runs the checks, `scripts/e2e.sh` the end-to-end tests in a VM.
+See [decisions](docs/decisions.md) and [performance](docs/performance.md).
