@@ -55,6 +55,12 @@ func isRunning(ctx context.Context, service string) (bool, error) {
 }
 
 func (m *Manager) checkIdle(ctx context.Context, clients clients, service string) error {
+	if service == "jellyfin" {
+		// It does not know of a player that streams the original file without reporting it.
+		if state, err := proxyActivity(ctx, service); err != nil || !state.MayStop() {
+			return errors.Join(errBusy, err)
+		}
+	}
 	update, err := m.loadPending()
 	if err != nil {
 		return err

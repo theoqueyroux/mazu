@@ -46,9 +46,10 @@ func (m *Manager) tagIndexers(ctx context.Context) {
 	}
 }
 
-// solverActivity asks for the gate, which runs exactly while FlareSolverr is in use.
-func solverActivity(ctx context.Context) (activity.State, error) {
-	units, err := systemd.Show(ctx, stack.ByName("flaresolverr").Proxy())
+// proxyActivity tells whether a service has connections, or had some minutes ago. For FlareSolverr
+// that is its gate, which runs exactly while it is in use.
+func proxyActivity(ctx context.Context, service string) (activity.State, error) {
+	units, err := systemd.Show(ctx, stack.ByName(service).Proxy())
 	if err != nil {
 		return activity.Unknown, err
 	}

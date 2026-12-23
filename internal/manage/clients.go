@@ -72,7 +72,7 @@ func (c clients) activity(ctx context.Context, service string) (activity.State, 
 	case "radarr":
 		return c.withDownloads(ctx, c.radarr.Activity)
 	case "flaresolverr":
-		return solverActivity(ctx)
+		return proxyActivity(ctx, service)
 	default:
 		return activity.Unknown, fmt.Errorf("no activity check for %q", service)
 	}
