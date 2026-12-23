@@ -35,16 +35,10 @@ type checker interface {
 }
 
 func (c clients) checker(service string) (checker, bool) {
-	switch service {
-	case "sonarr":
-		return c.sonarr, true
-	case "radarr":
-		return c.radarr, true
-	case "bazarr":
+	if service == "bazarr" {
 		return c.bazarr, true
-	default:
-		return nil, false
 	}
+	return c.importer(service)
 }
 
 // Check makes a service look for everything it misses.

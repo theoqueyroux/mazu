@@ -58,6 +58,13 @@ func address(service string) string {
 
 // activity returns the most cautious answer of the service and of those that finish its work.
 func (c clients) activity(ctx context.Context, service string) (activity.State, error) {
+	if app, ok := c.importer(service); ok {
+		// It learns of a download with a delay, and has to stay up to import it.
+		if state, err := c.qbittorrent.Activity(ctx); err != nil || !state.MayStop() {
+			return state, err
+		}
+		return app.Activity(ctx)
+	}
 	switch service {
 	case "jellyfin":
 		return c.jellyfin.Activity(ctx)
@@ -67,10 +74,6 @@ func (c clients) activity(ctx context.Context, service string) (activity.State, 
 		return c.bazarr.Activity(ctx)
 	case "qbittorrent":
 		return c.qbittorrent.Activity(ctx)
-	case "sonarr":
-		return c.withDownloads(ctx, c.sonarr.Activity)
-	case "radarr":
-		return c.withDownloads(ctx, c.radarr.Activity)
 	case "flaresolverr":
 		return proxyActivity(ctx, service)
 	default:
@@ -78,20 +81,9 @@ func (c clients) activity(ctx context.Context, service string) (activity.State, 
 	}
 }
 
-// withDownloads asks qBittorrent first: Sonarr and Radarr learn of a download with a delay,
-// and have to stay up to import it.
-func (c clients) withDownloads(
-	ctx context.Context, own func(context.Context) (activity.State, error),
-) (activity.State, error) {
-	if state, err := c.qbittorrent.Activity(ctx); err != nil || !state.MayStop() {
-		return state, err
-	}
-	return own(ctx)
-}
-
 // syncIndexers does nothing for the services that search no indexers.
 func (c clients) syncIndexers(ctx context.Context, service string) error {
-	if service != "sonarr" && service != "radarr" {
+	if _, ok := c.importer(service); !ok {
 		return nil
 	}
 	return c.prowlarr.SyncIndexers(ctx)

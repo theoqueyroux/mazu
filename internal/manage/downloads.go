@@ -3,11 +3,14 @@ package manage
 import (
 	"context"
 
+	"github.com/theoqueyroux/mazu/internal/activity"
 	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
-// importer is a service that moves complete downloads into the library.
+// importer is Sonarr or Radarr, which find downloads and move them into the library.
 type importer interface {
+	checker
+	Activity(ctx context.Context) (activity.State, error)
 	RefreshDownloads(ctx context.Context) error
 	HasImported(ctx context.Context) (bool, error)
 }
