@@ -31,6 +31,9 @@ type Service struct {
 // Services lists every service in the Compose file.
 var Services = []Service{
 	{Name: "prowlarr", Port: 9696},
+	{Name: "sonarr", Port: 8989},
+	{Name: "radarr", Port: 7878},
+	{Name: "bazarr", Port: 6767},
 }
 
 // ContainerPort is the loopback port Docker publishes for the socket proxy.
