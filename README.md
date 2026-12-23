@@ -9,16 +9,15 @@ time, and you have to copy API keys between them before they work together. mazu
 starts a service when something connects to it, and stops it when it is idle. With everything
 asleep, Docker is stopped too and about 6 MiB of memory is in use. Waking Jellyfin takes about 3 s.
 
-**Status:** new. The end-to-end tests run on x86-64 NixOS in a VM. Other distributions with systemd
-should work, but nobody has tested them yet.
+**Status:** v0.1.0 is the first release. It was tested on x86-64 NixOS. Other distributions with
+systemd should work, and there is a program for ARM64, but neither has been tested yet.
 
 mazu comes with no indexers and suggests none. You add your own.
 
 ## Requirements
 
-- Linux with systemd, including `systemd-socket-proxyd`
+- Linux with systemd, including `systemd-socket-proxyd`, on x86-64 or ARM64
 - [Rootless Docker](https://docs.docker.com/engine/security/rootless/) with the Compose plugin
-- x86-64 or ARM64
 - ext4, XFS or Btrfs for downloads and videos
 
 The install checks the host and prints the commands for what is missing. It never runs `sudo` and
@@ -33,13 +32,14 @@ users.users.<you>.linger = true;
 
 ## Install
 
-### With an agent
+### With an AI agent
 
-Tell an AI agent on the server, such as Claude Code or Codex:
+Tell an agent that can run commands on the server, such as Claude Code or Codex:
 
 > Follow https://github.com/theoqueyroux/mazu/blob/master/docs/agent-install.md to install mazu.
 
-It asks what it needs and sets up mazu with you.
+It asks where to keep the videos and who may reach them, and shows you every `sudo` command before
+it runs. You type the password yourself, in your own terminal.
 
 ### With one command
 
@@ -47,16 +47,27 @@ It asks what it needs and sets up mazu with you.
 curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh
 ```
 
-This downloads the newest release, compares it with its checksum and starts `mazu install`, which
-asks for one login for the services, copies itself to `~/.local/bin` and prints the addresses.
-Options go at the end: `| sh -s -- --media /mnt/media/mazu`. Run it again to upgrade mazu.
+This downloads the newest release as one prebuilt program, compares it with its checksum and runs
+`mazu install`. That asks for a media directory and one login for the services, copies mazu to
+`~/.local/bin` and prints the addresses. Options go at the end: `| sh -s -- --media /mnt/media`.
 
-Then add an indexer:
+Run it again to upgrade mazu. Then add an indexer:
 
 ```sh
 mazu indexer search <text>
 mazu indexer add <name>
 ```
+
+### From source
+
+```sh
+git clone https://github.com/theoqueyroux/mazu
+cd mazu
+./install.sh
+```
+
+In a clone, the same script builds that clone, uncommitted changes included, with Nix or with Go
+1.21 or newer. It takes the same options.
 
 ## Commands
 
@@ -71,7 +82,8 @@ mazu mcp                         MCP server on standard input and output
 mazu uninstall [--all]           remove mazu; --all deletes downloads and videos too
 ```
 
-`update` backs up each service first and restores the old version if the new one fails to start.
+`update` skips services in use. It backs up each one first and restores the old version if the new
+one fails to start.
 
 ## MCP
 
@@ -79,39 +91,47 @@ mazu uninstall [--all]           remove mazu; --all deletes downloads and videos
 claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp
 ```
 
-From another machine, the command is `ssh <server> .local/bin/mazu mcp`. The tools search, download,
-cancel, show progress, set the quality and add indexers. Before a download you choose the quality,
-audio and subtitles, unless your request already said all three. No tool deletes media.
+From another machine, the command is `ssh <server> .local/bin/mazu mcp`. Then ask for a film or a
+season:
+
+- A search says what you already have. mazu never downloads over a video in the library.
+- One form asks for quality, audio and subtitles, with what you said already filled in. If you said
+  all three, the download starts without a form. Radarr or Sonarr pick the release.
+- Ask how it is going and you get a progress bar, the size, the speed and the time left. If a
+  finished download cannot enter the library, it says why and what to do.
+
+```
+Arrival (2016)
+- ▓▓▓▓▓░░░░░░░ 42%, downloading
+- 3.4 GB of 8.1 GB at 11.2 MB/s, about 7 min left
+```
+
+The tools can also cancel an unfinished download, set the quality and add indexers that need no
+account. A new quality or indexer needs your yes. No tool deletes videos from the library.
 
 ## Network
 
 Services listen on loopback only. Use an SSH tunnel, or run `mazu install` with:
 
-- `--tailscale` to publish Jellyfin on your tailnet, and `--requests` with it for Radarr and Sonarr,
-  to request titles without an AI assistant
 - `--lan` to open Jellyfin to the local network
+- `--tailscale` to publish Jellyfin on your tailnet
+- `--tailscale --requests` to publish Radarr and Sonarr there too, to request titles without an AI
+
+A later install keeps these. `--lan=false` turns one off, and so on.
 
 ## Limits
-
-These are known, and you should know them too:
 
 - Anyone who can reach Jellyfin and knows the long ID of a video can stream it without a login.
 - Imports are hardlinks, so a hijacked qBittorrent could change a film while it seeds.
 - Another local user could take the port of a sleeping service and receive the password mazu sends.
 - An MCP client that cannot show forms asks you in its own words; mazu cannot check that it did.
+- MCP requests a film or a whole season, not a single episode.
+- `down` and `uninstall` stop the services at once, even while somebody is watching.
 - A media disk mounted by hand also needs a line in `/etc/fstab`, so that systemd knows about it.
+- The checksum finds a broken download, not a hijacked release: both come from the same place.
 
 ## Development
 
-```sh
-git clone https://github.com/theoqueyroux/mazu
-cd mazu
-./install.sh
-```
-
-In a clone, the same script builds that clone with Nix, or with Go 1.21 or newer, and installs it,
-uncommitted changes included. It says so when it starts, and takes the options of `mazu install`.
-
-`nix develop -c scripts/check.sh` runs the checks, `scripts/e2e.sh` the end-to-end tests in a VM.
-The reasons behind the design are in [decisions](docs/decisions.md), the measurements in
-[performance](docs/performance.md).
+Start with [AGENTS.md](AGENTS.md), for people too. `nix develop -c scripts/check.sh` runs the
+checks and `scripts/e2e.sh` the end-to-end tests in a VM. The reasons behind the design are in
+[decisions](docs/decisions.md), the measurements in [performance](docs/performance.md).
