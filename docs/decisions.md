@@ -17,3 +17,8 @@
 - A marker file on the media disk tells the real disk from an empty mount point.
 - When the last connection ends, a hold unit keeps the service up until it reports being idle.
 - One account and one generated password serve every service; both stay in a file of mode 0600.
+- Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.
+- qBittorrent runs without the image's entrypoint, which falls back to a web UI without login.
+- Uploading to a peer keeps qBittorrent awake, waiting for one does not; seeding ends at ratio 1.
+- No VPN option for qBittorrent: containers see no host interface, so a dropped VPN would leak.
+- qBittorrent publishes no peer port, so it only connects outwards and nothing faces the network.
