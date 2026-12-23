@@ -45,6 +45,9 @@ in
     };
   };
 
+  # A second Docker, as on a machine that ran containers before. pira must leave it alone.
+  virtualisation.docker.enable = true;
+
   services.tailscale.enable = true;
   systemd.services.tailscaled.environment = relayOverHTTP;
 

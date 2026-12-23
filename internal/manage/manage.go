@@ -241,9 +241,10 @@ func (m *Manager) ReleaseDocker(ctx context.Context) error {
 	return systemd.Run(ctx, "stop", "--no-block", "docker.service")
 }
 
-// serviceStates asks systemd about every service without waking any of them.
+// serviceStates asks systemd about every service without waking any of them. Tailnet has the
+// address there of each port that is published.
 func serviceStates(
-	ctx context.Context, configuration config.Config,
+	ctx context.Context, configuration config.Config, tailnet map[int]string,
 ) ([]mcp.Service, error) {
 	names := make([]string, 0, 2*len(stack.Services))
 	for _, s := range stack.Services {
@@ -257,7 +258,7 @@ func serviceStates(
 	for i, s := range stack.Services {
 		services[i] = mcp.Service{
 			Name: s.Name, State: string(stateOf(units[2*i], units[2*i+1])),
-			Addresses: addresses(configuration, s),
+			Addresses: addresses(configuration, s, tailnet),
 		}
 	}
 	return services, nil
@@ -269,13 +270,17 @@ func (m *Manager) Status(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	services, err := serviceStates(ctx, configuration)
+	tailnet, tailnetProblem := servedOnTailnet(ctx)
+	services, err := serviceStates(ctx, configuration, tailnet)
 	if err != nil {
 		return err
 	}
-	if err := m.printServices(configuration, services); err != nil {
+	if err := m.printServices(services, tailnet); err != nil {
 		return err
 	}
+	if tailnetProblem != nil && len(configuration.Tailnet.Ports) > 0 {
+		fmt.Fprintf(m.out, "\nThe addresses on the tailnet are unknown: %v\n", tailnetProblem)
+	}
 	m.reportMedia(configuration)
-	return nil
+	return m.checkLANAddress(configuration.LANAddress)
 }

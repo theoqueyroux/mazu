@@ -17,6 +17,8 @@ type access struct {
 	tailnetName string
 	// lanAddress is the address of this machine where Jellyfin listens.
 	lanAddress string
+	// tailnetProblem is why nothing can be published there now, although the user wants it.
+	tailnetProblem error
 }
 
 // tailnetPorts are those of the service to watch with and the one that takes indexers. Requests
@@ -26,7 +28,8 @@ func tailnetPorts() []int {
 }
 
 // planAccess checks that what the user asks for is possible, and changes nothing. A flag that
-// is not given keeps the saved choice.
+// is not given keeps the saved choice. The services work without the tailnet, so a problem there
+// does not fail the install.
 func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (access, error) {
 	saved, err := m.store.Load()
 	if err != nil && !errors.Is(err, config.ErrNotInstalled) {
@@ -34,11 +37,9 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 	}
 	var plan access
 	if choose(options.Tailscale, len(saved.Tailnet.Ports) > 0) {
-		plan.tailnetName, err = tailscale.Check(ctx, saved.Tailnet, tailnetPorts())
-		if err != nil {
-			return access{}, fmt.Errorf("publish on the tailnet, which --tailscale=false "+
-				"turns off: %w", err)
-		}
+		published, problem := tailscale.Check(
+			ctx, saved.Tailnet, tailnetPorts())
+		plan.tailnetName, plan.tailnetProblem = published.Name, problem
 	}
 	if choose(options.LAN, saved.LANAddress != "") {
 		plan.lanAddress, err = findLANAddress()
@@ -60,7 +61,7 @@ func choose(flag *bool, saved bool) bool {
 // closeAccess ends what the plan no longer has, before anything else can fail, and returns what is
 // left of the configuration.
 func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, error) {
-	if plan.tailnetName == "" {
+	if plan.tailnetName == "" && plan.tailnetProblem == nil {
 		if err := m.withdraw(ctx); err != nil {
 			return config.Config{}, fmt.Errorf("stop publishing on the tailnet: %w", err)
 		}
@@ -98,11 +99,6 @@ func (m *Manager) checkExposure(ctx context.Context, plan access) error {
 
 // openAccess carries out a plan that checkExposure accepted.
 func (m *Manager) openAccess(ctx context.Context, plan access) error {
-	if plan.tailnetName != "" {
-		if err := m.publish(ctx); err != nil {
-			return fmt.Errorf("publish on the tailnet: %w", err)
-		}
-	}
 	if plan.lanAddress != "" {
 		if err := m.setLANAddress(ctx, plan.lanAddress); err != nil {
 			return fmt.Errorf("open Jellyfin on the local network: %w", err)
@@ -116,19 +112,37 @@ func (m *Manager) openAccess(ctx context.Context, plan access) error {
 	return nil
 }
 
+// openTailnet returns what the user still has to do, or "". No problem here is a failure, since
+// everything else works already.
+func (m *Manager) openTailnet(ctx context.Context, plan access) string {
+	err := plan.tailnetProblem
+	if plan.tailnetName != "" {
+		err = m.publish(ctx)
+	}
+	if refused, ok := errors.AsType[*tailscale.RootOnly](err); ok {
+		return fmt.Sprintf("\nOne step is left. Tailscale lets only root publish here, so to "+
+			"reach Jellyfin\nand Prowlarr from your tailnet, run:\n%s\n", refused.Commands())
+	}
+	if err != nil {
+		return fmt.Sprintf("\nEverything works on this machine, but the tailnet is not set up:\n"+
+			"%v\nThen run `%s install --tailscale`.\n", err, m.command())
+	}
+	return ""
+}
+
 // publish checks again, because downloading the services left time for changes.
 func (m *Manager) publish(ctx context.Context) error {
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
 	}
-	name, err := tailscale.Check(ctx, configuration.Tailnet, tailnetPorts())
+	planned, err := tailscale.Check(ctx, configuration.Tailnet, tailnetPorts())
 	if err != nil {
 		return err
 	}
 	// Saved first, so that an interrupted install still knows its rules.
 	previous := configuration.Tailnet
-	configuration.Tailnet = tailscale.Published{Name: name, Ports: tailnetPorts()}
+	configuration.Tailnet = planned
 	if err := m.store.Save(configuration); err != nil {
 		return err
 	}
@@ -141,7 +155,10 @@ func (m *Manager) withdraw(ctx context.Context) error {
 		return err
 	}
 	changed, err := tailscale.Withdraw(ctx, configuration.Tailnet)
-	if err != nil {
+	if refused, ok := errors.AsType[*tailscale.RootOnly](err); ok {
+		fmt.Fprintf(m.out, "\nStill PUBLISHED on your tailnet, because Tailscale lets only root "+
+			"change that here.\nTo stop it, run:\n%s\n\n", refused.Commands())
+	} else if err != nil {
 		return err
 	}
 	for _, port := range changed {
@@ -175,10 +192,23 @@ func (m *Manager) setLANAddress(ctx context.Context, address string) error {
 // forgetAccess closes everything, so that a later install starts private again. Tailscale may
 // be stopped or gone, which must not prevent an uninstall.
 func (m *Manager) forgetAccess(ctx context.Context) error {
-	if err := m.withdraw(ctx); err != nil {
-		fmt.Fprintf(m.out, "The tailnet rules of pira stay and now lead nowhere: %v\n", err)
-	}
 	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	byHand := tailscale.MadeByHand(ctx, configuration.Tailnet, tailnetPorts())
+	if byHand != "" {
+		fmt.Fprintf(m.out, "\nThe tailnet rules that you made for pira stay, and work again after "+
+			"a new install.\nTo remove them, run:\n%s\n\n", byHand)
+	}
+	if err := m.withdraw(ctx); err != nil {
+		fmt.Fprintf(m.out, "The tailnet rules of pira stay and lead nowhere: %v\n"+
+			"Remove them later with:\n", err)
+		for _, port := range configuration.Tailnet.Ports {
+			fmt.Fprintf(m.out, "  tailscale serve --http=%d --set-path=/ off\n", port)
+		}
+	}
+	configuration, err = m.store.Load()
 	if err != nil {
 		return err
 	}

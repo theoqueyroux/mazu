@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"os/user"
+	"slices"
 	"strings"
 )
 
@@ -19,18 +19,22 @@ type Published struct {
 	Ports []int
 }
 
-// Check returns the DNS name of this machine on its tailnet. It fails when the user cannot
-// publish ports there, or when Tailscale uses one of them for anything else than published.
-func Check(ctx context.Context, published Published, ports []int) (string, error) {
+// Check returns what pira can publish of ports under the name of this machine. It fails
+// when it cannot publish there, or when Tailscale uses one of them for anything else.
+func Check(ctx context.Context, published Published, ports []int) (Published, error) {
 	name, err := machineName(ctx)
 	if err != nil {
-		return "", err
+		return Published{}, err
 	}
 	current, err := readRules(ctx)
 	if err != nil {
-		return "", err
+		return Published{}, err
 	}
-	return name, current.checkFree(ports, published, name)
+	claimed, err := current.claim(ports, published, name)
+	if err != nil {
+		return Published{}, err
+	}
+	return Published{Name: name, Ports: claimed}, nil
 }
 
 // Publish makes the rules of published that are missing. Like Check, it only takes over ports
@@ -40,18 +44,16 @@ func Publish(ctx context.Context, previous, published Published) error {
 	if err != nil {
 		return err
 	}
-	if err := current.checkFree(published.Ports, previous, published.Name); err != nil {
+	if _, err := current.claim(published.Ports, previous, published.Name); err != nil {
 		return err
 	}
+	var changes [][]string
 	for _, port := range published.Ports {
-		if current.has(published.Name, port) {
-			continue
-		}
-		if err := publish(ctx, port); err != nil {
-			return err
+		if !current.has(published.Name, port) {
+			changes = append(changes, publish(port))
 		}
 	}
-	return nil
+	return apply(ctx, changes)
 }
 
 // Withdraw removes the rules of published. It leaves those that changed since and returns
@@ -72,42 +74,95 @@ func Withdraw(ctx context.Context, published Published) (changed []int, err erro
 	if err != nil {
 		return nil, err
 	}
+	var changes [][]string
 	for _, port := range published.Ports {
 		if !current.uses(port) {
 			continue
 		}
-		if !current.has(published.Name, port) {
+		renamed := name != published.Name
+		if !current.has(published.Name, port) || renamed && current.handles(name, port) {
 			changed = append(changed, port)
 			continue
 		}
-		if err := withdraw(ctx, port, name != published.Name); err != nil {
-			return nil, err
+		// The CLI only finds rules under the current name of the machine, so after a rename the
+		// rule is made again first.
+		if renamed {
+			changes = append(changes, publish(port))
+		}
+		changes = append(changes, withdraw(port))
+	}
+	return changed, apply(ctx, changes)
+}
+
+// MadeByHand returns the commands that remove the rules on ports that somebody else made just like
+// pira does, or "" if there are none or Tailscale does not tell.
+func MadeByHand(ctx context.Context, published Published, ports []int) string {
+	name, err := machineName(ctx)
+	if err != nil {
+		return ""
+	}
+	current, err := readRules(ctx)
+	if err != nil {
+		return ""
+	}
+	var changes [][]string
+	for _, port := range ports {
+		if !slices.Contains(published.Ports, port) && current.has(name, port) {
+			changes = append(changes, withdraw(port))
 		}
 	}
-	return changed, nil
+	return asRoot(changes)
 }
 
-func publish(ctx context.Context, port int) error {
-	_, err := run(ctx, "serve", "--bg", fmt.Sprintf("--http=%d", port), target(port))
-	return err
+func publish(port int) []string {
+	return []string{"serve", "--bg", fmt.Sprintf("--http=%d", port), target(port)}
 }
 
-// withdraw removes the rule for port. The CLI only finds rules under the current name of the
-// machine, so after a rename the rule is made again first.
-func withdraw(ctx context.Context, port int, renamed bool) error {
-	if renamed {
-		if err := publish(ctx, port); err != nil {
+// withdraw names the path: without it, this would also remove what the user serves on other
+// paths of the port.
+func withdraw(port int) []string {
+	return []string{"serve", fmt.Sprintf("--http=%d", port), "--set-path=/", "off"}
+}
+
+// RootOnly means that Tailscale refused to let this user change its rules. That depends on the
+// operator it has and on what the other rules serve.
+type RootOnly struct{ commands [][]string }
+
+func (e *RootOnly) Error() string { return "only root may change the rules of Tailscale here" }
+
+// Commands does as root what was refused.
+func (e *RootOnly) Commands() string { return asRoot(e.commands) }
+
+func asRoot(commands [][]string) string {
+	lines := make([]string, len(commands))
+	for i, command := range commands {
+		lines[i] = "  sudo tailscale " + strings.Join(command, " ")
+	}
+	return strings.Join(lines, " &&\n")
+}
+
+// apply stops at the first failure.
+func apply(ctx context.Context, changes [][]string) error {
+	for i, change := range changes {
+		_, err := run(ctx, change...)
+		if err != nil && isRefused(err) {
+			return &RootOnly{changes[i:]}
+		}
+		if err != nil {
 			return err
 		}
 	}
-	// Without a path, this would also remove what the user serves on other paths of the port.
-	_, err := run(ctx, "serve", fmt.Sprintf("--http=%d", port), "--set-path=/", "off")
-	return err
+	return nil
+}
+
+func isRefused(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, "must be root") || strings.Contains(text, "ccess denied")
 }
 
 func target(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
 
-// machineName fails, with the command to run, unless the user can publish ports.
+// machineName fails, with what to do, unless this machine can publish ports.
 func machineName(ctx context.Context) (string, error) {
 	output, err := run(ctx, "status", "--json", "--peers=false")
 	if err != nil {
@@ -128,7 +183,7 @@ func machineName(ctx context.Context) (string, error) {
 		return "", errors.New("the tailnet has no MagicDNS, which gives this machine its name; " +
 			"turn it on at https://login.tailscale.com/admin/dns")
 	}
-	return strings.TrimSuffix(status.Self.DNSName, "."), checkOperator(ctx)
+	return strings.TrimSuffix(status.Self.DNSName, "."), nil
 }
 
 func checkState(state string) error {
@@ -143,29 +198,6 @@ func checkState(state string) error {
 			"https://login.tailscale.com/admin/machines")
 	default:
 		return fmt.Errorf("the tailnet is not ready (%s); try again in a moment", state)
-	}
-}
-
-// checkOperator finds a missing permission before the first rule is made.
-func checkOperator(ctx context.Context) error {
-	account, err := user.Current()
-	if err != nil {
-		return fmt.Errorf("find the current user: %w", err)
-	}
-	output, err := run(ctx, "get", "operator")
-	if err != nil {
-		return err
-	}
-	switch operator := strings.TrimSpace(string(output)); operator {
-	case account.Username:
-		return nil
-	case "":
-		return fmt.Errorf("user %s may not publish services with Tailscale; run:\n"+
-			"  sudo tailscale set --operator=%s", account.Username, account.Username)
-	default:
-		return fmt.Errorf("only user %s may publish services with Tailscale, not %s; "+
-			"to change that, run:\n  sudo tailscale set --operator=%s",
-			operator, account.Username, account.Username)
 	}
 }
 

@@ -67,10 +67,33 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.openAccess(ctx, plan); err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "\nLog in to every service as %s; the password is in %s\n"+
-		"Choose your own with: pira auth\n\n",
-		configuration.Login.Username, m.store.PasswordFile())
-	return m.Status(ctx)
+	return m.finish(ctx, m.openTailnet(ctx, plan))
+}
+
+// finish says how to go on, and last what the user still has to do.
+func (m *Manager) finish(ctx context.Context, remaining string) error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(m.out, "\nReady. Log in to every service as %s; the password is in\n%s\n"+
+		"To change them, run `%s auth`.\n\n"+
+		"Add your indexers in Prowlarr first. Then request films in Radarr and series in Sonarr,\n"+
+		"and watch in Jellyfin.\n\n",
+		configuration.Login.Username, m.store.PasswordFile(), m.command())
+	if err := m.Status(ctx); err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(m.out, remaining)
+	return err
+}
+
+// command is what the user types to run pira, which many systems do not find by its name.
+func (m *Manager) command() string {
+	if found, err := exec.LookPath("pira"); err == nil && found == m.paths.binary {
+		return "pira"
+	}
+	return m.paths.binary
 }
 
 func (m *Manager) setUpServices(

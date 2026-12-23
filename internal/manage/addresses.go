@@ -1,41 +1,68 @@
 package manage
 
 import (
+	"cmp"
+	"context"
 	"fmt"
 	"net"
 	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/theoqueyroux/pira/internal/config"
 	"github.com/theoqueyroux/pira/internal/mcp"
 	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/pira/internal/tailscale"
 )
 
-// printServices writes one line for each service.
-func (m *Manager) printServices(configuration config.Config, services []mcp.Service) error {
+const tailnetTimeout = 2 * time.Second
+
+// printServices writes one line for each service, with a column for the tailnet if any is there.
+func (m *Manager) printServices(services []mcp.Service, tailnet map[int]string) error {
 	table := tabwriter.NewWriter(m.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "SERVICE\tSTATE\tADDRESS")
+	shown := slices.ContainsFunc(stack.Services, func(s stack.Service) bool {
+		return tailnet[s.Port] != ""
+	})
+	heading := "SERVICE\tSTATE\tADDRESS"
+	if shown {
+		heading += "\tTAILNET"
+	}
+	fmt.Fprintln(table, heading)
 	for _, s := range services {
-		fmt.Fprintf(table, "%s\t%s\t%s\n", s.Name, s.State, strings.Join(s.Addresses, "\t"))
+		there := tailnet[stack.ByName(s.Name).Port]
+		local := slices.DeleteFunc(slices.Clone(s.Addresses), func(address string) bool {
+			return address == there
+		})
+		fmt.Fprintf(table, "%s\t%s\t%s", s.Name, s.State, strings.Join(local, ", "))
+		if shown {
+			fmt.Fprintf(table, "\t%s", cmp.Or(there, "-"))
+		}
+		fmt.Fprintln(table)
 	}
-	if err := table.Flush(); err != nil {
-		return err
-	}
-	return m.checkLANAddress(configuration.LANAddress)
+	return table.Flush()
 }
 
 // addresses returns the loopback URL of a service, then those on the tailnet and the LAN.
-func addresses(configuration config.Config, service stack.Service) []string {
+func addresses(
+	configuration config.Config, service stack.Service, tailnet map[int]string,
+) []string {
 	urls := []string{serviceURL("127.0.0.1", service.Port)}
-	if slices.Contains(configuration.Tailnet.Ports, service.Port) {
-		urls = append(urls, serviceURL(configuration.Tailnet.Name, service.Port))
+	if address := tailnet[service.Port]; address != "" {
+		urls = append(urls, address)
 	}
 	if configuration.LANAddress != "" && service.Name == "jellyfin" {
 		urls = append(urls, serviceURL(configuration.LANAddress, service.Port))
 	}
 	return urls
+}
+
+// servedOnTailnet asks Tailscale itself, so that rules made by hand count too.
+func servedOnTailnet(ctx context.Context) (map[int]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, tailnetTimeout)
+	defer cancel()
+	return tailscale.Served(ctx)
 }
 
 func serviceURL(host string, port int) string {
