@@ -71,15 +71,26 @@ When it ends, run `~/.local/bin/mazu status`: it lists each service with its sta
 Sleeping services are normal; they start on the first connection. Ask the user whether the install
 printed anything left to do, such as a `sudo tailscale` command or a firewall rule.
 
+### 3. Make `mazu` a command
+
+```sh
+"$SHELL" -lic 'command -v mazu'    # should print ~/.local/bin/mazu, with the full path
+```
+
+If it does not, the install printed the line that fixes it for this shell, or the option for NixOS.
+Show it, and add it after a yes. The user then opens a new terminal. If your own shell still does
+not find `mazu`, run `export PATH="$HOME/.local/bin:$PATH"` in it, which changes no file.
+
 If the user chose another quality or size:
 
 ```sh
-~/.local/bin/mazu quality 1080p 15GB
+mazu quality 1080p 15GB
 ```
 
-### 3. Connect the MCP server
+### 4. Connect the MCP server
 
-Use the command for the user's assistant:
+Use the command for the user's assistant, with the full path, as assistants and SSH may not read the
+PATH of the shell:
 
 ```sh
 claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp
@@ -92,25 +103,25 @@ mcp`. SSH must log in there without asking anything.
 The MCP server is local: it speaks over standard input and output, or through SSH. It has no
 public address, so it cannot be added by URL.
 
-### 4. Add an indexer
+### 5. Add an indexer
 
 Ask which indexer the user wants, then:
 
 ```sh
-~/.local/bin/mazu indexer search <text>
-~/.local/bin/mazu indexer add <name>
+mazu indexer search <text>
+mazu indexer add <name>
 ```
 
 If the ACCOUNT column says `needed`, the user runs `add` in their own terminal and types the
 account there. `add` tests the indexer before it saves it.
 
-### 5. Request a first title
+### 6. Request a first title
 
 The tools appear in a new chat, so ask the user to open one and say, for example, "download" and a
 title. One form asks for quality, audio and subtitles. Later, "how is the download going?" shows
 the progress. The state `in_library` means that it is ready.
 
-### 6. Watch
+### 7. Watch
 
 The user opens Jellyfin at the address from `mazu status` and signs in with the login from step 2.
 On the machine itself that is <http://127.0.0.1:8096>.

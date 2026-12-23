@@ -24,6 +24,8 @@
 - `install.sh` downloads the newest release, so that nobody needs Go or Nix to use mazu. In a clone
   it builds that clone, as only developers have one. It then starts `mazu install`, which asks and
   checks everything, and copies itself to `~/.local/bin` only after those checks.
+- If the shell does not find `mazu`, `install` prints the line that fixes it and edits no file.
+  The MCP command keeps the full path, as assistants and SSH may not read the PATH of the shell.
 - GitHub Actions builds the binaries from a version tag. Their checksums, from the same release,
   find a broken download, not a hijacked release.
 - `install.sh` never installs Docker: it prints Docker's commands for the distributions it knows.

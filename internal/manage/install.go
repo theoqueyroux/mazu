@@ -70,7 +70,8 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.openAccess(ctx, plan); err != nil {
 		return err
 	}
-	remaining := m.openTailnet(ctx, plan) + m.stillPublished(ctx) + result.solverProblem
+	remaining := m.openTailnet(ctx, plan) + m.stillPublished(ctx) + result.solverProblem +
+		m.explainPath()
 	return m.finish(ctx, result.hasIndexer, remaining)
 }
 
@@ -111,14 +112,6 @@ func (m *Manager) nextSteps(ctx context.Context, hasIndexer, opensRequests bool)
 		"Then, in a new chat, ask it to %s.\nWatch in Jellyfin.\n\n"+
 		"Without an assistant: %suse%s\n",
 		m.paths.binary, request, byHand, pages)
-}
-
-// command is what the user types to run mazu, which many systems do not find by its name.
-func (m *Manager) command() string {
-	if found, err := exec.LookPath("mazu"); err == nil && found == m.paths.binary {
-		return "mazu"
-	}
-	return m.paths.binary
 }
 
 // setup is what the user has to know once the services are set up.

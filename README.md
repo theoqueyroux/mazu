@@ -49,7 +49,8 @@ curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install
 
 This downloads the newest release as one prebuilt program, compares it with its checksum and runs
 `mazu install`. That asks for a media directory and one login for the services, copies mazu to
-`~/.local/bin` and prints the addresses. Options go at the end: `| sh -s -- --media /mnt/media`.
+`~/.local/bin` and prints the addresses. If your shell does not find `mazu` there, it also prints
+the line that fixes that. Options go at the end: `| sh -s -- --media /mnt/media`.
 
 Run it again to upgrade mazu. Then add an indexer:
 
