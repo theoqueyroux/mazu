@@ -13,18 +13,19 @@ import (
 
 const tagInterval = 10 * time.Second
 
-// connectSolver does not fail an install: most indexers work without FlareSolverr. Prowlarr tests
-// the connection, which wakes FlareSolverr and needs the Internet.
-func (m *Manager) connectSolver(ctx context.Context) error {
+// connectSolver returns why indexers behind Cloudflare will not work, or "". That does not fail an
+// install, since most indexers need no FlareSolverr. Prowlarr tests the connection before it saves
+// it, which wakes FlareSolverr and needs the Internet.
+func (m *Manager) connectSolver(ctx context.Context) string {
 	clients, err := m.clients()
-	if err != nil {
-		return err
+	if err == nil {
+		err = clients.prowlarr.ConfigureSolver(ctx, "http://"+solver.Address)
 	}
-	if err := clients.prowlarr.ConfigureSolver(ctx, "http://"+solver.Address); err != nil {
-		fmt.Fprintf(m.out, "Indexers behind Cloudflare will not work yet: connect Prowlarr to "+
-			"FlareSolverr: %v\nRun `%s install` again to retry.\n", err, m.command())
+	if err == nil {
+		return ""
 	}
-	return nil
+	return fmt.Sprintf("\nFlareSolverr is NOT connected, so indexers behind Cloudflare will not "+
+		"work:\n%v\nTo try again, run `%s install`.\n", err, m.command())
 }
 
 // tagIndexers runs while Prowlarr does, because the user adds indexers there at any time.

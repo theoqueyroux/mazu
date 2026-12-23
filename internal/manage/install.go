@@ -58,8 +58,10 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.undoInterrupted(ctx); err != nil {
 		return err
 	}
-	if err := m.whileHoldingDocker(ctx, func() error {
-		return m.setUpServices(ctx, configuration, login, plan)
+	var solverProblem string
+	if err := m.whileHoldingDocker(ctx, func() (err error) {
+		solverProblem, err = m.setUpServices(ctx, configuration, login, plan)
+		return err
 	}); err != nil {
 		return err
 	}
@@ -69,7 +71,7 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.openAccess(ctx, plan); err != nil {
 		return err
 	}
-	return m.finish(ctx, m.openTailnet(ctx, plan))
+	return m.finish(ctx, m.openTailnet(ctx, plan)+solverProblem)
 }
 
 // finish says how to go on, and last what the user still has to do.
@@ -98,28 +100,27 @@ func (m *Manager) command() string {
 	return m.paths.binary
 }
 
+// setUpServices also returns what the user has to know about FlareSolverr, or "".
 func (m *Manager) setUpServices(
 	ctx context.Context, configuration config.Config, login *config.Login, plan access,
-) error {
+) (solverProblem string, err error) {
 	fmt.Fprintln(m.out, "Downloading the services...")
 	if err := m.compose(ctx, nil, "pull"); err != nil {
-		return err
+		return "", err
 	}
 	if err := m.applyChanges(ctx); err != nil {
-		return err
+		return "", err
 	}
 	fmt.Fprintln(m.out, "Creating the accounts...")
 	if err := m.createAccounts(ctx, configuration); err != nil {
-		return err
+		return "", err
 	}
 	fmt.Fprintln(m.out, "Connecting the services to each other...")
-	return m.whileHolding(ctx, func() error {
+	err = m.whileHolding(ctx, func() error {
 		if err := m.wire(ctx, configuration); err != nil {
 			return err
 		}
-		if err := m.connectSolver(ctx); err != nil {
-			return err
-		}
+		solverProblem = m.connectSolver(ctx)
 		if login != nil {
 			if err := m.changeLogin(ctx, *login); err != nil {
 				return fmt.Errorf("change the login, which `pira install` finishes: %w", err)
@@ -127,6 +128,7 @@ func (m *Manager) setUpServices(
 		}
 		return m.checkExposure(ctx, plan)
 	}, serviceUnits()...)
+	return solverProblem, err
 }
 
 // applyChanges brings an existing installation to the images and files of this pira.
