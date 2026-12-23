@@ -24,7 +24,15 @@ git config core.hooksPath scripts/hooks    # run the checks before each commit
 and limits lines to 100 characters. Nix only sees files that git tracks, so `git add` new ones
 before you build. A change of Go dependencies also needs a new `vendorHash` in `nix/package.nix`.
 
-## Test in a VM
+## Test
+
+Day to day, run the Go tests and use what you changed: call the command or MCP tool and read what it
+prints. That needs no VM. Before each public version, or when the maintainer asks, run
+`scripts/e2e.sh` once: every end-to-end test in a new VM, in about 8 minutes.
+
+There are few unit tests on purpose. Add one for a real bug, not for coverage.
+
+### In a VM
 
 Never test `install`, `update`, `down` or `uninstall` on the machine you work on: they change its
 services, and `uninstall --all` deletes videos. Use the disposable VM, which needs Nix and KVM:
@@ -39,9 +47,6 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 
 - `MAZU_VM_NAME=vm-tailnet` starts a VM with a tailnet of its own.
 - Also try installs under `umask 0007`: files that containers read need their mode set explicitly.
-- `scripts/e2e.sh` runs every end-to-end test in a new VM and takes about 8 minutes. Run it only
-  when asked.
-- There are few unit tests on purpose. Add one for a real bug, not for coverage.
 
 ## Layout
 
@@ -102,9 +107,21 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Never suggest or include an indexer, and add no VPN support.
 - mazu is built from source: no binary releases.
 
+## Changing code
+
+- Look at every caller of what you change, and fix the same bug in all of them.
+- Fix the cause. A sleep, retry or ignored error needs a comment that says why nothing else works.
+- Run it or read its source to learn how systemd, Docker or a service behaves; do not guess.
+- Assume a kill after any line: save what comes next first, so that a rerun can finish or undo it.
+- Try deleting code before adding any. A new option needs a user whom no default can serve.
+- Add an interface, helper or package at its second real use, not before.
+- An error says what failed and, if the user can fix it, the command that does.
+- Call something faster or smaller only with numbers from before and after, measured the same way.
+
 ## Commits
 
 - Write code, docs and messages in English. The subject is a short imperative sentence.
+- A commit does one thing. If the diff does not show why, the message body says it.
 - Sign every commit. If signing fails, leave the work uncommitted and say so.
 - No co-author lines and no mention of AI tools as authors, in commits or files.
 - Do not push, tag, release or rewrite history unless the maintainer asks.
