@@ -27,6 +27,9 @@ func (m *Manager) Run(ctx context.Context, service string) error {
 		return err
 	}
 	go m.syncIndexers(ctx, service)
+	if service == "prowlarr" {
+		go m.tagIndexers(ctx)
+	}
 	code, err := m.waitForExit(ctx, service)
 	if ctx.Err() != nil {
 		return nil

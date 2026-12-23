@@ -71,6 +71,8 @@ func (c clients) activity(ctx context.Context, service string) (activity.State, 
 		return c.withDownloads(ctx, c.sonarr.Activity)
 	case "radarr":
 		return c.withDownloads(ctx, c.radarr.Activity)
+	case "flaresolverr":
+		return solverActivity(ctx)
 	default:
 		return activity.Unknown, fmt.Errorf("no activity check for %q", service)
 	}

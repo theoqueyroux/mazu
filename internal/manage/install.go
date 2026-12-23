@@ -117,6 +117,9 @@ func (m *Manager) setUpServices(
 		if err := m.wire(ctx, configuration); err != nil {
 			return err
 		}
+		if err := m.connectSolver(ctx); err != nil {
+			return err
+		}
 		if login != nil {
 			if err := m.changeLogin(ctx, *login); err != nil {
 				return fmt.Errorf("change the login, which `pira install` finishes: %w", err)
@@ -141,10 +144,13 @@ func (m *Manager) applyChanges(ctx context.Context) error {
 	return m.refresh(ctx)
 }
 
+// serviceUnits leaves out what wakes for another service only.
 func serviceUnits() []string {
-	units := make([]string, len(stack.Services))
-	for i, s := range stack.Services {
-		units[i] = s.Unit()
+	var units []string
+	for _, s := range stack.Services {
+		if s.Client == "" {
+			units = append(units, s.Unit())
+		}
 	}
 	return units
 }
@@ -316,6 +322,9 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 	if err := m.addMissingImages(); err != nil {
 		return err
 	}
+	if err := m.createWakeDirectory(); err != nil {
+		return err
+	}
 	for name, content := range configuration.EnvironmentFiles() {
 		if err := files.Write(filepath.Join(m.paths.data, name), content, 0o600); err != nil {
 			return err
@@ -338,6 +347,14 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 		}
 	}
 	return nil
+}
+
+// createWakeDirectory lets the users of containers in, whatever the umask of the shell is.
+func (m *Manager) createWakeDirectory() error {
+	if err := os.MkdirAll(m.paths.wake(), 0o755); err != nil {
+		return err
+	}
+	return os.Chmod(m.paths.wake(), 0o755)
 }
 
 func (m *Manager) installBinary() error {
@@ -373,10 +390,11 @@ func (m *Manager) units(
 	}
 	compose := append([]string{dockerCommand}, m.composeArgs()...)
 	return stack.Units(stack.Host{
-		Binary:      m.paths.binary,
-		Compose:     strings.Join(compose, " "),
-		SocketProxy: proxy,
-		MediaMount:  mount,
-		LANAddress:  configuration.LANAddress,
+		Binary:        m.paths.binary,
+		Compose:       strings.Join(compose, " "),
+		SocketProxy:   proxy,
+		MediaMount:    mount,
+		WakeDirectory: m.paths.wake(),
+		LANAddress:    configuration.LANAddress,
 	})
 }

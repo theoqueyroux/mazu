@@ -6,6 +6,10 @@ After=pira-docker.service
 Wants=pira-{{.}}.service
 After=pira-{{.}}.service
 {{- end}}
+{{- range .Service.Solvers}}
+Wants={{.Socket}}
+After={{.Socket}}
+{{- end}}
 {{- if .Service.NeedsMedia}}
 BindsTo={{.MediaMount}}
 After={{.MediaMount}}

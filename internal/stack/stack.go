@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"slices"
 	"text/template"
 )
 
@@ -31,6 +32,9 @@ type Service struct {
 	NeedsMedia bool
 	// Needs names the services this one calls; they start with it and stay up for it.
 	Needs []string
+	// Client names the only service that can reach this one, which then has no port on the host, no
+	// login and no configuration to keep.
+	Client string
 }
 
 // Services lists every service in the Compose file.
@@ -50,6 +54,14 @@ var Services = []Service{
 		Needs: []string{"radarr", "sonarr"},
 	},
 	{Name: "jellyfin", Port: 8096, NeedsMedia: true},
+	{Name: "flaresolverr", Client: "prowlarr"},
+}
+
+// Solvers lists the services that wake for this one alone.
+func (s Service) Solvers() []Service {
+	return slices.DeleteFunc(slices.Clone(Services), func(other Service) bool {
+		return other.Client != s.Name
+	})
 }
 
 // ContainerPort is the loopback port Docker publishes for the socket proxy.
@@ -91,6 +103,8 @@ type Host struct {
 	Compose     string
 	SocketProxy string
 	MediaMount  string
+	// WakeDirectory holds the sockets that containers can wake services with.
+	WakeDirectory string
 	// LANAddress is where Jellyfin also listens, unless it is empty.
 	LANAddress string
 }
@@ -110,20 +124,31 @@ func Units(host Host) (map[string][]byte, error) {
 		}
 	}
 	for _, s := range Services {
-		prefix := "pira-" + s.Name
-		for unit, name := range map[string]string{
-			s.Unit():                  "service.service",
-			s.Socket():                "service.socket",
-			prefix + "-check.service": "check.service",
-			s.HoldUnit():              "hold.service",
-			s.Proxy():                 "proxy.service",
-		} {
+		for unit, name := range unitTemplates(s) {
 			if err := render(units, unit, name, host, s); err != nil {
 				return nil, err
 			}
 		}
 	}
 	return units, nil
+}
+
+// unitTemplates maps the units of a service to their templates.
+func unitTemplates(s Service) map[string]string {
+	if s.Client != "" {
+		return map[string]string{
+			s.Unit():   "service.service",
+			s.Socket(): "service.socket",
+			s.Proxy():  "gate.service",
+		}
+	}
+	return map[string]string{
+		s.Unit():                            "service.service",
+		s.Socket():                          "service.socket",
+		"pira-" + s.Name + "-check.service": "check.service",
+		s.HoldUnit():                        "hold.service",
+		s.Proxy():                           "proxy.service",
+	}
 }
 
 func render(units map[string][]byte, unit, name string, host Host, service Service) error {

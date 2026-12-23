@@ -48,6 +48,9 @@ func (m *Manager) printServices(services []mcp.Service, tailnet map[int]string) 
 func addresses(
 	configuration config.Config, service stack.Service, tailnet map[int]string,
 ) []string {
+	if service.Client != "" {
+		return []string{"only for " + service.Client}
+	}
 	urls := []string{serviceURL("127.0.0.1", service.Port)}
 	if address := tailnet[service.Port]; address != "" {
 		urls = append(urls, address)

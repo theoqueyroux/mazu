@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,11 +49,19 @@ func lookup(ctx context.Context, current Image) (Release, error) {
 	if current.Version.Newer(version) {
 		return Release{Newest: current, NextMajor: nextMajor}, nil
 	}
-	digest, err := repository.digest(ctx, version.String())
+	digest, err := repository.digest(ctx, tagOf(tags, version))
 	if err != nil {
 		return Release{}, err
 	}
 	return Release{Image{current.Repository, version, digest}, nextMajor}, nil
+}
+
+// tagOf returns the tag that names version, which may start with a v.
+func tagOf(tags []string, version Version) string {
+	if slices.Contains(tags, version.String()) {
+		return version.String()
+	}
+	return "v" + version.String()
 }
 
 // newest returns the newest version within major and the newest one beyond it.

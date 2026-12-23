@@ -12,6 +12,7 @@ import (
 
 	"github.com/theoqueyroux/pira/internal/api"
 	"github.com/theoqueyroux/pira/internal/manage"
+	"github.com/theoqueyroux/pira/internal/solver"
 )
 
 const usage = `Usage: pira <command>
@@ -55,6 +56,13 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) == 0 || slices.Contains([]string{"help", "-h", "--help"}, args[0]) {
 		_, err := io.WriteString(stdout, usage)
 		return err
+	}
+	// In a container, where there is nothing to manage.
+	if slices.Equal(args, []string{"relay"}) {
+		return solver.Relay(ctx, stdout)
+	}
+	if slices.Equal(args, []string{"gate"}) {
+		return solver.Gate(ctx)
 	}
 	manager, err := manage.New(stdout)
 	if err != nil {

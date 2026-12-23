@@ -6,7 +6,13 @@ After={{.MediaMount}}
 {{- end}}
 
 [Socket]
+{{- if .Service.Client}}
+ListenStream={{.WakeDirectory}}/{{.Service.Name}}.sock
+# For a container, whose users are none of the host's. Connecting only starts the service.
+SocketMode=0666
+{{- else}}
 ListenStream=127.0.0.1:{{.Service.Port}}
+{{- end}}
 {{- if and .LANAddress (eq .Service.Name "jellyfin")}}
 ListenStream={{.LANAddress}}:{{.Service.Port}}
 # The network may come up later.

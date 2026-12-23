@@ -61,14 +61,15 @@ func (v Version) Newer(other Version) bool { return slices.Compare(v, other) > 0
 
 // stable leaves out previews, which carry a suffix, and a lone number, which is either a
 // nightly build's date or a tag that moves.
-var stable = regexp.MustCompile(`^\d{1,9}(\.\d{1,9}){1,3}$`)
+// stable accepts a v in front, which the version leaves out.
+var stable = regexp.MustCompile(`^v?\d{1,9}(\.\d{1,9}){1,3}$`)
 
 func parseVersion(tag string) (Version, bool) {
 	if !stable.MatchString(tag) {
 		return nil, false
 	}
 	var version Version
-	for part := range strings.SplitSeq(tag, ".") {
+	for part := range strings.SplitSeq(strings.TrimPrefix(tag, "v"), ".") {
 		number, err := strconv.Atoi(part)
 		if err != nil {
 			return nil, false

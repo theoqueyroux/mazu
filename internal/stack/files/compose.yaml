@@ -31,8 +31,27 @@ services:
       PROWLARR__AUTH__METHOD: Forms
       PROWLARR__AUTH__REQUIRED: Enabled
       PROWLARR__LOG__ANALYTICSENABLED: "false"
+    # FlareSolverr has no login. Only this container reaches it, through a relay that wakes it.
+    entrypoint:
+      - /usr/bin/catatonit
+      - --
+      - /bin/sh
+      - -c
+      - /usr/local/bin/pira relay & exec /entrypoint.sh
     ports: ["127.0.0.1:19696:9696"]
-    volumes: ["prowlarr:/config"]
+    networks: [default, solver]
+    volumes:
+      - prowlarr:/config
+      - type: bind
+        source: ../../bin/pira
+        target: /usr/local/bin/pira
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ./wake
+        target: /run/pira
+        read_only: true
+        bind: { create_host_path: false }
     healthcheck:
       <<: *healthcheck
       test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:9696/ping"]
@@ -157,6 +176,27 @@ services:
       start_period: 1m
       start_interval: 200ms
 
+  # Opens pages of strangers in Chromium, so it gets no secret, no file of the host and a network
+  # apart. It changes its own program as it starts, which needs a copy.
+  flaresolverr:
+    <<: *hardening
+    environment: { HOME: /run/solver }
+    entrypoint: [/usr/bin/dumb-init, --, /bin/sh, -euc]
+    command:
+      - |
+        cp -r /app /package.json /run/solver
+        cd /run/solver/app
+        sed -i 's#/app/chromedriver#/run/solver/app/chromedriver#g' utils.py
+        exec python -u flaresolverr.py
+    networks: [solver]
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,nodev
+      - /config
+      - /run/solver:mode=0700,uid=1000,gid=1000,size=512m,exec,nosuid,nodev
+    healthcheck:
+      <<: *healthcheck
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:8191/health"]
+
   # Creates the administrator, given as JSON on standard input, with no network to reach it.
   jellyfin-setup:
     <<: *jellyfin
@@ -187,6 +227,11 @@ services:
         fi
         kill $$!
         wait $$!
+
+# Cloudflare lets in the address that solved its challenge, so both have to use the same one.
+networks:
+  default: { enable_ipv6: false }
+  solver: { enable_ipv6: false }
 
 volumes:
   bazarr:

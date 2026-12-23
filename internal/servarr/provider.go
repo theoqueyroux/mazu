@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 )
 
 // provider is an entry that points at another program: a download client, a connection
@@ -35,6 +36,18 @@ func (a *app) Indexers(ctx context.Context) (int, error) {
 	return enabled, nil
 }
 
+// has reports whether pira's entry exists.
+func (a *app) has(ctx context.Context, p provider) (bool, error) {
+	var existing []providerEntry
+	err := a.api.Get(ctx, p.path, &existing)
+	return slices.ContainsFunc(existing, p.matches), err
+}
+
+func (p provider) matches(entry providerEntry) bool {
+	return entry["implementation"] == p.implementation &&
+		entry.field(p.addressField)["value"] == p.fields[p.addressField]
+}
+
 // ensure creates the provider or updates its fields. The app tests what changes before it
 // saves, so the program that the provider points at must be awake.
 func (a *app) ensure(ctx context.Context, p provider) error {
@@ -43,10 +56,7 @@ func (a *app) ensure(ctx context.Context, p provider) error {
 		return err
 	}
 	for _, entry := range existing {
-		if entry["implementation"] != p.implementation {
-			continue
-		}
-		if entry.field(p.addressField)["value"] == p.fields[p.addressField] {
+		if p.matches(entry) {
 			entry.setFields(p.fields)
 			return a.api.Do(ctx, http.MethodPut, fmt.Sprint(p.path, "/", entry["id"]), entry, nil)
 		}

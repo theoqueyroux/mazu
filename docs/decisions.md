@@ -83,3 +83,10 @@
   daemon.
 - The journal gets the status of a failed request, not its answer, which can repeat a password.
 - MCP starts exactly the release the user agreed to: if a new search differs, nothing starts.
+- FlareSolverr is the one service without a login, as it has none. It has no port on the host: a
+  relay on the loopback of Prowlarr's container wakes it through a Unix socket and is the only way
+  in. It shares a network with Prowlarr alone and runs its browser without any file of the host.
+- Prowlarr calls it only for indexers with its tag, and only when Cloudflare stops a request. pira
+  tags those that Prowlarr's own definitions mark, again if the user removes the tag.
+- Containers only use IPv4, whatever the host's Docker does by default: Cloudflare ties a solved
+  challenge to the address, which Prowlarr and FlareSolverr have to share.

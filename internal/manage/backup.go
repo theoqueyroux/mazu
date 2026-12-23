@@ -54,6 +54,9 @@ func (m *Manager) backUp(ctx context.Context, service stack.Service) (string, er
 }
 
 func (m *Manager) fillBackup(ctx context.Context, service stack.Service, directory string) error {
+	if service.Client != "" {
+		return m.copyOwnFiles(directory) // It has no configuration.
+	}
 	// The volume is read through its container, which does not exist before the first start.
 	if err := m.compose(ctx, nil, "create", service.Name); err != nil {
 		return err
@@ -185,6 +188,12 @@ func (m *Manager) removeOldBackups(service, current string) error {
 // restore puts back the image and the configuration of a backup. It may run again after an
 // interruption at any point.
 func (m *Manager) restore(ctx context.Context, update pending) error {
+	if service := stack.ByName(update.Service); service.Client != "" {
+		if err := m.restoreImage(update); err != nil {
+			return err
+		}
+		return m.clearPending()
+	}
 	// Opened before anything is deleted, in case the backup is gone.
 	archive, err := os.Open(filepath.Join(update.Backup, configArchive))
 	if err != nil {
@@ -196,11 +205,7 @@ func (m *Manager) restore(ctx context.Context, update pending) error {
 		return err
 	}
 	service := stack.ByName(update.Service)
-	images, err := loadImages(filepath.Join(update.Backup, "images.json"))
-	if err != nil {
-		return err
-	}
-	if err := m.setImage(service.Name, images[service.Name]); err != nil {
+	if err := m.restoreImage(update); err != nil {
 		return err
 	}
 	if err := m.recreateVolume(ctx, service); err != nil {
@@ -214,6 +219,14 @@ func (m *Manager) restore(ctx context.Context, update pending) error {
 	// Docker leaves the files in memory, where a power loss would take them.
 	syscall.Sync()
 	return m.clearPending()
+}
+
+func (m *Manager) restoreImage(update pending) error {
+	images, err := loadImages(filepath.Join(update.Backup, "images.json"))
+	if err != nil {
+		return err
+	}
+	return m.setImage(update.Service, images[update.Service])
 }
 
 // recreateVolume empties the configuration, so that no file of the new version remains.
