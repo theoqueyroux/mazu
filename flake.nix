@@ -15,6 +15,8 @@
     {
       packages = forAllSystems (pkgs: {
         default = pkgs.callPackage ./nix/package.nix { };
+        fixture = pkgs.callPackage ./nix/fixture.nix { };
+        fixture-video = pkgs.callPackage ./nix/fixture-video.nix { };
       });
 
       nixosConfigurations.vm = nixpkgs.lib.nixosSystem {
