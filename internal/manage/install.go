@@ -92,7 +92,7 @@ func (m *Manager) setUpServices(
 		if err := m.wire(ctx, configuration); err != nil {
 			return err
 		}
-		return m.prepareAccess(ctx, plan)
+		return m.checkExposure(ctx, plan)
 	}, serviceUnits()...)
 }
 

@@ -3,6 +3,7 @@ package manage
 import (
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -28,7 +29,7 @@ func (m *Manager) printServices(configuration config.Config, services []mcp.Serv
 // addresses returns the loopback URL of a service, then those on the tailnet and the LAN.
 func addresses(configuration config.Config, service stack.Service) []string {
 	urls := []string{serviceURL("127.0.0.1", service.Port)}
-	if len(configuration.Tailnet.Ports) > 0 {
+	if slices.Contains(configuration.Tailnet.Ports, service.Port) {
 		urls = append(urls, serviceURL(configuration.Tailnet.Name, service.Port))
 	}
 	if configuration.LANAddress != "" && service.Name == "jellyfin" {

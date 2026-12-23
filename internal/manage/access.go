@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/theoqueyroux/projpira/internal/config"
 	"github.com/theoqueyroux/projpira/internal/stack"
@@ -20,12 +19,10 @@ type access struct {
 	lanAddress string
 }
 
-func ports() []int {
-	ports := make([]int, len(stack.Services))
-	for i, s := range stack.Services {
-		ports[i] = s.Port
-	}
-	return ports
+// tailnetPorts are those of the service to watch with and the one that takes indexers. Requests
+// go through MCP, and the other services stay behind an SSH tunnel.
+func tailnetPorts() []int {
+	return []int{stack.ByName("jellyfin").Port, stack.ByName("prowlarr").Port}
 }
 
 // planAccess checks that what the user asks for is possible, and changes nothing. A flag that
@@ -37,7 +34,7 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 	}
 	var plan access
 	if choose(options.Tailscale, len(saved.Tailnet.Ports) > 0) {
-		plan.tailnetName, err = tailscale.Check(ctx, saved.Tailnet, ports())
+		plan.tailnetName, err = tailscale.Check(ctx, saved.Tailnet, tailnetPorts())
 		if err != nil {
 			return access{}, fmt.Errorf("publish on the tailnet, which --tailscale=false "+
 				"turns off: %w", err)
@@ -76,23 +73,19 @@ func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, 
 	return m.store.Load()
 }
 
-// prepareAccess makes the running services ready for the plan and refuses an unsafe one.
-func (m *Manager) prepareAccess(ctx context.Context, plan access) error {
+// checkExposure refuses to open an unsafe Jellyfin to the local network, and closes one that
+// is open already.
+func (m *Manager) checkExposure(ctx context.Context, plan access) error {
+	if plan.lanAddress == "" {
+		return nil
+	}
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
 	}
-	clients, err := m.clients()
+	clients, err := newClients(configuration)
 	if err != nil {
 		return err
-	}
-	err = clients.qbittorrent.ReplaceDomains(
-		ctx, hostNames(configuration.Tailnet.Name), hostNames(plan.tailnetName))
-	if err != nil {
-		return fmt.Errorf("let qBittorrent answer to its tailnet name: %w", err)
-	}
-	if plan.lanAddress == "" {
-		return nil
 	}
 	login := configuration.Login
 	err = clients.jellyfin.CheckExposure(ctx, login.Username, login.Password)
@@ -103,16 +96,7 @@ func (m *Manager) prepareAccess(ctx context.Context, plan access) error {
 	return nil
 }
 
-// hostNames returns what a browser may call the machine: its full name, or the first label.
-func hostNames(name string) []string {
-	if name == "" {
-		return nil
-	}
-	label, _, _ := strings.Cut(name, ".")
-	return []string{name, label}
-}
-
-// openAccess carries out a plan that prepareAccess accepted.
+// openAccess carries out a plan that checkExposure accepted.
 func (m *Manager) openAccess(ctx context.Context, plan access) error {
 	if plan.tailnetName != "" {
 		if err := m.publish(ctx); err != nil {
@@ -126,6 +110,9 @@ func (m *Manager) openAccess(ctx context.Context, plan access) error {
 		m.explainLAN()
 		m.explainFirewall(stack.ByName("jellyfin").Port)
 	}
+	if plan != (access{}) {
+		m.explainStreaming()
+	}
 	return nil
 }
 
@@ -135,12 +122,12 @@ func (m *Manager) publish(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	name, err := tailscale.Check(ctx, configuration.Tailnet, ports())
+	name, err := tailscale.Check(ctx, configuration.Tailnet, tailnetPorts())
 	if err != nil {
 		return err
 	}
 	// Saved first, so that an interrupted install still knows its rules.
-	configuration.Tailnet = tailscale.Published{Name: name, Ports: ports()}
+	configuration.Tailnet = tailscale.Published{Name: name, Ports: tailnetPorts()}
 	if err := m.store.Save(configuration); err != nil {
 		return err
 	}
@@ -160,8 +147,8 @@ func (m *Manager) withdraw(ctx context.Context) error {
 		fmt.Fprintf(m.out, "Tailscale keeps serving port %d: "+
 			"its rule changed since projpira made it\n", port)
 	}
-	// The name stays, for qBittorrent to forget it.
-	configuration.Tailnet.Ports = nil
+
+	configuration.Tailnet = tailscale.Published{}
 	return m.store.Save(configuration)
 }
 

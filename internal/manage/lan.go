@@ -85,7 +85,11 @@ func hasAddress(address string) (bool, error) {
 func (m *Manager) explainLAN() {
 	fmt.Fprint(m.out, "\nJellyfin is open to your local network. "+
 		"Give this machine a fixed address in your router,\n"+
-		"or run `projpira install` again when it changes. "+
-		"Anyone on that network who knows the long ID\n"+
-		"of a video can stream it without login: Jellyfin has no setting against it.\n")
+		"or run `projpira install` again when it changes.\n")
+}
+
+// explainStreaming warns about what Jellyfin has no setting against.
+func (m *Manager) explainStreaming() {
+	fmt.Fprint(m.out, "\nAnyone who can reach Jellyfin and knows the long ID of a video can "+
+		"stream it without login.\n")
 }
