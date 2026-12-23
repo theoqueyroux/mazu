@@ -126,7 +126,7 @@ func (l *library) NewTitleProfile(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	for _, profile := range profiles {
-		if strings.HasSuffix(profile.Name, profileSuffix) {
+		if isUsual(profile.Name) {
 			return profile.ID, nil
 		}
 	}
@@ -254,25 +254,16 @@ func (l *library) saveProfiles(ctx context.Context, p Preference, overwrite bool
 		return err
 	}
 	if overwrite || usual == nil {
-		if err := l.saveUsual(ctx, usual, p); err != nil {
+		// The name starts with a digit, so the pages for new titles, sorted by name, propose it first.
+		if err := l.saveProfile(ctx, usual, p.Quality()+profileSuffix, p); err != nil {
 			return err
 		}
 	}
 	if overwrite || choice == nil {
-		return l.saveChoice(ctx, choice, p)
+		p.Resolution = maxResolution
+		return l.saveProfile(ctx, choice, choiceProfile, p)
 	}
 	return nil
-}
-
-// saveUsual saves the profile for new titles. Its name starts with a digit, so the pages for new
-// titles, which sort by name, propose it first.
-func (l *library) saveUsual(ctx context.Context, current qualityProfile, p Preference) error {
-	return l.saveProfile(ctx, current, p.Quality()+profileSuffix, p)
-}
-
-func (l *library) saveChoice(ctx context.Context, current qualityProfile, p Preference) error {
-	p.Resolution = maxResolution
-	return l.saveProfile(ctx, current, choiceProfile, p)
 }
 
 // saveProfile creates a profile if current is nil.
