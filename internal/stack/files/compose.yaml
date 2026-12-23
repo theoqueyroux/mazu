@@ -18,7 +18,8 @@ x-media-writer: &media-writer
 
 x-healthcheck: &healthcheck
   interval: 5m
-  start_period: 1m
+  # As long as systemd waits for a start: after this, the next check is one interval away.
+  start_period: 3m
   start_interval: 200ms
 
 # The images are in images.json, which `mazu update` changes.
@@ -172,11 +173,9 @@ services:
       - /tmp:mode=1777,noexec,nosuid,nodev
       - /run/ffmpeg:mode=0700,uid=65534,gid=65534,size=64k,exec,nosuid,nodev
     healthcheck:
+      <<: *healthcheck
       # While it starts, a placeholder server answers 200 with "Degraded".
       test: [CMD-SHELL, '[ "$$(curl -fsS http://127.0.0.1:8096/health)" = Healthy ]']
-      interval: 5m
-      start_period: 1m
-      start_interval: 200ms
 
   # Opens pages of strangers in Chromium, so it gets no secret, no file of the host and a network
   # apart. It changes its own program as it starts, which needs a copy.
