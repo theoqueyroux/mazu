@@ -58,7 +58,9 @@ type QueueItem struct {
 	ID           int
 	MovieID      int // Zero in Sonarr and for downloads the app cannot match.
 	SeriesID     int // Zero in Radarr and for downloads the app cannot match.
+	EpisodeID    int // Zero in Radarr and for downloads the app cannot match.
 	SeasonNumber int
+	DownloadID   string // The hash of the torrent, in capitals.
 	Title        Untrusted
 	Download     DownloadStatus `json:"status"`
 	Import       ImportState    `json:"trackedDownloadState"`
@@ -127,6 +129,34 @@ func (i QueueItem) unlessStuck() activity.State {
 // Queue lists every download, also those that match nothing in the library.
 func (l *library) Queue(ctx context.Context) ([]QueueItem, error) {
 	return all[QueueItem](ctx, &l.app, "/queue", url.Values{l.unknownItems: {"true"}})
+}
+
+// FreshQueue first asks qBittorrent for news, which the app itself does once a minute.
+func (l *library) FreshQueue(ctx context.Context) ([]QueueItem, error) {
+	if err := l.runToEnd(ctx, refreshDownloads, nil); err != nil {
+		return nil, err
+	}
+	return l.Queue(ctx)
+}
+
+// eventImported is how the history of both apps numbers a finished import.
+const eventImported = "3"
+
+// Imported returns the latest downloads that reached the library, by DownloadID.
+func (l *library) Imported(ctx context.Context) (map[string]bool, error) {
+	query := url.Values{
+		"eventType": {eventImported}, "pageSize": {"200"},
+		"sortKey": {"date"}, "sortDirection": {"descending"},
+	}
+	var events page[struct{ DownloadID string }]
+	if err := l.api.Get(ctx, "/history?"+query.Encode(), &events); err != nil {
+		return nil, err
+	}
+	imported := make(map[string]bool, len(events.Records))
+	for _, event := range events.Records {
+		imported[event.DownloadID] = true
+	}
+	return imported, nil
 }
 
 // Cancel stops a download and deletes what it downloaded, never the library's files. The

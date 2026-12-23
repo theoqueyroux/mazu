@@ -18,10 +18,21 @@ type Release struct {
 	Quality    Quality
 	Size       int64
 	Seeders    int
+	Languages  []Language
 	FullSeason bool        // Sonarr only.
 	Episodes   []int       `json:"mappedEpisodeNumbers"` // Sonarr only.
 	Rejections []Untrusted // Why an automatic search would not pick it.
+
+	// The title that the app recognises in the release, zero for none. It can be another one
+	// than was searched for, and a download then goes there.
+	MovieID       int   `json:"mappedMovieId"`      // Radarr only.
+	SeriesID      int   `json:"mappedSeriesId"`     // Sonarr only.
+	SeasonNumber  int   `json:"mappedSeasonNumber"` // Sonarr only.
+	SeasonNumbers []int // Every season in the name. Sonarr only.
 }
+
+// Language is one that the app recognises in the name of a release.
+type Language struct{ Name string }
 
 // Quality is a name such as "Bluray-1080p", which the API nests in two objects.
 type Quality string

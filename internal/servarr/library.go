@@ -2,6 +2,7 @@ package servarr
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -98,6 +99,9 @@ func (l *library) lookup(ctx context.Context, term string, titles any) error {
 	return l.api.Get(ctx, l.titles+"/lookup?term="+url.QueryEscape(term), titles)
 }
 
+// ErrNoTitle means that no film or series has the ID.
+var ErrNoTitle = errors.New("no title has this ID")
+
 // add puts the only title that matches term in the library, unless it is there already,
 // and waits until the app knows everything about it.
 func (l *library) add(
@@ -107,7 +111,10 @@ func (l *library) add(
 	if err := l.lookup(ctx, term, &found); err != nil {
 		return 0, err
 	}
-	if len(found) != 1 {
+	if len(found) == 0 {
+		return 0, ErrNoTitle
+	}
+	if len(found) > 1 {
 		return 0, fmt.Errorf("%s matches %d titles", term, len(found))
 	}
 	title := found[0]

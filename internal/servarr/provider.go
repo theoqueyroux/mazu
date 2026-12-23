@@ -20,6 +20,21 @@ type provider struct {
 // providerEntry is a provider as the app stores it, with settings projpira ignores.
 type providerEntry map[string]any
 
+// Indexers counts the enabled ones. Those of Sonarr and Radarr come from Prowlarr.
+func (a *app) Indexers(ctx context.Context) (int, error) {
+	var entries []struct{ Enable, EnableInteractiveSearch bool }
+	if err := a.api.Get(ctx, "/indexer", &entries); err != nil {
+		return 0, err
+	}
+	enabled := 0
+	for _, entry := range entries {
+		if entry.Enable || entry.EnableInteractiveSearch {
+			enabled++
+		}
+	}
+	return enabled, nil
+}
+
 // ensure creates the provider or updates its fields. The app tests what changes before it
 // saves, so the program that the provider points at must be awake.
 func (a *app) ensure(ctx context.Context, p provider) error {
