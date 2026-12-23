@@ -17,6 +17,13 @@
         default = pkgs.callPackage ./nix/package.nix { };
       });
 
+      nixosConfigurations.vm = nixpkgs.lib.nixosSystem {
+        modules = [
+          ./nix/vm.nix
+          { nixpkgs.hostPlatform = "x86_64-linux"; }
+        ];
+      };
+
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = with pkgs; [
