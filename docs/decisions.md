@@ -12,5 +12,6 @@
 - Uninstall keeps the configuration volumes; media is never touched.
 - Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.
 - qBittorrent runs without the image's entrypoint, which falls back to a web UI without login.
+- Uploading to a peer keeps qBittorrent awake, waiting for one does not; seeding ends at ratio 1.
 - No VPN option for qBittorrent: containers see no host interface, so a dropped VPN would leak.
 - qBittorrent publishes no peer port, so it only connects outwards and nothing faces the network.
