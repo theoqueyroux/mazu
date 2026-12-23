@@ -27,9 +27,9 @@ func location(directory *os.File) (string, mount, error) {
 	if err != nil {
 		return "", mount{}, err
 	}
-	uuid, err := diskUUID(found.source)
-	if err != nil || uuid == "" {
-		return "", found, err
+	uuid := diskUUID(found.source)
+	if uuid == "" {
+		return "", found, nil
 	}
 	inside, err := filepath.Rel(found.point, path)
 	if err != nil {
@@ -77,22 +77,22 @@ func findMount(id string) (mount, error) {
 }
 
 // diskUUID returns "" for a source that is no disk or has no UUID.
-func diskUUID(source string) (string, error) {
+func diskUUID(source string) string {
 	device, err := filepath.EvalSymlinks(source)
 	if err != nil || !filepath.IsAbs(source) {
-		return "", nil
+		return ""
 	}
 	links, err := os.ReadDir(disksByUUID)
 	if err != nil {
-		return "", nil
+		return ""
 	}
 	for _, link := range links {
 		target, err := filepath.EvalSymlinks(filepath.Join(disksByUUID, link.Name()))
 		if err == nil && target == device {
-			return link.Name(), nil
+			return link.Name()
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // Location returns what tells the directory path from any other later, or "" if nothing does.
