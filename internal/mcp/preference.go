@@ -59,7 +59,7 @@ func (s *server) setPreference(
 	}
 	defer done()
 	if err := s.SetPreference(ctx, wanted, in.Library); err != nil {
-		return nil, changeOutput{}, failed("Radarr or Sonarr", "take the preference", err)
+		return nil, changeOutput{}, failed(eitherLibrary, "take the preference", err)
 	}
 	return nil, changeOutput{
 		State: changed, Result: fmt.Sprintf("Radarr and Sonarr now pick %s.", wanted),
