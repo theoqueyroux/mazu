@@ -1,0 +1,327 @@
+#!/usr/bin/env bash
+# The half of scripts/e2e.sh that runs inside the VM, as the user who installs the product.
+# Usage: PRODUCT=<name> guest.sh <function> [arguments]
+set -euo pipefail
+
+export XDG_RUNTIME_DIR=/run/user/$UID
+export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock
+
+media=/mnt/media/$PRODUCT
+units=$HOME/.config/systemd/user
+data=$HOME/.local/share/$PRODUCT
+fixture=http://198.51.100.1:8000
+idle_seconds=20
+
+# The login that `auth` leaves behind; the other one belongs to the change that gets killed.
+username=final-user password=final-password-2
+interrupted_username=interrupted-user interrupted_password=interrupted-password-1
+
+declare -A ports=(
+  [prowlarr]=9696 [qbittorrent]=8080 [sonarr]=8989 [radarr]=7878 [bazarr]=6767 [jellyfin]=8096
+)
+declare -A keys=()
+
+fail() {
+  printf 'e2e: %s\n' "$*" >&2
+  exit 1
+}
+
+wait_until() {
+  local seconds=$1 goal=$2 start=$SECONDS
+  local deadline=$((start + seconds))
+  shift 2
+  until "$@"; do
+    ((SECONDS < deadline)) || fail "not within $seconds seconds: $goal"
+    sleep 0.5
+  done
+  printf '%4d s: %s\n' $((SECONDS - start)) "$goal"
+}
+
+product() { "$HOME/.local/bin/$PRODUCT" "$@"; }
+
+url() { printf 'http://127.0.0.1:%d%s' "${ports[$1]}" "${2:-}"; }
+
+is_active() { systemctl --user --quiet is-active "$1"; }
+
+# --- Logins ---
+
+jellyfin_login() {
+  curl -sS --fail-with-body --json "$(jq -n --arg u "$1" --arg p "$2" '{Username: $u, Pw: $p}')" \
+    -H 'Authorization: MediaBrowser Client="e2e", Device="e2e", DeviceId="e2e", Version="1"' \
+    "$3/Users/AuthenticateByName"
+}
+
+# Succeeds only when the web page of the service takes the login.
+accepts() {
+  local service=$1 form=(--data-urlencode "username=$2" --data-urlencode "password=$3") answer
+  local status=(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}')
+  case $service in
+    jellyfin) jellyfin_login "$2" "$3" "$(url jellyfin)" > /dev/null 2>&1 ;;
+    qbittorrent)
+      answer=$("${status[@]}" "${form[@]}" "$(url qbittorrent /api/v2/auth/login)")
+      [[ $answer == 204* ]]
+      ;;
+    bazarr)
+      answer=$("${status[@]}" -d action=login "${form[@]}" "$(url bazarr /api/system/account)")
+      [[ $answer == 204* ]]
+      ;;
+    *)
+      answer=$("${status[@]}" "${form[@]}" "$(url "$service" /login)")
+      [[ $answer == 302* && $answer != *loginFailed* ]]
+      ;;
+  esac
+}
+
+every_service_accepts_login() {
+  local service
+  for service in "${!ports[@]}"; do
+    accepts "$service" "$username" "$password" || fail "$service refuses the login"
+  done
+}
+
+# Logs in like a browser, which gets the API key from the page and never shows it.
+open_page() {
+  local jar
+  jar=$(mktemp)
+  curl -sS --fail -o /dev/null -c "$jar" --data-urlencode "username=$username" \
+    --data-urlencode "password=$password" "$(url "$1" /login)"
+  keys[$1]=$(curl -sS --fail -b "$jar" "$(url "$1" /initialize.json)" | jq -er .apiKey)
+  rm "$jar"
+}
+
+api() {
+  local service=$1 method=$2 path=$3
+  curl -sS --fail-with-body -X "$method" -H "X-Api-Key: ${keys[$service]}" \
+    ${4:+--json "$4"} "$(url "$service" "$path")"
+}
+
+# --- Install and login ---
+
+install() {
+  "./$PRODUCT" install --media "$media"
+  shorten_idle_time
+}
+
+shorten_idle_time() {
+  local unit command
+  for unit in "$units/$PRODUCT"-*-proxy.service; do
+    command=$(grep '^ExecStart=.*--exit-idle-time=5min' "$unit")
+    printf '[Service]\nExecStart=\n%s\n' "${command/=5min/=${idle_seconds}s}" \
+      | systemctl --user edit --stdin --drop-in=e2e "${unit##*/}"
+  done
+}
+
+interrupt_auth() {
+  local generated direct=http://127.0.0.1:18096
+  generated=$(< "$data/password")
+  printf "%s\n" "$interrupted_username" "$interrupted_password" \
+    | "$HOME/.local/bin/$PRODUCT" auth &
+  # Jellyfin changes first and Bazarr last.
+  wait_until 60 'Jellyfin takes the new login' eval \
+    "jellyfin_login $interrupted_username $interrupted_password $direct > /dev/null 2>&1"
+  kill -KILL $!
+  wait || true
+  ! accepts bazarr "$interrupted_username" "$interrupted_password" \
+    || fail 'auth was killed too late: every service has the new login'
+
+  printf '%s\n' "$username" "$password" | product auth
+  every_service_accepts_login
+  local service
+  for service in "${!ports[@]}"; do
+    ! accepts "$service" "$interrupted_username" "$interrupted_password" \
+      || fail "$service still takes the interrupted login"
+    ! accepts "$service" "$PRODUCT" "$generated" || fail "$service still takes the first login"
+  done
+}
+
+# --- Requests, downloads and imports ---
+
+add_indexer() {
+  local indexer
+  open_page prowlarr
+  open_page radarr
+  open_page sonarr
+  indexer=$(api prowlarr GET /api/v1/indexer/schema | jq --arg url "$fixture" '
+    map(select(.name == "Generic Torznab"))[0]
+    | .name = "Fixture" | .enable = true | .appProfileId = 1
+    | (.fields[] | select(.name == "baseUrl")).value = $url')
+  api prowlarr POST /api/v1/indexer "$indexer" > /dev/null
+  wait_until 60 'Radarr knows the indexer' has_indexer radarr
+  wait_until 60 'Sonarr knows the indexer' has_indexer sonarr
+}
+
+has_indexer() { api "$1" GET /api/v3/indexer | jq -e 'length == 1' > /dev/null; }
+
+# request <service> <resource> <search term> <fields to add>
+request() {
+  local service=$1 titles=/api/v3/$2 term=$3 fields=$4 title profile root
+  open_page "$service"
+  profile=$(api "$service" GET /api/v3/qualityprofile \
+    | jq -e '.[] | select(.name == "HD-1080p").id')
+  root=$(api "$service" GET /api/v3/rootfolder | jq -e '.[0].path')
+  title=$(api "$service" GET "$titles/lookup?term=$term" | jq -e "
+    .[0] + {qualityProfileId: $profile, rootFolderPath: $root, monitored: true} + $fields")
+  api "$service" POST "$titles" "$title" > /dev/null
+}
+
+library_video() { find "$media/library/$1" -name '*.mkv' | grep .; }
+
+wait_for_import() {
+  wait_until 180 "an import into $1" eval "library_video $1 > /dev/null"
+}
+
+# The subtitle sites in the VM have a certificate that Bazarr rejects by default.
+accept_test_certificate() {
+  keys[bazarr]=$(jq -er .APIKeys.bazarr "$data/config.json")
+  curl -sS --fail -H "X-Api-Key: ${keys[bazarr]}" "$(url bazarr /api/system/settings)" \
+    --data-urlencode settings-general-disable_all_providers_ssl_verify=true
+}
+
+film() {
+  accept_test_certificate
+  add_indexer
+  request radarr movie tmdb:10331 '{addOptions: {searchForMovie: true}}'
+  wait_for_import movies
+  check_import movies radarr
+  check_playback
+  wait_until 240 'an English subtitle is next to the film' has_english_subtitle
+}
+
+# The download itself only has a French one.
+has_english_subtitle() {
+  local video
+  video=$(library_video movies)
+  grep -qs 'found subtitle' "${video%.mkv}.en.srt"
+}
+
+check_import() {
+  local library=$media/library/$1 downloads=$media/downloads/$2 video wrong
+  video=$(library_video "$1")
+  [[ -n $(find "$downloads" -samefile "$video") ]] || fail "$video is not a hardlink"
+  wrong=$(find "$media" ! -user "$USER")
+  [[ -z $wrong ]] || fail "files of another user: $wrong"
+  [[ -n $(find "$downloads" -name '*.exe') ]] || fail 'the download has no .exe to refuse'
+  wrong=$(find "$library" -type f ! -name '*.mkv' ! -name '*.srt' ! -name ".$PRODUCT")
+  [[ -z $wrong ]] || fail "imported by mistake: $wrong"
+}
+
+check_playback() {
+  local token item
+  token=$(jellyfin_login "$username" "$password" "$(url jellyfin)" | jq -er .AccessToken)
+  wait_until 120 'Jellyfin lists the film' eval "film_id $token > /dev/null"
+  item=$(film_id "$token")
+  curl -sS --fail -H "Authorization: MediaBrowser Token=\"$token\"" \
+    "$(url jellyfin "/Videos/$item/stream?static=true")" | cmp - "$(library_video movies)"
+}
+
+film_id() {
+  curl -sS --fail -H "Authorization: MediaBrowser Token=\"$1\"" \
+    "$(url jellyfin '/Items?Recursive=true&IncludeItemTypes=Movie')" | jq -er '.Items[0].Id'
+}
+
+# --- Idle shutdown ---
+
+asleep() {
+  product status | awk 'NR > 1 && $2 != "asleep" { exit 1 }' && ! is_active docker.service
+}
+
+wait_for_sleep() { wait_until 180 'every service and the Docker daemon stop' asleep; }
+
+limit_downloads() { curl -sS --fail -X PUT "$fixture/limit/$1"; }
+
+stay_awake() {
+  limit_downloads 500000
+  request sonarr series tvdb:71471 \
+    '{addOptions: {monitor: "pilot", searchForMissingEpisodes: true}}'
+  wait_until 60 'the download starts' downloading
+  # From here on nothing connects to a service until the download is over.
+  wait_until $((3 * idle_seconds)) 'the proxies stop' proxies_stopped
+  local end=$((SECONDS + 3 * idle_seconds)) unit
+  while ((SECONDS < end)); do
+    for unit in docker "$PRODUCT-qbittorrent" "$PRODUCT-sonarr"; do
+      is_active "$unit.service" || fail "$unit stopped during a download"
+    done
+    sleep 1
+  done
+  downloading || fail 'the download ended too early to prove anything'
+  proxies_stopped || fail 'a connection kept the services up'
+  limit_downloads 0
+  wait_for_import series
+}
+
+# An unfinished download lives in the incomplete folder, so this needs no connection.
+downloading() { [[ -n $(find "$media/downloads/incomplete" -name '*.mkv*' -size +0) ]]; }
+
+proxies_stopped() {
+  local unit
+  for unit in "$units/$PRODUCT"-*-proxy.service; do
+    ! is_active "${unit##*/}" || return
+  done
+}
+
+# --- Media disk ---
+
+media_services() { printf '%s\n' "${!ports[@]}" | grep -vx prowlarr; }
+
+refuses_connections() {
+  local code=0
+  curl -sS -o /dev/null "$(url "$1")" 2> /dev/null || code=$?
+  ((code == 7)) # Nothing listens.
+}
+
+services_without_media_are_off() {
+  local service status
+  for service in $(media_services); do
+    wait_until 30 "$service refuses connections" refuses_connections "$service"
+  done
+  status=$(product status)
+  printf '%s\n' "$status"
+  for service in $(media_services); do
+    grep -Eq "^$service +off " <<< "$status" || fail "status does not say that $service is off"
+  done
+  grep -q 'is not mounted' <<< "$status" || fail 'status does not say that the disk is missing'
+  accepts prowlarr "$username" "$password" || fail 'Prowlarr needs no media but does not work'
+}
+
+services_return() {
+  local service
+  for service in $(media_services); do
+    wait_until 30 "$service listens" is_active "$PRODUCT-$service.socket"
+  done
+  every_service_accepts_login
+}
+
+# --- Uninstall ---
+
+media_state() {
+  cd "$media"
+  find . -printf '%p %y %m %u %g %s %n %T@\n' | sort
+  find . -type f -print0 | sort -z | xargs -0 sha256sum
+}
+
+uninstall() {
+  local before after
+  before=$(media_state)
+  [[ $(grep -c '\.mkv$' <<< "$before") -ge 4 ]] || fail 'the media folder has no videos to keep'
+  product uninstall
+  after=$(media_state)
+  diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") || fail 'uninstall changed the media'
+  check_nothing_left
+}
+
+docker_stopped() { ! is_active docker.service; }
+
+check_nothing_left() {
+  local left
+  left=$(find "$units" -name "$PRODUCT-*" ! -type d
+    systemctl --user list-units --all --plain --no-legend "$PRODUCT-*")
+  [[ -z $left ]] || fail "units left: $left"
+  [[ ! -e $HOME/.config/cdi/$PRODUCT.json ]] || fail 'the CDI file is left'
+  [[ ! -e $HOME/.local/bin/$PRODUCT ]] || fail 'the program is left'
+  wait_until 30 'the Docker daemon stops' docker_stopped
+  systemctl --user start docker.service
+  left=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$PRODUCT")
+  [[ -z $left ]] || fail "containers left: $left"
+}
+
+"$@"

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Runs the end-to-end tests in a new disposable VM and exits with an error if one fails.
+# E2E_KEEP_VM=1 leaves the VM running afterwards.
+set -euo pipefail
+
+product=projpira
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+export PROJPIRA_VM_DIR=${PROJPIRA_VM_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/projpira-vm-e2e}
+export PROJPIRA_VM_PORT=${PROJPIRA_VM_PORT:-2227}
+current='start the VM'
+
+vm() { "$root/scripts/vm.sh" "$@"; }
+
+guest() { vm ssh "PRODUCT=$product ./guest.sh $*"; }
+
+fail() {
+  printf 'e2e: %s\n' "$*" >&2
+  exit 1
+}
+
+step() {
+  local start=$SECONDS
+  current=$1
+  shift
+  printf '\n=== %s\n' "$current"
+  "$@"
+  printf -- '--- ok: %s (%d s)\n' "$current" $((SECONDS - start))
+}
+
+finish() {
+  local code=$?
+  if ((code != 0)); then
+    vm ssh journalctl --user --boot --no-pager > "$PROJPIRA_VM_DIR/journal.log" 2>&1 || true
+    printf '\nFAIL: %s; see %s\n' "$current" "$PROJPIRA_VM_DIR/journal.log"
+  else
+    printf '\nPASS: all tests in %d s\n' "$SECONDS"
+  fi
+  [[ -n ${E2E_KEEP_VM:-} ]] || vm down || true
+  exit "$code"
+}
+
+start_vm() {
+  if vm ssh true 2> /dev/null; then vm down; fi
+  vm reset
+  vm up
+  vm copy "$(nix build --no-link --print-out-paths "$root")/bin/$product" "$product"
+  vm copy "$root/test/e2e/guest.sh" guest.sh
+}
+
+# The modification times also show a file that was written and deleted again.
+mount_point() {
+  ! vm root mountpoint --quiet /mnt/media || fail 'the media disk is still mounted'
+  vm root "find /mnt/media -printf '%p %y %m %u %g %s %T@\n'"
+}
+
+expect_untouched() {
+  diff <(printf '%s\n' "$1") <(mount_point) || fail 'something wrote to the empty mount point'
+}
+
+missing_disk() {
+  local before
+  vm root umount /mnt/media
+  before=$(mount_point)
+  guest services_without_media_are_off
+  guest product up
+  guest services_without_media_are_off
+  expect_untouched "$before"
+
+  vm down
+  # The disk comes back under another name, so the system cannot find the one it mounts.
+  QEMU_OPTS='-set device.media.serial=renamed' vm up
+  guest services_without_media_are_off
+  guest product up
+  guest services_without_media_are_off
+  expect_untouched "$before"
+
+  vm root mount /dev/disk/by-id/virtio-renamed /mnt/media
+  guest services_return
+}
+
+trap finish EXIT
+step 'start a new VM' start_vm
+step 'install' guest install
+step 'auth: killed halfway, then another login' guest interrupt_auth
+step 'a: request, download, import and play a film' guest film
+step 'b: everything stops when idle' guest wait_for_sleep
+step 'b: a slow download keeps its services up' guest stay_awake
+step 'b: everything stops after the import' guest wait_for_sleep
+step 'c: missing media disk' missing_disk
+step 'd: uninstall keeps the media' guest uninstall
