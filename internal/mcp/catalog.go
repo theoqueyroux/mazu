@@ -190,10 +190,20 @@ func (s shows) open(ctx context.Context, wanted target) (title, error) {
 }
 
 func (s shows) offers(ctx context.Context, wanted title) ([]offer, error) {
+	episodes, err := s.Episodes(ctx, wanted.id, wanted.season)
+	if err != nil {
+		return nil, err
+	}
+	known := make(map[int]bool, len(episodes))
+	for _, episode := range episodes {
+		known[episode.Number] = true
+	}
 	releases, err := s.Releases(ctx, wanted.id, wanted.season)
 	var offers []offer
 	for _, release := range releases {
-		if matchesSeason(release, wanted) {
+		// Nothing can tell whether an episode that Sonarr does not know is there already.
+		unknown := slices.ContainsFunc(release.Episodes, func(n int) bool { return !known[n] })
+		if matchesSeason(release, wanted) && !unknown {
 			offers = append(offers, offer{release, release.Episodes})
 		}
 	}

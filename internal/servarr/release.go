@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/theoqueyroux/pira/internal/api"
 )
@@ -57,8 +58,12 @@ func (l *library) grab(
 	err := l.api.Do(ctx, http.MethodPost, "/release", body, nil)
 	var status *api.StatusError
 	if errors.As(err, &status) && status.Code == http.StatusNotFound {
-		if _, err := search(); err != nil {
-			return err
+		offered, searchError := search()
+		if searchError != nil {
+			return searchError
+		}
+		if !slices.ContainsFunc(offered, release.same) {
+			return errors.New("the indexer no longer offers the same release")
 		}
 		err = l.api.Do(ctx, http.MethodPost, "/release", body, nil)
 	}
@@ -66,4 +71,10 @@ func (l *library) grab(
 		return err
 	}
 	return l.runToEnd(ctx, refreshDownloads, nil)
+}
+
+// same reports whether other is still what the user agreed to.
+func (r Release) same(other Release) bool {
+	return r.GUID == other.GUID && r.IndexerID == other.IndexerID && r.Title == other.Title &&
+		r.Size == other.Size && slices.Equal(r.Episodes, other.Episodes)
 }

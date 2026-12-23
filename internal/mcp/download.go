@@ -281,7 +281,9 @@ func (s *server) start(ctx context.Context, agreed proposal) (downloadOutput, er
 		return downloadOutput{}, err
 	}
 	defer done()
+	s.grabbing.Lock()
 	running, problems := grabAll(ctx, from, agreed)
+	s.grabbing.Unlock()
 	// Also after a failure: the download may have started in spite of it.
 	if err := keepUntilImported(ctx, from.service()); err != nil {
 		problems = append(problems, "the services may stop before the download is complete; "+

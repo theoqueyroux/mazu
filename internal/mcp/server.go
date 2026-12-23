@@ -55,6 +55,7 @@ type server struct {
 	keeper    keeper
 	listings  store[target, listing]
 	proposals store[string, proposal]
+	grabbing  sync.Mutex     // Two downloads of one title must see each other in the queue.
 	starting  sync.WaitGroup // Downloads that must not be cut off half way.
 }
 

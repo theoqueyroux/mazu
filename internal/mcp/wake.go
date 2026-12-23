@@ -18,6 +18,8 @@ const (
 // linger keeps a service up between the calls of one conversation.
 const linger = 5 * time.Minute
 
+const handoverTimeout = time.Minute
+
 // keeper lets services sleep some time after their last call, or when this process ends.
 type keeper struct {
 	lifetime context.Context
@@ -79,6 +81,9 @@ func (s *server) checkListening(ctx context.Context, service string) error {
 
 // keepUntilImported hands the service to its hold unit, which outlives this process. It
 // restarts the unit, because a running one may have just decided to stop.
+// It has its own time limit, because starting the download may have used up all of ctx.
 func keepUntilImported(ctx context.Context, service string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handoverTimeout)
+	defer cancel()
 	return systemd.Run(ctx, "restart", stack.ByName(service).HoldUnit())
 }
