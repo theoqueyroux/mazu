@@ -93,11 +93,10 @@ func (c clients) wireDownloads(ctx context.Context, configuration config.Config)
 		return fmt.Errorf("set up qBittorrent: %w", err)
 	}
 	login := servarr.Login(configuration.Login)
-	setup := servarr.Setup{Login: login, QBittorrent: login}
 	keys := configuration.APIKeys
 	err := parallel(
-		func() error { return c.sonarr.Configure(ctx, setup) },
-		func() error { return c.radarr.Configure(ctx, setup) },
+		func() error { return c.sonarr.Configure(ctx, login) },
+		func() error { return c.radarr.Configure(ctx, login) },
 	)
 	if err != nil {
 		return fmt.Errorf("set up Sonarr and Radarr: %w", err)

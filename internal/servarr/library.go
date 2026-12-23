@@ -24,16 +24,10 @@ type library struct {
 	isNew         string
 }
 
-// Setup is what Sonarr and Radarr need to know about the other services.
-type Setup struct {
-	Login       Login
-	QBittorrent Login
-}
-
 // Configure sets up the login, imports, the media folder and qBittorrent. It is
 // safe to repeat. qBittorrent must be awake.
-func (l *library) Configure(ctx context.Context, setup Setup) error {
-	if err := l.setLogin(ctx, setup.Login); err != nil {
+func (l *library) Configure(ctx context.Context, login Login) error {
+	if err := l.setLogin(ctx, login); err != nil {
 		return fmt.Errorf("set the login: %w", err)
 	}
 	if err := l.merge(ctx, "/config/mediamanagement/1", map[string]any{
@@ -47,7 +41,7 @@ func (l *library) Configure(ctx context.Context, setup Setup) error {
 	if err := l.addRootFolder(ctx); err != nil {
 		return fmt.Errorf("add the folder %s: %w", l.root, err)
 	}
-	if err := l.ensure(ctx, l.qbittorrent(setup.QBittorrent)); err != nil {
+	if err := l.ensure(ctx, l.qbittorrent(login)); err != nil {
 		return fmt.Errorf("connect to qBittorrent: %w", err)
 	}
 	return nil
