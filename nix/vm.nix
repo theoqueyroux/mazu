@@ -1,5 +1,15 @@
 # Disposable headless server that the end-to-end tests install projpira on.
-{ modulesPath, ... }:
+{
+  lib,
+  modulesPath,
+  pkgs,
+  ...
+}:
+let
+  # Containers reach this address of the VM through slirp4netns. They cannot use its loopback,
+  # nor 10.0.2.15, which is inside the network that slirp4netns gives to rootless Docker.
+  fixtureAddress = "198.51.100.1";
+in
 {
   imports = [
     (modulesPath + "/virtualisation/qemu-vm.nix")
@@ -12,6 +22,17 @@
     diskSize = 20 * 1024;
     graphics = false;
     docker.rootless.enable = true;
+    emptyDiskImages = [
+      {
+        size = 10 * 1024;
+        driveConfig.deviceExtraOpts.serial = "media";
+      }
+    ];
+    fileSystems."/mnt/media" = {
+      device = "/dev/disk/by-id/virtio-media";
+      fsType = "ext4";
+      autoFormat = true;
+    };
   };
 
   networking.hostName = "projpira-vm";
@@ -19,6 +40,35 @@
     isNormalUser = true;
     linger = true;
     hashedPassword = "";
+  };
+
+  # Runs at boot, after the disk is mounted, so it never writes to the empty mount point.
+  systemd.tmpfiles.settings.media."/mnt/media/projpira".d = {
+    user = "tester";
+    group = "users";
+    mode = "0755";
+  };
+
+  networking.interfaces.lo.ipv4.addresses = [
+    {
+      address = fixtureAddress;
+      prefixLength = 32;
+    }
+  ];
+  systemd.services.fixture = {
+    description = "Test indexer, tracker and seeder";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    serviceConfig = {
+      ExecStart = toString [
+        (lib.getExe (pkgs.callPackage ./fixture.nix { }))
+        "-http ${fixtureAddress}:8000"
+        "-peer ${fixtureAddress}:6881"
+        "-video ${pkgs.callPackage ./fixture-video.nix { }}"
+      ];
+      DynamicUser = true;
+    };
   };
 
   # The VM holds nothing and SSH is forwarded to the host's loopback only.
