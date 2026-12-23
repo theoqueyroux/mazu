@@ -38,6 +38,14 @@ var networkSettings = map[string]any{
 	"AutoDiscovery": false,
 }
 
+// serverSettings make a new video show up in seconds instead of a minute and a half: the first
+// waits after a change in the library, the second before open pages hear of it. Imports are
+// hardlinks, so no file is still growing by then.
+var serverSettings = map[string]any{
+	"LibraryMonitorDelay":   5.0,
+	"LibraryUpdateDuration": 5.0,
+}
+
 // taskTriggers replaces when Jellyfin runs its own tasks, by task key. The server sleeps when
 // unused, so it scans as it wakes, and it fetches no plugin updates.
 var taskTriggers = map[string][]any{
@@ -48,8 +56,12 @@ var taskTriggers = map[string][]any{
 // Configure applies pira's settings. It leaves alone the options of libraries that exist,
 // and it writes nothing when the server already matches.
 func (c *Client) Configure(ctx context.Context) error {
-	if err := c.configureNetwork(ctx); err != nil {
+	const path = "/System/Configuration"
+	if err := c.change(ctx, path+"/network", networkSettings); err != nil {
 		return fmt.Errorf("configure Jellyfin's network: %w", err)
+	}
+	if err := c.change(ctx, path, serverSettings); err != nil {
+		return fmt.Errorf("configure Jellyfin: %w", err)
 	}
 	if err := c.configureTasks(ctx); err != nil {
 		return fmt.Errorf("configure Jellyfin's scheduled tasks: %w", err)
@@ -60,14 +72,14 @@ func (c *Client) Configure(ctx context.Context) error {
 	return nil
 }
 
-func (c *Client) configureNetwork(ctx context.Context) error {
-	const path = "/System/Configuration/network"
+// change keeps the settings at path that wanted does not name.
+func (c *Client) change(ctx context.Context, path string, wanted map[string]any) error {
 	var settings map[string]any
 	if err := c.api.Get(ctx, path, &settings); err != nil {
 		return err
 	}
 	changed := false
-	for name, value := range networkSettings {
+	for name, value := range wanted {
 		if !reflect.DeepEqual(settings[name], value) {
 			settings[name], changed = value, true
 		}

@@ -50,7 +50,8 @@
 - A held back or blocked queue item counts as idle; a stalled download counts as busy.
 - Jellyfin's wizard runs once in a container without a network; the server refuses to start before.
 - Jellyfin's official image runs unprivileged; a wrapper skips an ffmpeg probe that takes 1.5 s.
-- Jellyfin scans as it wakes and watches the library while awake, so nothing has to notify it.
+- Jellyfin scans as it wakes and watches the library while awake, so nothing has to notify it. It
+  waits 5 seconds after a change instead of 60, as imports are hardlinks and complete at once.
 - Jellyfin trusts no proxy headers; a paused film keeps it up for 30 minutes.
 - `install` asks for the login, also to change it; without a terminal it generates one. It first
   finishes an interrupted change, since only some services may have the new login.
