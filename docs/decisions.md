@@ -111,7 +111,8 @@
   with what they took the last time. If they said everything, it downloads without a form.
 - If nothing fits the user's limits, the form offers what is outside them and says why.
 - A title enters the library before the search, unmonitored, as Radarr and Sonarr search for nothing
-  else. It leaves again if the user declines the form or nothing can be downloaded.
+  else. It leaves again if the user declines the form or nothing can be downloaded, unless another
+  season of the series is there, on its way or still proposed.
 - Radarr and Sonarr search, filter and rank; mazu only takes the first release with the quality and
   audio that the user chose. For that search the title has a profile that accepts every quality.
 - A choice of subtitles is a tag on the title, which Bazarr follows by itself after the import.

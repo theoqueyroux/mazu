@@ -45,6 +45,8 @@ type catalog interface {
 	offers(ctx context.Context, wanted title) ([]offer, error)
 	// taken says for each episode why no release may bring it.
 	taken(ctx context.Context, wanted title) (map[int]string, error)
+	// needed reports whether anything of the title is there or on its way, in any season.
+	needed(ctx context.Context, titleID int) (bool, error)
 	grab(ctx context.Context, wanted title, chosen offer) error
 
 	// AcceptAnyQuality lets a search rate all of them, until restore is called.
@@ -122,6 +124,11 @@ func (f films) taken(ctx context.Context, wanted title) (map[int]string, error) 
 		}
 	}
 	return nil, nil
+}
+
+func (f films) needed(ctx context.Context, titleID int) (bool, error) {
+	taken, err := f.taken(ctx, title{id: titleID})
+	return len(taken) > 0, err
 }
 
 func (f films) grab(ctx context.Context, wanted title, chosen offer) error {
@@ -224,6 +231,33 @@ func (s shows) taken(ctx context.Context, wanted title) (map[int]string, error) 
 		}
 	}
 	return taken, nil
+}
+
+func (s shows) needed(ctx context.Context, titleID int) (bool, error) {
+	// The queue is read first: a download that leaves it meanwhile shows up as a file.
+	queue, err := s.FreshQueue(ctx)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(queue, func(item servarr.QueueItem) bool {
+		return item.SeriesID == titleID
+	}) {
+		return true, nil
+	}
+	show, err := s.Series(ctx, titleID)
+	if err != nil {
+		return false, err
+	}
+	for _, season := range seasonNumbers(show) {
+		episodes, err := s.Episodes(ctx, titleID, season)
+		if err != nil {
+			return false, err
+		}
+		if slices.ContainsFunc(episodes, func(e servarr.Episode) bool { return e.HasFile }) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s shows) grab(ctx context.Context, wanted title, chosen offer) error {

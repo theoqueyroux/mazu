@@ -274,11 +274,11 @@ func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, 
 	return nil, false, err
 }
 
-// withdraw forgets a proposal, and the title if only this proposal needed it. Radarr and Sonarr
-// can only search for what is in their library.
+// withdraw forgets a proposal, and the title if only this proposal needed it: other seasons of a
+// series may be there. Radarr and Sonarr can only search for what is in their library.
 func (s *server) withdraw(ctx context.Context, refused proposal) {
 	s.proposals.Delete(refused.id)
-	if !refused.title.added {
+	if !refused.title.added || s.proposesOtherSeason(refused) {
 		return
 	}
 	from := s.catalogs[refused.wanted.kind]
@@ -289,10 +289,22 @@ func (s *server) withdraw(ctx context.Context, refused proposal) {
 	defer done()
 	s.grabbing.Lock()
 	defer s.grabbing.Unlock()
-	if taken, err := from.taken(ctx, refused.title); err == nil && len(taken) == 0 {
+	if needed, err := from.needed(ctx, refused.title.id); err == nil && !needed {
 		s.listings.Delete(refused.wanted)
 		from.Forget(ctx, refused.title.id) // The same goes for a failure here.
 	}
+}
+
+// proposesOtherSeason reports whether the user can still agree to another season of the series.
+func (s *server) proposesOtherSeason(refused proposal) bool {
+	found := false
+	s.proposals.Range(func(_, value any) bool {
+		other := value.(proposal).wanted
+		found = other.kind == refused.wanted.kind && other.id == refused.wanted.id &&
+			other.season != refused.wanted.season
+		return !found
+	})
+	return found
 }
 
 // checkFree refuses what is there already: an import would delete the video it replaces.
