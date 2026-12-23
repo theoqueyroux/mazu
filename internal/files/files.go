@@ -10,7 +10,8 @@ import (
 	"path/filepath"
 )
 
-// Write replaces path atomically, and leaves its content alone when it already matches.
+// Write replaces path atomically, also when the machine loses power, and leaves its content
+// alone when it already matches.
 func Write(path string, content []byte, mode fs.FileMode) error {
 	current, err := os.ReadFile(path)
 	if err == nil && bytes.Equal(current, content) {
@@ -23,10 +24,31 @@ func Write(path string, content []byte, mode fs.FileMode) error {
 		return err
 	}
 	temporary := path + ".new"
-	if err := os.WriteFile(temporary, content, mode); err != nil {
+	if err := create(temporary, content, mode); err != nil {
 		return err
 	}
-	return os.Rename(temporary, path)
+	return Rename(temporary, path)
+}
+
+func create(path string, content []byte, mode fs.FileMode) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(content)
+	return errors.Join(err, file.Sync(), file.Close())
+}
+
+// Rename moves a file or directory and returns once the disk has the new name.
+func Rename(from, to string) error {
+	if err := os.Rename(from, to); err != nil {
+		return err
+	}
+	directory, err := os.Open(filepath.Dir(to))
+	if err != nil {
+		return err
+	}
+	return errors.Join(directory.Sync(), directory.Close())
 }
 
 // Remove deletes files and ignores those that do not exist.
