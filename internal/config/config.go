@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 
 	"github.com/theoqueyroux/projpira/internal/files"
+	"github.com/theoqueyroux/projpira/internal/tailscale"
 )
 
 // defaultUsername is the account of every service until the user chooses one.
@@ -30,6 +31,10 @@ type Config struct {
 	PreviousLogin *Login
 	// JellyfinKey is made by Jellyfin itself, which accepts no other.
 	JellyfinKey string
+	// Tailnet has no ports when projpira publishes nothing there.
+	Tailnet tailscale.Published
+	// LANAddress is where Jellyfin listens for the local network, if anywhere.
+	LANAddress string
 }
 
 // Store reads and writes the configuration in one directory.

@@ -23,6 +23,13 @@
 - qBittorrent bans an address for a minute after 20 wrong logins, not an hour after 5, because
   every visitor shares one address with projpira itself.
 - qBittorrent publishes no peer port, so it only connects outwards and nothing faces the network.
+- Tailnet rules go through the Tailscale CLI, whose own API has no stability promise.
+- Only a serve rule that is saved as ours and still points where projpira put it is removed.
+- An uninstall forgets the tailnet and LAN choices: installing again starts on loopback only.
+- Jellyfin listens on the one private address that leads to the router, not on all of them,
+  which would include VPNs and public networks; `FreeBind` opens it before the network is up.
+- qBittorrent checks the host name and port of each request, so it learns its tailnet name, and
+  an SSH tunnel to it has to use the same local port.
 - API keys reach containers through `secrets/<service>.env` (0600), named by the Compose file.
   `docker inspect` shows them, to nobody but the user, who can read the files anyway.
 - Sonarr, Radarr and Bazarr run as container root, which is the host user: they own the media.

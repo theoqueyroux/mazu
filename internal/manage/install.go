@@ -19,7 +19,11 @@ import (
 )
 
 // InstallOptions are the choices the user makes on the command line.
-type InstallOptions struct{ Media string }
+type InstallOptions struct {
+	Media string
+	// Tailscale and LAN are nil to keep the saved choice.
+	Tailscale, LAN *bool
+}
 
 // Install checks the host, writes every file, downloads the images, wires the services
 // together and starts listening. Running it again repairs an installation.
@@ -27,7 +31,14 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := host.Check(ctx); err != nil {
 		return err
 	}
-	configuration, err := m.configure(ctx, options)
+	plan, err := m.planAccess(ctx, options)
+	if err != nil {
+		return err
+	}
+	if _, err := m.configure(ctx, options); err != nil {
+		return err
+	}
+	configuration, err := m.closeAccess(ctx, plan)
 	if err != nil {
 		return err
 	}
@@ -38,11 +49,14 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	if err := m.whileHolding(ctx, func() error {
-		return m.setUpServices(ctx, configuration)
+		return m.setUpServices(ctx, configuration, plan)
 	}, stack.DockerUnit); err != nil {
 		return err
 	}
 	if err := m.Up(ctx); err != nil {
+		return err
+	}
+	if err := m.openAccess(ctx, plan); err != nil {
 		return err
 	}
 	fmt.Fprintf(m.out, "\nLog in to every service as %s; the password is in %s\n"+
@@ -51,7 +65,9 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	return m.Status(ctx)
 }
 
-func (m *Manager) setUpServices(ctx context.Context, configuration config.Config) error {
+func (m *Manager) setUpServices(
+	ctx context.Context, configuration config.Config, plan access,
+) error {
 	fmt.Fprintln(m.out, "Downloading the services...")
 	if err := m.compose(ctx, nil, "pull"); err != nil {
 		return err
@@ -62,7 +78,10 @@ func (m *Manager) setUpServices(ctx context.Context, configuration config.Config
 	}
 	fmt.Fprintln(m.out, "Connecting the services to each other...")
 	return m.whileHolding(ctx, func() error {
-		return m.wire(ctx, configuration)
+		if err := m.wire(ctx, configuration); err != nil {
+			return err
+		}
+		return m.prepareAccess(ctx, plan)
 	}, serviceUnits()...)
 }
 
@@ -147,7 +166,7 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 	if err := files.Write(m.paths.mounts, mounts, 0o644); err != nil {
 		return err
 	}
-	units, err := m.units(ctx, configuration.Media)
+	units, err := m.units(ctx, configuration)
 	if err != nil {
 		return err
 	}
@@ -171,7 +190,9 @@ func (m *Manager) installBinary() error {
 	return files.Write(m.paths.binary, content, 0o755)
 }
 
-func (m *Manager) units(ctx context.Context, mediaPath string) (map[string][]byte, error) {
+func (m *Manager) units(
+	ctx context.Context, configuration config.Config,
+) (map[string][]byte, error) {
 	proxy, err := host.SocketProxy()
 	if err != nil {
 		return nil, err
@@ -180,7 +201,7 @@ func (m *Manager) units(ctx context.Context, mediaPath string) (map[string][]byt
 	if err != nil {
 		return nil, err
 	}
-	point, err := media.MountPoint(mediaPath)
+	point, err := media.MountPoint(configuration.Media)
 	if err != nil {
 		return nil, err
 	}
@@ -194,5 +215,6 @@ func (m *Manager) units(ctx context.Context, mediaPath string) (map[string][]byt
 		Compose:     strings.Join(compose, " "),
 		SocketProxy: proxy,
 		MediaMount:  mount,
+		LANAddress:  configuration.LANAddress,
 	})
 }

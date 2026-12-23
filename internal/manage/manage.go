@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/theoqueyroux/projpira/internal/config"
 	"github.com/theoqueyroux/projpira/internal/docker"
@@ -84,6 +83,9 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if _, err := m.store.Load(); err != nil {
 		return err
 	}
+	if err := m.forgetAccess(ctx); err != nil {
+		return err
+	}
 	if err := m.Down(ctx); err != nil {
 		return err
 	}
@@ -151,13 +153,7 @@ func (m *Manager) Status(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	table := tabwriter.NewWriter(m.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "SERVICE\tSTATE\tADDRESS")
-	for i, s := range stack.Services {
-		state := stateOf(units[2*i], units[2*i+1])
-		fmt.Fprintf(table, "%s\t%s\thttp://127.0.0.1:%d\n", s.Name, state, s.Port)
-	}
-	if err := table.Flush(); err != nil {
+	if err := m.printServices(configuration, units); err != nil {
 		return err
 	}
 	if err := media.CheckMounted(configuration.Media); err != nil {

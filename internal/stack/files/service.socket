@@ -7,6 +7,11 @@ After={{.MediaMount}}
 
 [Socket]
 ListenStream=127.0.0.1:{{.Service.Port}}
+{{- if and .LANAddress (eq .Service.Name "jellyfin")}}
+ListenStream={{.LANAddress}}:{{.Service.Port}}
+# The network may come up later.
+FreeBind=yes
+{{- end}}
 Service=projpira-{{.Service.Name}}-proxy.service
 # Drops waiting connections when a start fails, or they would trigger it until systemd gives up.
 FlushPending=yes

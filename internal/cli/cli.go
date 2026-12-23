@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 
 	"github.com/theoqueyroux/projpira/internal/manage"
 )
@@ -14,6 +15,9 @@ import (
 const usage = `Usage: projpira <command>
 
   install    set up every service: install [--media <path>]
+             --tailscale  publish every service on your tailnet
+             --lan        open Jellyfin to your local network
+             A rerun keeps both; --tailscale=false and --lan=false turn them off.
   auth       choose the user name and password of every service
   up         listen for connections and start services on demand
   down       stop every service and stop listening
@@ -68,6 +72,9 @@ func install(ctx context.Context, manager *manage.Manager, args []string) error 
 	var options manage.InstallOptions
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	flags.StringVar(&options.Media, "media", "", "directory for downloads and videos")
+	flags.BoolFunc("tailscale", "publish every service on your tailnet",
+		choice(&options.Tailscale))
+	flags.BoolFunc("lan", "open Jellyfin to your local network", choice(&options.LAN))
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -75,4 +82,13 @@ func install(ctx context.Context, manager *manage.Manager, args []string) error 
 		return fmt.Errorf("install: unexpected argument %q", flags.Arg(0))
 	}
 	return manager.Install(ctx, options)
+}
+
+// choice stores a flag that was given, so that nil means it was not.
+func choice(target **bool) func(string) error {
+	return func(text string) error {
+		value, err := strconv.ParseBool(text)
+		*target = &value
+		return err
+	}
 }

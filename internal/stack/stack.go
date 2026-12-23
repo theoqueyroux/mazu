@@ -77,6 +77,8 @@ type Host struct {
 	Compose     string
 	SocketProxy string
 	MediaMount  string
+	// LANAddress is where Jellyfin also listens, unless it is empty.
+	LANAddress string
 }
 
 // ComposeFile returns the Compose file that defines every service.
