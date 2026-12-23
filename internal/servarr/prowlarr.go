@@ -29,6 +29,12 @@ func (p *Prowlarr) Configure(ctx context.Context, login Login, sonarrKey, radarr
 	return nil
 }
 
+// SyncIndexers gives Sonarr and Radarr the indexers that changed while they were asleep.
+// Prowlarr only does so by itself at the moment of the change.
+func (p *Prowlarr) SyncIndexers(ctx context.Context) error {
+	return p.runToEnd(ctx, "ApplicationIndexerSync", map[string]any{"forceSync": true})
+}
+
 func application(name, address, key string) provider {
 	return provider{
 		path:           "/applications",

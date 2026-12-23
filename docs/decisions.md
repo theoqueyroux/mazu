@@ -43,3 +43,5 @@
 - `projpira mcp` uses the official MCP Go SDK, 2.4 MB for both protocol eras and elicitation.
 - MCP downloads never monitor a title: Sonarr and Radarr would download more without asking.
 - MCP refuses to download what the library has, because an import deletes the video it replaces.
+- Prowlarr shares its indexers again each time Sonarr or Radarr wakes: it only does so by itself
+  when an indexer changes, and they are asleep by then.

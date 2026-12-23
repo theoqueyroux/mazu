@@ -137,8 +137,10 @@ func (s *server) checkIndexers(ctx context.Context, from catalog) error {
 			"the user has to add one in Prowlarr, at " + address("prowlarr") +
 			" or at the other addresses that status lists")
 	}
-	return problem(fmt.Sprintf("Prowlarr has indexers but %s does not know them yet; "+
-		"run `projpira install` on the server again, which connects them", from.service()))
+	if err := s.Prowlarr.SyncIndexers(ctx); err != nil {
+		return failed("prowlarr", "share its indexers", err)
+	}
+	return nil
 }
 
 func describeAll(offers []offer) []release {

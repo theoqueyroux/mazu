@@ -24,6 +24,7 @@ func (m *Manager) Run(ctx context.Context, service string) error {
 	if err := systemd.NotifyReady(); err != nil {
 		return err
 	}
+	go m.syncIndexers(ctx, service)
 	code, err := docker.NewClient().WaitForExit(ctx, stack.Project, service)
 	if ctx.Err() != nil {
 		return nil
@@ -32,6 +33,17 @@ func (m *Manager) Run(ctx context.Context, service string) error {
 		return err
 	}
 	return fmt.Errorf("%s exited on its own with code %d", service, code)
+}
+
+// syncIndexers must not keep service from running, since it can work with the indexers it has.
+func (m *Manager) syncIndexers(ctx context.Context, service string) {
+	clients, err := m.clients()
+	if err == nil {
+		err = clients.syncIndexers(ctx, service)
+	}
+	if err != nil && ctx.Err() == nil {
+		fmt.Fprintf(m.out, "%s may miss new indexers: %v\n", service, err)
+	}
 }
 
 // checkMedia catches what the mount unit cannot see, such as another disk in the same place.

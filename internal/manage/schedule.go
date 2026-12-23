@@ -56,6 +56,9 @@ func (m *Manager) Check(ctx context.Context, service string) error {
 	if !ok {
 		return fmt.Errorf("%s has nothing to look for", service)
 	}
+	if err := clients.syncIndexers(ctx, service); err != nil {
+		return err
+	}
 	return checker.Check(ctx)
 }
 

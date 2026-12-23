@@ -86,3 +86,11 @@ func (c clients) withDownloads(
 	}
 	return own(ctx)
 }
+
+// syncIndexers does nothing for the services that search no indexers.
+func (c clients) syncIndexers(ctx context.Context, service string) error {
+	if service != "sonarr" && service != "radarr" {
+		return nil
+	}
+	return c.prowlarr.SyncIndexers(ctx)
+}
