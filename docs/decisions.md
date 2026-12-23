@@ -19,6 +19,10 @@
   another disk. pira creates markers but never writes to a file that exists.
 - Only `install` restores a missing marker, and only in the same place of the filesystem whose UUID
   the first install recorded, so an empty mount point is never taken for an emptied directory.
+- `install` creates a missing media directory only after the user saw on which disk it would be, or
+  where the recorded location proves it. Without a terminal it prints the command instead.
+- `install.sh` only downloads, compares the checksum and starts `pira install`, which asks and
+  checks everything. The checksum comes from the same place: it finds damage, not a forgery.
 - When the last connection ends, a hold unit keeps the service up until it reports being idle.
 - One account and one generated password serve every service; both stay in a file of mode 0600.
 - Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.
