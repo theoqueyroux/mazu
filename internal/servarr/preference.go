@@ -87,7 +87,7 @@ func (r *Radarr) Prefer(ctx context.Context, p Preference) error {
 	if err := r.merge(ctx, indexerOptions, limit); err != nil {
 		return err
 	}
-	return r.saveProfiles(ctx, p)
+	return r.saveProfiles(ctx, p, true)
 }
 
 // AddPreference is Prefer for the first time only: it leaves what the user changed since.
@@ -103,17 +103,17 @@ func (r *Radarr) AddPreference(ctx context.Context, p Preference) error {
 	if profile == nil && options.MaximumSize == 0 {
 		return r.Prefer(ctx, p)
 	}
-	return r.addProfiles(ctx, p)
+	return r.saveProfiles(ctx, p, false)
 }
 
 // Prefer makes Sonarr follow p for the titles that use mazu's profile.
 func (s *Sonarr) Prefer(ctx context.Context, p Preference) error {
-	return s.saveProfiles(ctx, p)
+	return s.saveProfiles(ctx, p, true)
 }
 
 // AddPreference is Prefer for the first time only: it leaves what the user changed since.
 func (s *Sonarr) AddPreference(ctx context.Context, p Preference) error {
-	return s.addProfiles(ctx, p)
+	return s.saveProfiles(ctx, p, false)
 }
 
 // NewTitleProfile returns the profile for a new title: mazu's, unless the user deleted it.
@@ -232,8 +232,8 @@ func (l *library) findProfile(
 	return nil, nil
 }
 
-// addProfiles creates those that are missing.
-func (l *library) addProfiles(ctx context.Context, p Preference) error {
+// saveProfiles creates those that are missing, and changes the others only with overwrite.
+func (l *library) saveProfiles(ctx context.Context, p Preference, overwrite bool) error {
 	usual, err := l.findProfile(ctx, isUsual)
 	if err != nil {
 		return err
@@ -242,31 +242,15 @@ func (l *library) addProfiles(ctx context.Context, p Preference) error {
 	if err != nil {
 		return err
 	}
-	if usual == nil {
-		if err := l.saveUsual(ctx, nil, p); err != nil {
+	if overwrite || usual == nil {
+		if err := l.saveUsual(ctx, usual, p); err != nil {
 			return err
 		}
 	}
-	if choice == nil {
-		return l.saveChoice(ctx, nil, p)
+	if overwrite || choice == nil {
+		return l.saveChoice(ctx, choice, p)
 	}
 	return nil
-}
-
-// saveProfiles creates or changes both.
-func (l *library) saveProfiles(ctx context.Context, p Preference) error {
-	usual, err := l.findProfile(ctx, isUsual)
-	if err != nil {
-		return err
-	}
-	choice, err := l.findProfile(ctx, isChoice)
-	if err != nil {
-		return err
-	}
-	if err := l.saveUsual(ctx, usual, p); err != nil {
-		return err
-	}
-	return l.saveChoice(ctx, choice, p)
 }
 
 // saveUsual saves the profile for new titles. Its name starts with a digit, so the pages for new
