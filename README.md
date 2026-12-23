@@ -85,7 +85,8 @@ audio and subtitles, unless your request already said all three. No tool deletes
 
 Services listen on loopback only. Use an SSH tunnel, or run `pira install` with:
 
-- `--tailscale` to publish Jellyfin on your tailnet
+- `--tailscale` to publish Jellyfin on your tailnet, and `--requests` with it for Radarr and Sonarr,
+  to request titles without an AI assistant
 - `--lan` to open Jellyfin to the local network
 
 ## Limits

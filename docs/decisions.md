@@ -40,6 +40,7 @@
 - Jellyfin listens on the one private address that leads to the router, not on all of them,
   which would include VPNs and public networks; `FreeBind` opens it before the network is up.
 - `--tailscale` publishes only Jellyfin: requests and indexers go through MCP or the command line.
+  `--requests`, or a yes to the question that `install` asks once, adds Radarr and Sonarr.
   The others stay behind an SSH tunnel, qBittorrent's on the same local port. `install` takes back
   the rule that earlier versions made for Prowlarr, or prints the command where it may not.
 - API keys reach containers through `secrets/<service>.env` (0600), named by the Compose file.

@@ -42,6 +42,8 @@ type Config struct {
 	JellyfinKey string
 	// Tailnet has no ports when pira publishes nothing there.
 	Tailnet tailscale.Published
+	// TailnetRequests adds Radarr and Sonarr there. It is nil until the user decides.
+	TailnetRequests *bool
 	// LANAddress is where Jellyfin listens for the local network, if anywhere.
 	LANAddress string
 	// Preference is what Radarr and Sonarr may pick for new titles.
@@ -49,6 +51,9 @@ type Config struct {
 	// LastChoice is what MCP offers first for the next title.
 	LastChoice servarr.Choice
 }
+
+// OpensRequests reports whether Radarr and Sonarr belong on the tailnet, if anything does.
+func (c Config) OpensRequests() bool { return c.TailnetRequests != nil && *c.TailnetRequests }
 
 // Store reads and writes the configuration in one directory.
 type Store struct{ Directory string }

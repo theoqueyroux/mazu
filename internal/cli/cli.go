@@ -19,9 +19,10 @@ const usage = `Usage: pira <command>
 
   install    set up every service and choose its login: install [--media <path>]
              --tailscale  publish Jellyfin on your tailnet
+             --requests   with it, also Radarr and Sonarr, to use pira without AI
              --lan        open Jellyfin to your local network
-             A rerun repairs, changes the login and keeps both options;
-             --tailscale=false and --lan=false turn them off.
+             A rerun repairs, changes the login and keeps these options;
+             =false after one turns it off, such as --lan=false.
   update     move every service to its newest version
   up         listen for connections and start services on demand
   down       stop every service and stop listening
@@ -99,6 +100,8 @@ func install(ctx context.Context, manager *manage.Manager, args []string) error 
 	flags.StringVar(&options.Media, "media", "", "directory for downloads and videos")
 	flags.BoolFunc("tailscale", "publish Jellyfin on your tailnet",
 		choice(&options.Tailscale))
+	flags.BoolFunc("requests", "with --tailscale, publish Radarr and Sonarr too",
+		choice(&options.Requests))
 	flags.BoolFunc("lan", "open Jellyfin to your local network", choice(&options.LAN))
 	if err := flags.Parse(args); err != nil {
 		return err

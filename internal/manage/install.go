@@ -21,8 +21,8 @@ import (
 // InstallOptions are the choices the user makes on the command line.
 type InstallOptions struct {
 	Media string
-	// Tailscale and LAN are nil to keep the saved choice.
-	Tailscale, LAN *bool
+	// These are nil to keep the saved choice. Requests adds Radarr and Sonarr to Tailscale.
+	Tailscale, Requests, LAN *bool
 }
 
 // Install checks the host, writes every file, downloads the images, wires the services
@@ -84,7 +84,7 @@ func (m *Manager) finish(ctx context.Context, hasIndexer bool, remaining string)
 	if configuration.Login.MayBeGenerated() {
 		fmt.Fprintf(m.out, "The password is in %s\n", m.store.PasswordFile())
 	}
-	fmt.Fprintf(m.out, "\n%s\n", m.nextSteps(hasIndexer))
+	fmt.Fprintf(m.out, "\n%s\n", m.nextSteps(ctx, hasIndexer, configuration.OpensRequests()))
 	if err := m.Status(ctx); err != nil {
 		return err
 	}
@@ -92,7 +92,13 @@ func (m *Manager) finish(ctx context.Context, hasIndexer bool, remaining string)
 	return err
 }
 
-func (m *Manager) nextSteps(hasIndexer bool) string {
+func (m *Manager) nextSteps(ctx context.Context, hasIndexer, opensRequests bool) string {
+	pages := " Radarr for films and Sonarr for series."
+	tailnet, _ := servedOnTailnet(ctx) // Without an answer, only the addresses are missing.
+	radarr, sonarr := tailnet[stack.ByName("radarr").Port], tailnet[stack.ByName("sonarr").Port]
+	if opensRequests && radarr != "" && sonarr != "" {
+		pages = fmt.Sprintf("\n  Radarr for films:   %s\n  Sonarr for series:  %s", radarr, sonarr)
+	}
 	request, byHand := "download a film or a series", ""
 	if !hasIndexer {
 		request = "add an indexer and " + request
@@ -103,8 +109,8 @@ func (m *Manager) nextSteps(hasIndexer bool) string {
 		"  codex mcp add pira -- %[1]s mcp\n"+
 		"From another machine, put `ssh <server>` before the path.\n\n"+
 		"Then, in a new chat, ask it to %s.\nWatch in Jellyfin.\n\n"+
-		"Without an assistant: %suse Radarr and Sonarr.\n",
-		m.paths.binary, request, byHand)
+		"Without an assistant: %suse%s\n",
+		m.paths.binary, request, byHand, pages)
 }
 
 // command is what the user types to run pira, which many systems do not find by its name.

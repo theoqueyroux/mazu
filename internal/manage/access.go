@@ -1,6 +1,7 @@
 package manage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,14 +21,23 @@ type access struct {
 	lanAddress string
 	// tailnetProblem is why nothing can be published there now, although the user wants it.
 	tailnetProblem error
+	// requests is whether Radarr and Sonarr go there too, or nil if the user never decided.
+	requests *bool
 }
 
-// tailnetPorts has the service to watch with. The others take requests and indexers through MCP,
-// and stay behind an SSH tunnel.
-func tailnetPorts() []int { return []int{stack.ByName("jellyfin").Port} }
+func (a access) isPrivate() bool { return !a.usesTailnet() && a.lanAddress == "" }
 
-// retiredPorts are those that earlier versions published as well.
-func retiredPorts() []int { return []int{stack.ByName("prowlarr").Port} }
+func (a access) usesTailnet() bool { return a.tailnetName != "" || a.tailnetProblem != nil }
+
+// tailnetPorts has the service to watch with and, for people who use no MCP, those that take
+// requests. The others stay behind an SSH tunnel.
+func tailnetPorts(requests bool) []int {
+	ports := []int{stack.ByName("jellyfin").Port}
+	if requests {
+		ports = append(ports, stack.ByName("radarr").Port, stack.ByName("sonarr").Port)
+	}
+	return ports
+}
 
 // planAccess checks that what the user asks for is possible, and changes nothing. A flag that
 // is not given keeps the saved choice. The services work without the tailnet, so a problem there
@@ -37,11 +47,13 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 	if err != nil && !errors.Is(err, config.ErrNotInstalled) {
 		return access{}, err
 	}
-	var plan access
-	if choose(options.Tailscale, len(saved.Tailnet.Ports) > 0) {
-		published, problem := tailscale.Check(
-			ctx, saved.Tailnet, tailnetPorts())
-		plan.tailnetName, plan.tailnetProblem = published.Name, problem
+	plan := access{requests: cmp.Or(options.Requests, saved.TailnetRequests)}
+	if choose(options.Tailscale, saved.Tailnet.Name != "") {
+		if err := m.planTailnet(ctx, saved, &plan); err != nil {
+			return access{}, err
+		}
+	} else if choose(options.Requests, false) {
+		return access{}, errors.New("--requests only works together with --tailscale")
 	}
 	if choose(options.LAN, saved.LANAddress != "") {
 		plan.lanAddress, err = findLANAddress()
@@ -51,6 +63,27 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 		}
 	}
 	return plan, nil
+}
+
+// planTailnet asks about Radarr and Sonarr once, and only if something can be published at all.
+func (m *Manager) planTailnet(ctx context.Context, saved config.Config, plan *access) error {
+	check := func() {
+		published, problem := tailscale.Check(
+			ctx, saved.Tailnet, tailnetPorts(choose(plan.requests, false)))
+		plan.tailnetName, plan.tailnetProblem = published.Name, problem
+	}
+	check()
+	if plan.requests != nil || plan.tailnetProblem != nil || !isTerminal() {
+		return nil
+	}
+	agreed, err := m.agree(ctx, "Also open Radarr and Sonarr on your tailnet, to request titles "+
+		"without an\nAI assistant? [y/N] ")
+	if err != nil {
+		return err
+	}
+	plan.requests = &agreed
+	check()
+	return nil
 }
 
 func choose(flag *bool, saved bool) bool {
@@ -63,7 +96,10 @@ func choose(flag *bool, saved bool) bool {
 // closeAccess ends what the plan no longer has, before anything else can fail, and returns what is
 // left of the configuration.
 func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, error) {
-	if plan.tailnetName == "" && plan.tailnetProblem == nil {
+	if err := m.saveRequests(plan.requests); err != nil {
+		return config.Config{}, err
+	}
+	if !plan.usesTailnet() {
 		if err := m.withdraw(ctx); err != nil {
 			return config.Config{}, fmt.Errorf("stop publishing on the tailnet: %w", err)
 		}
@@ -78,28 +114,38 @@ func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, 
 	return m.store.Load()
 }
 
-// retirePorts takes back the rules that earlier versions made. Tailscale can refuse that, which
-// stillPublished tells the user, or give no answer, and then the next install tries again.
+func (m *Manager) saveRequests(requests *bool) error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	configuration.TailnetRequests = requests
+	return m.store.Save(configuration)
+}
+
+// retirePorts takes back the rules that pira made and no longer wants. The ports stay saved where
+// Tailscale refuses or gives no answer: stillPublished tells the user, and the next install tries
+// again.
 func (m *Manager) retirePorts(ctx context.Context) error {
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
 	}
 	retired := configuration.Tailnet
-	retired.Ports = nil
-	for _, port := range configuration.Tailnet.Ports {
-		if slices.Contains(retiredPorts(), port) {
-			retired.Ports = append(retired.Ports, port)
-		}
-	}
-	_, err = tailscale.Withdraw(ctx, retired)
-	if _, refused := errors.AsType[*tailscale.RootOnly](err); err != nil && !refused {
+	retired.Ports = unwantedPorts(configuration)
+	if _, err := tailscale.Withdraw(ctx, retired); err != nil {
 		return nil
 	}
-	configuration.Tailnet.Ports = slices.DeleteFunc(configuration.Tailnet.Ports, func(port int) bool {
-		return slices.Contains(retired.Ports, port)
-	})
+	configuration.Tailnet.Ports = slices.DeleteFunc(configuration.Tailnet.Ports,
+		func(port int) bool { return slices.Contains(retired.Ports, port) })
 	return m.store.Save(configuration)
+}
+
+// unwantedPorts are those with a rule of pira that the user or this version no longer wants.
+func unwantedPorts(configuration config.Config) []int {
+	wanted := tailnetPorts(configuration.OpensRequests())
+	return slices.DeleteFunc(slices.Clone(configuration.Tailnet.Ports),
+		func(port int) bool { return slices.Contains(wanted, port) })
 }
 
 // stillPublished returns how the user removes what retirePorts could not, or "".
@@ -108,18 +154,21 @@ func (m *Manager) stillPublished(ctx context.Context) string {
 	if err != nil {
 		return ""
 	}
-	commands := tailscale.MadeByHand(ctx, configuration.Tailnet, retiredPorts())
+	// Earlier versions published Prowlarr too, not always with a record of it.
+	ports := append(unwantedPorts(configuration), stack.ByName("prowlarr").Port)
+	slices.Sort(ports)
+	commands := tailscale.MadeByHand(ctx, tailscale.Published{}, slices.Compact(ports))
 	if commands == "" {
 		return ""
 	}
-	return fmt.Sprintf("\nProwlarr is still PUBLISHED on your tailnet, which pira no longer does. "+
-		"To stop it,\nrun:\n%s\n", commands)
+	return fmt.Sprintf("\nServices that pira no longer publishes are still OPEN on your tailnet. "+
+		"To close them,\nrun:\n%s\n", commands)
 }
 
 // checkExposure refuses to open an unsafe Jellyfin to other machines, and closes one that is
 // open already.
 func (m *Manager) checkExposure(ctx context.Context, plan access) error {
-	if plan == (access{}) {
+	if plan.isPrivate() {
 		return nil
 	}
 	configuration, err := m.store.Load()
@@ -148,7 +197,7 @@ func (m *Manager) openAccess(ctx context.Context, plan access) error {
 		m.explainLAN()
 		m.explainFirewall(stack.ByName("jellyfin").Port)
 	}
-	if plan != (access{}) {
+	if !plan.isPrivate() {
 		m.explainStreaming()
 	}
 	return nil
@@ -163,7 +212,7 @@ func (m *Manager) openTailnet(ctx context.Context, plan access) string {
 	}
 	if refused, ok := errors.AsType[*tailscale.RootOnly](err); ok {
 		return fmt.Sprintf("\nOne step is left. Tailscale lets only root publish here, so to "+
-			"reach Jellyfin\nfrom your tailnet, run:\n%s\n", refused.Commands())
+			"open what\nyou chose, run:\n%s\n", refused.Commands())
 	}
 	if err != nil {
 		return fmt.Sprintf("\nEverything works on this machine, but the tailnet is not set up:\n"+
@@ -178,17 +227,20 @@ func (m *Manager) publish(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	planned, err := tailscale.Check(ctx, configuration.Tailnet, tailnetPorts())
+	planned, err := tailscale.Check(
+		ctx, configuration.Tailnet, tailnetPorts(configuration.OpensRequests()))
 	if err != nil {
 		return err
 	}
 	// Saved first, so that an interrupted install still knows its rules.
 	previous := configuration.Tailnet
-	configuration.Tailnet = planned
+	saved := planned
+	saved.Ports = slices.Concat(planned.Ports, unwantedPorts(configuration))
+	configuration.Tailnet = saved
 	if err := m.store.Save(configuration); err != nil {
 		return err
 	}
-	return tailscale.Publish(ctx, previous, configuration.Tailnet)
+	return tailscale.Publish(ctx, previous, planned)
 }
 
 func (m *Manager) withdraw(ctx context.Context) error {
@@ -239,7 +291,7 @@ func (m *Manager) forgetAccess(ctx context.Context) error {
 		return err
 	}
 	byHand := tailscale.MadeByHand(
-		ctx, configuration.Tailnet, append(tailnetPorts(), retiredPorts()...))
+		ctx, configuration.Tailnet, append(tailnetPorts(true), stack.ByName("prowlarr").Port))
 	if byHand != "" {
 		fmt.Fprintf(m.out, "\nThe tailnet rules that you made for pira stay, and work again after "+
 			"a new install.\nTo remove them, run:\n%s\n\n", byHand)
@@ -255,6 +307,6 @@ func (m *Manager) forgetAccess(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	configuration.LANAddress = ""
+	configuration.LANAddress, configuration.TailnetRequests = "", nil
 	return m.store.Save(configuration)
 }

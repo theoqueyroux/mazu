@@ -25,6 +25,8 @@ Ask these together, and skip what the user already said:
   default, and pira never moves it later. Used in `--media <path>`.
 - **Other devices** that will watch: on the home network (`--lan`), on their tailnet
   (`--tailscale`), both or neither. The default is neither.
+- With `--tailscale`: whether to **open Radarr and Sonarr** there too, to request titles without an
+  assistant (`--requests`). The default is no.
 - **Best quality**: 720p, 1080p or 4K. The default is 1080p. Used in `pira quality`.
 - **Largest film**: 1 to 100 GB, of which episodes get a share by length. The default is 15 GB.
   Used in `pira quality`.
@@ -66,7 +68,7 @@ nix build                 # or with Nix: gives ./result/bin/pira
 Give the user the full command to run in their own terminal, because it asks for a login:
 
 ```sh
-./pira install --media <path>    # add --lan or --tailscale if chosen; with Nix, ./result/bin/pira
+./pira install --media <path>    # add the options they chose; with Nix, ./result/bin/pira
 ```
 
 They choose one user name and one password of at least 12 characters for every service. If the
@@ -129,12 +131,13 @@ do.
 the public IP address of this machine, as with any torrent client. Whether to use one, and what
 the law allows where you live, is your responsibility.
 
-**What does Tailscale do here?** With `--tailscale`, devices on your tailnet can open Jellyfin,
-and only Jellyfin. Tailscale must already be running, with MagicDNS on. `pira install
---tailscale=false` turns it off.
+**What does Tailscale do here?** With `--tailscale`, devices on your tailnet can open Jellyfin.
+With `--requests` as well, or a yes when `install` asks, they can open Radarr and Sonarr too. The
+other services are never published. Tailscale must already be running, with MagicDNS on. To undo
+it, run `pira install --tailscale=false`, or `--requests=false` for Radarr and Sonarr alone.
 
-**How do I open the other services?** Through an SSH tunnel, such as `ssh -L 7878:127.0.0.1:7878
-<server>` for Radarr. `pira status` shows the ports. Keep the same port on both sides.
+**How do I open the other services?** Through an SSH tunnel, such as `ssh -L 9696:127.0.0.1:9696
+<server>` for Prowlarr. `pira status` shows the ports. Keep the same port on both sides.
 
 **How do I watch on a TV?** Run `pira install --lan`, install the Jellyfin app on the TV and type
 the address from `pira status`; the app does not find the server by itself. If it cannot connect,
