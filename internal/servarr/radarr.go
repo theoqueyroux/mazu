@@ -51,6 +51,13 @@ func (r *Radarr) Add(ctx context.Context, tmdbID, profileID int) (int, error) {
 	})
 }
 
+// Movie returns a film of the library.
+func (r *Radarr) Movie(ctx context.Context, movieID int) (Movie, error) {
+	var movie Movie
+	err := r.api.Get(ctx, "/movie/"+strconv.Itoa(movieID), &movie)
+	return movie, err
+}
+
 // Monitor decides whether Radarr looks for the film by itself.
 func (r *Radarr) Monitor(ctx context.Context, movieID int, monitored bool) error {
 	path := "/movie/" + strconv.Itoa(movieID)
@@ -65,14 +72,11 @@ func (r *Radarr) Releases(ctx context.Context, movieID int) ([]Release, error) {
 	return releases, err
 }
 
-// Grab downloads a release that Releases listed and monitors the film. Prowlarr and
-// qBittorrent must be awake.
+// Grab downloads a release that Releases listed. Whether Radarr looks for others stays the
+// caller's choice. Prowlarr and qBittorrent must be awake.
 func (r *Radarr) Grab(ctx context.Context, movieID int, release Release) error {
 	search := func() ([]Release, error) { return r.Releases(ctx, movieID) }
-	if err := r.grab(ctx, movieID, release, search); err != nil {
-		return err
-	}
-	return r.Monitor(ctx, movieID, true)
+	return r.grab(ctx, movieID, release, search)
 }
 
 // GrabBest monitors the film and starts a search that downloads the best release.

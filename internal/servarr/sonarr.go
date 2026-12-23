@@ -42,6 +42,13 @@ type Season struct {
 	Monitored bool
 }
 
+// Episode is one episode of a series in the library.
+type Episode struct {
+	ID      int
+	Number  int `json:"episodeNumber"`
+	HasFile bool
+}
+
 // Lookup searches all series by text.
 func (s *Sonarr) Lookup(ctx context.Context, text string) ([]Series, error) {
 	var series []Series
@@ -57,6 +64,21 @@ func (s *Sonarr) Add(ctx context.Context, tvdbID, profileID int) (int, error) {
 		"seasonFolder":    true,
 		"addOptions":      map[string]any{"monitor": "none"},
 	})
+}
+
+// Series returns a series of the library.
+func (s *Sonarr) Series(ctx context.Context, seriesID int) (Series, error) {
+	var series Series
+	err := s.api.Get(ctx, "/series/"+strconv.Itoa(seriesID), &series)
+	return series, err
+}
+
+// Episodes lists a season of a series in the library.
+func (s *Sonarr) Episodes(ctx context.Context, seriesID, season int) ([]Episode, error) {
+	var episodes []Episode
+	path := fmt.Sprintf("/episode?seriesId=%d&seasonNumber=%d", seriesID, season)
+	err := s.api.Get(ctx, path, &episodes)
+	return episodes, err
 }
 
 // Monitor decides whether Sonarr looks for the episodes of a season by itself.
@@ -88,14 +110,11 @@ func (s *Sonarr) Releases(ctx context.Context, seriesID, season int) ([]Release,
 	return releases, err
 }
 
-// Grab downloads a release that Releases listed and monitors its season. Prowlarr and
-// qBittorrent must be awake.
+// Grab downloads a release that Releases listed. Whether Sonarr looks for others stays the
+// caller's choice. Prowlarr and qBittorrent must be awake.
 func (s *Sonarr) Grab(ctx context.Context, seriesID, season int, release Release) error {
 	search := func() ([]Release, error) { return s.Releases(ctx, seriesID, season) }
-	if err := s.grab(ctx, seriesID, release, search); err != nil {
-		return err
-	}
-	return s.Monitor(ctx, seriesID, season, true)
+	return s.grab(ctx, seriesID, release, search)
 }
 
 // GrabBest monitors the season and starts a search that downloads the best releases.
