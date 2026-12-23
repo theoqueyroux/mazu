@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/theoqueyroux/pira/internal/config"
@@ -185,15 +186,78 @@ func (m *Manager) checkDisk(ctx context.Context, saved config.Config) error {
 	if !errors.Is(err, media.ErrNoMarker) {
 		return err
 	}
-	if err := media.Restore(saved.Media, saved.MediaID, saved.MediaLocation); err != nil {
+	place, err := media.Find(saved.Media)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "%s was emptied; setting it up again on the same disk.\n", saved.Media)
+	defer place.Close()
+	if err := m.acceptPlace(ctx, place, saved); err != nil {
+		return err
+	}
+	if err := place.Create(); err != nil {
+		return err
+	}
+	if err := place.Restore(saved.MediaID); err != nil {
+		return err
+	}
+	fmt.Fprintf(m.out, "%s was emptied; setting it up again.\n", saved.Media)
 	// Running containers still have the directories that are gone.
 	if err := m.down(ctx); err != nil {
 		return err
 	}
 	return media.CheckDisk(saved.Media, saved.MediaID)
+}
+
+// acceptPlace refuses another disk than before, and asks where nothing tells which one it is.
+func (m *Manager) acceptPlace(ctx context.Context, place *media.Place, saved config.Config) error {
+	if saved.MediaLocation == "" || place.Location == "" {
+		return m.confirmPlace(ctx, place, saved.Media,
+			"has none of pira's files. If its disk is mounted, pira can set it up again")
+	}
+	if place.Location != saved.MediaLocation {
+		return fmt.Errorf("%s is not on the disk that pira was installed with; "+
+			"mount the right one there and run `pira install` again", saved.Media)
+	}
+	return nil
+}
+
+// createMedia creates path if it is missing and the user agrees with the disk it would be on.
+func (m *Manager) createMedia(ctx context.Context, path string) error {
+	place, err := media.Find(path)
+	if err != nil {
+		return err
+	}
+	defer place.Close()
+	if !place.Missing() || !isTerminal() {
+		return nil // Without anybody to ask, Prepare says how to create it.
+	}
+	if err := m.confirmPlace(ctx, place, path, "does not exist. pira can create it"); err != nil {
+		return err
+	}
+	return place.Create()
+}
+
+func (m *Manager) confirmPlace(
+	ctx context.Context, place *media.Place, path, situation string,
+) error {
+	if !isTerminal() {
+		return fmt.Errorf("%s has none of pira's files, so it may be the wrong disk; "+
+			"run `pira install` in a terminal to decide", path)
+	}
+	fmt.Fprintf(m.out, "%s %s\non the disk %s, mounted on %s.\n",
+		path, situation, place.Source, place.Point)
+	if place.Point == "/" {
+		fmt.Fprintln(m.out, "That is the SYSTEM DISK. If you expected another one, answer no and "+
+			"mount it first.")
+	}
+	answer, err := newPrompt(m.out).ask(ctx, "Go on? [y/N] ")
+	if err != nil {
+		return err
+	}
+	if !slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(answer))) {
+		return errors.New("nothing was created; mount the right disk or choose another directory")
+	}
+	return nil
 }
 
 func (m *Manager) createConfiguration(ctx context.Context, path string) error {
@@ -206,6 +270,9 @@ func (m *Manager) createConfiguration(ctx context.Context, path string) error {
 	}
 	path = media.Resolve(path)
 	if err := media.CheckOutside(path, m.paths.data); err != nil {
+		return err
+	}
+	if err := m.createMedia(ctx, path); err != nil {
 		return err
 	}
 	id, err := media.Prepare(path)

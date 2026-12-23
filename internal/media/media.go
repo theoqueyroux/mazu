@@ -59,7 +59,8 @@ func Prepare(path string) (id string, err error) {
 	return readID(path)
 }
 
-func check(path string) error {
+// checkPath reports a path that cannot work, or whose disk in fstab is not mounted.
+func checkPath(path string) error {
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("the media path must be absolute, got %q", path)
 	}
@@ -73,14 +74,20 @@ func check(path string) error {
 	if unmounted != "" {
 		return fmt.Errorf("the disk for %s is not mounted; run:\n  sudo mount %s", path, unmounted)
 	}
+	return nil
+}
+
+func check(path string) error {
+	if err := checkPath(path); err != nil {
+		return err
+	}
 	account, err := user.Current()
 	if err != nil {
 		return err
 	}
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s does not exist; create it with:\n"+
-			"  sudo install -d -o %s -g %s %s", path, account.Uid, account.Gid, path)
+		return fmt.Errorf("%s does not exist; create it with:\n  %s", path, createCommand(path))
 	}
 	if err != nil {
 		return err

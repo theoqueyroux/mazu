@@ -12,7 +12,7 @@ you add your own in Prowlarr.
 - Linux with systemd, including `systemd-socket-proxyd`
 - Docker with its Compose plugin, set up in
   [rootless mode](https://docs.docker.com/engine/security/rootless/)
-- A directory for downloads and videos on ext4, XFS or Btrfs
+- A disk with ext4, XFS or Btrfs for downloads and videos; the install can create the directory
 
 If something is missing, `pira install` prints the command that fixes it. It never runs `sudo`.
 

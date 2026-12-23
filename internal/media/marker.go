@@ -98,14 +98,7 @@ func Resolve(path string) string {
 // CheckOutside reports an error if path and private, where pira keeps its own files, contain
 // one another: pira deletes old files in private, and services can read all of path.
 func CheckOutside(path, private string) error {
-	resolved, err := filepath.EvalSymlinks(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil // Prepare explains it.
-	}
-	if err != nil {
-		return err
-	}
-	private = Resolve(private)
+	resolved, private := Resolve(path), Resolve(private)
 	if contains(resolved, private) || contains(private, resolved) {
 		return fmt.Errorf("%s overlaps with %s, where pira keeps its own files; "+
 			"choose another directory for videos", path, private)
