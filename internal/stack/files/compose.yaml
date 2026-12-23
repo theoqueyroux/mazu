@@ -37,7 +37,9 @@ services:
       - --
       - /bin/sh
       - -c
-      - /usr/local/bin/pira relay & exec /entrypoint.sh
+      - |
+        while ! /usr/local/bin/pira relay; do sleep 5; done &
+        exec /entrypoint.sh
     ports: ["127.0.0.1:19696:9696"]
     networks: [default, solver]
     volumes:

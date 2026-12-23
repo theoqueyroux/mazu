@@ -30,13 +30,14 @@ func Write(path string, content []byte, mode fs.FileMode) error {
 	return Rename(temporary, path)
 }
 
+// create gives the file its mode whatever the umask is, since containers read some of them.
 func create(path string, content []byte, mode fs.FileMode) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}
 	_, err = file.Write(content)
-	return errors.Join(err, file.Sync(), file.Close())
+	return errors.Join(err, file.Chmod(mode), file.Sync(), file.Close())
 }
 
 // Rename moves a file or directory and returns once the disk has the new name.
