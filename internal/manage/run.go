@@ -50,10 +50,8 @@ func (m *Manager) waitForExit(ctx context.Context, service string) (int, error) 
 			return code, err
 		}
 		fmt.Fprintf(m.out, "lost sight of the %s container, looking again: %v\n", service, err)
-		select {
-		case <-ctx.Done():
+		if !pause(ctx, retryInterval) {
 			return 0, ctx.Err()
-		case <-time.After(retryInterval):
 		}
 	}
 }

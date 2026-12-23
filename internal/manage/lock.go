@@ -56,10 +56,8 @@ func lockService(
 		if err := waiting(); err != nil {
 			return nil, err
 		}
-		select {
-		case <-ctx.Done():
+		if !pause(ctx, lockInterval) {
 			return nil, ctx.Err()
-		case <-time.After(lockInterval):
 		}
 	}
 }

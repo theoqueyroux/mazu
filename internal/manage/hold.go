@@ -50,10 +50,8 @@ func (m *Manager) waitIdle(ctx context.Context, service string) (clients, error)
 		if err != nil {
 			fmt.Fprintf(m.out, "keep %s running, its activity is unknown: %v\n", service, err)
 		}
-		select {
-		case <-ctx.Done():
+		if !pause(ctx, holdInterval) {
 			return clients, nil
-		case <-time.After(holdInterval):
 		}
 		if err != nil { // The login may have changed.
 			if clients, err = m.clients(); err != nil {
