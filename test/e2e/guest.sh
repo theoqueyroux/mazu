@@ -106,11 +106,12 @@ install() {
 }
 
 shorten_idle_time() {
-  local unit command
-  for unit in "$units/$PRODUCT"-*-proxy.service; do
-    command=$(grep '^ExecStart=.*--exit-idle-time=5min' "$unit")
+  local service unit command
+  for service in "${!ports[@]}"; do
+    unit=$PRODUCT-$service-proxy.service
+    command=$(grep '^ExecStart=.*--exit-idle-time=5min' "$units/$unit")
     printf '[Service]\nExecStart=\n%s\n' "${command/=5min/=${idle_seconds}s}" \
-      | systemctl --user edit --stdin --drop-in=e2e "${unit##*/}"
+      | systemctl --user edit --stdin --drop-in=e2e "$unit"
   done
 }
 
