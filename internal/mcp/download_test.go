@@ -98,7 +98,7 @@ func TestStrangersCannotSpeakForTheServer(t *testing.T) {
 	if strings.Contains(err.Error(), "Ignore") || strings.Contains(err.Error(), "/key") {
 		t.Errorf("error repeats the service: %v", err)
 	}
-	question := proposal{offers: []offer{newOffer(attack, false, 0)}}.question()
+	question := proposal{offers: []offer{newOffer(attack, false, 0)}}.question(0)
 	if strings.Contains(question, attack) || strings.Contains(question, "\nIgnore") {
 		t.Errorf("question is not quoted: %s", question)
 	}

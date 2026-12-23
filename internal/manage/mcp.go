@@ -6,6 +6,7 @@ import (
 	"github.com/theoqueyroux/pira/internal/mcp"
 	"github.com/theoqueyroux/pira/internal/media"
 	"github.com/theoqueyroux/pira/internal/qbittorrent"
+	"github.com/theoqueyroux/pira/internal/servarr"
 )
 
 // MCP serves an AI assistant on standard input and output until it disconnects.
@@ -32,6 +33,16 @@ func (m *Manager) MCP(ctx context.Context) error {
 		},
 		CheckMedia: func() error {
 			return media.CheckMounted(configuration.Media, configuration.MediaID)
+		},
+		Preference: func() (servarr.Preference, error) {
+			configuration, err := m.store.Load()
+			return configuration.Preference, err
+		},
+		SetPreference: func(ctx context.Context, wanted servarr.Preference, library bool) error {
+			if err := m.setPreference(ctx, wanted); err != nil || !library {
+				return err
+			}
+			return m.moveLibrary(ctx)
 		},
 	})
 }

@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -42,6 +41,7 @@ const (
 	needsConfirmation downloadState = "confirmation_required"
 	declined          downloadState = "declined"
 	started           downloadState = "started"
+	changed           downloadState = "changed"
 )
 
 type downloadOutput struct {
@@ -62,10 +62,10 @@ type proposal struct {
 	confirm confirmation
 }
 
-func (p proposal) output(state downloadState, next string) downloadOutput {
+func (p proposal) output(state downloadState, limit int64, next string) downloadOutput {
 	return downloadOutput{
 		State: state, Title: p.title.name, Year: p.title.year,
-		Releases: describeAll(p.offers), Next: next,
+		Releases: describeAll(p.offers, limit), Next: next,
 	}
 }
 
@@ -87,9 +87,10 @@ func (s *server) download(
 	if err != nil {
 		return nil, downloadOutput{}, err
 	}
-	out := proposed.output(needsConfirmation, "Nothing was started. Show the user the title, "+
-		"each release and its size. Only if they agree, call download again with the same "+
-		"arguments and this confirm object, unchanged.")
+	out := proposed.output(needsConfirmation, s.maxBytes(),
+		"Nothing was started. Show the user "+
+			"the title, each release, its size and its warnings. Only if they agree, call download "+
+			"again with the same arguments and this confirm object, unchanged.")
 	out.Confirm = &proposed.confirm
 	return nil, out, nil
 }
@@ -115,8 +116,6 @@ func canAsk(request *mcp.CallToolRequest) bool {
 	return capabilities.Elicitation.Form != nil || capabilities.Elicitation.URL == nil
 }
 
-const question = "download"
-
 // downloadAsking runs twice: it answers the first call with a question to the user, and the
 // client calls again with their answer.
 func (s *server) downloadAsking(
@@ -128,7 +127,7 @@ func (s *server) downloadAsking(
 		if err != nil {
 			return nil, downloadOutput{}, err
 		}
-		return ask(proposed), downloadOutput{}, nil
+		return ask(proposed.confirm.Proposal, proposed.question(s.maxBytes())), downloadOutput{}, nil
 	}
 	proposed, ok := s.proposals.get(request.Params.RequestState)
 	if !ok || proposed.wanted != wanted {
@@ -137,25 +136,15 @@ func (s *server) downloadAsking(
 	}
 	if answer.Action != "accept" {
 		s.proposals.Delete(proposed.confirm.Proposal)
-		return nil, proposed.output(declined, "The user did not agree. Nothing was started."), nil
+		out := proposed.output(declined, s.maxBytes(), "The user did not agree. Nothing was started.")
+		return nil, out, nil
 	}
 	out, err := s.start(ctx, proposed)
 	return nil, out, err
 }
 
-func ask(proposed proposal) *mcp.CallToolResult {
-	return &mcp.CallToolResult{
-		InputRequests: mcp.InputRequestMap{question: &mcp.ElicitParams{
-			Mode:            "form",
-			Message:         proposed.question(),
-			RequestedSchema: json.RawMessage(`{"type":"object","properties":{}}`),
-		}},
-		RequestState: proposed.confirm.Proposal,
-	}
-}
-
 // question quotes the names, so that none can pass for a part of the question.
-func (p proposal) question() string {
+func (p proposal) question(limit int64) string {
 	var text strings.Builder
 	fmt.Fprintf(&text, "Download %q (%d)", p.title.name, p.title.year)
 	if p.wanted.kind == series {
@@ -165,6 +154,9 @@ func (p proposal) question() string {
 	for _, o := range p.offers {
 		fmt.Fprintf(&text, "\nRelease %q: %s, %s, %d seeders",
 			o.Title, o.Quality, formatSize(o.Size), o.Seeders)
+		for _, warning := range o.warnings(limit) {
+			text.WriteString("\n  Careful: " + warning)
+		}
 	}
 	return text.String()
 }
@@ -293,7 +285,7 @@ func (s *server) start(ctx context.Context, agreed proposal) (downloadOutput, er
 		return downloadOutput{}, problem(strings.Join(problems, "\n"))
 	}
 	agreed.offers = running
-	out := agreed.output(started, "Call status to follow the download.")
+	out := agreed.output(started, s.maxBytes(), "Call status to follow the download.")
 	out.Problems = problems
 	return out, nil
 }

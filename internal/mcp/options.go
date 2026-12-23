@@ -14,6 +14,8 @@ import (
 
 const (
 	maxOptions = 25
+	// fewSeeders often means a download that never ends.
+	fewSeeders = 5
 	// listingAge is how long Radarr and Sonarr remember the releases that they listed.
 	listingAge = 30 * time.Minute
 )
@@ -53,6 +55,8 @@ type release struct {
 	FullSeason bool     `json:"full_season,omitempty"`
 	Acceptable bool     `json:"acceptable" jsonschema:"whether download may pick it by itself"`
 
+	Warnings []string `json:"warnings,omitempty" jsonschema:"tell the user before they choose"`
+
 	Name       servarr.Untrusted   `json:"untrusted_name"`
 	Indexer    servarr.Untrusted   `json:"untrusted_indexer"`
 	Rejections []servarr.Untrusted `json:"untrusted_rejections,omitempty"`
@@ -83,7 +87,7 @@ func (s *server) options(ctx context.Context, in titleInput) (optionsOutput, err
 	shown := found.offers[:min(len(found.offers), maxOptions)]
 	out := optionsOutput{
 		Title: found.title.name, Year: found.title.year,
-		Releases: describeAll(shown), Omitted: len(found.offers) - len(shown),
+		Releases: describeAll(shown, s.maxBytes()), Omitted: len(found.offers) - len(shown),
 	}
 	if len(shown) == 0 {
 		out.Note = "No indexer offers this title now. If that is unlikely, check that the " +
@@ -134,8 +138,7 @@ func (s *server) checkIndexers(ctx context.Context, from catalog) error {
 	}
 	if count == 0 {
 		return problem("Prowlarr has no indexer yet, so there is nowhere to look for releases; " +
-			"the user has to add one in Prowlarr, at " + address("prowlarr") +
-			" or at the other addresses that status lists")
+			"ask the user which one they want and use the tool indexers to find it")
 	}
 	if err := s.Prowlarr.SyncIndexers(ctx); err != nil {
 		return failed("prowlarr", "share its indexers", err)
@@ -143,10 +146,11 @@ func (s *server) checkIndexers(ctx context.Context, from catalog) error {
 	return nil
 }
 
-func describeAll(offers []offer) []release {
+func describeAll(offers []offer, limit int64) []release {
 	releases := make([]release, len(offers))
 	for i, o := range offers {
 		releases[i] = o.describe()
+		releases[i].Warnings = o.warnings(limit)
 	}
 	return releases
 }
@@ -163,6 +167,29 @@ func (o offer) describe() release {
 		Acceptable: len(o.Rejections) == 0,
 		Name:       o.Title, Indexer: clean(o.Indexer), Rejections: o.Rejections,
 	}
+}
+
+// warnings compares the size of each episode with the limit for a film.
+func (o offer) warnings(limit int64) []string {
+	var warnings []string
+	if limit > 0 && o.Size > limit*int64(len(o.episodes)) {
+		warnings = append(warnings, fmt.Sprintf("%s is over the user's limit of %s",
+			formatSize(o.Size), formatSize(limit)))
+	}
+	if o.Seeders < fewSeeders {
+		warnings = append(warnings, fmt.Sprintf(
+			"only %d seeders, so it can be slow or never finish", o.Seeders))
+	}
+	return warnings
+}
+
+// maxBytes is zero, for no warning, when the preference cannot be read.
+func (s *server) maxBytes() int64 {
+	current, err := s.Preference()
+	if err != nil {
+		return 0
+	}
+	return current.MaxBytes()
 }
 
 // id stands for the GUID, which can be a link that holds the user's key for the indexer.

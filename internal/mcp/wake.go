@@ -61,6 +61,25 @@ func (s *server) wake(ctx context.Context, service string) (done func(), err err
 	return func() { s.keeper.letGo(service, release) }, nil
 }
 
+// wakeEach wakes several services and keeps them up until done is called.
+func (s *server) wakeEach(ctx context.Context, services ...string) (done func(), err error) {
+	var release []func()
+	done = func() {
+		for _, letGo := range release {
+			letGo()
+		}
+	}
+	for _, service := range services {
+		letGo, err := s.wake(ctx, service)
+		if err != nil {
+			done()
+			return nil, err
+		}
+		release = append(release, letGo)
+	}
+	return done, nil
+}
+
 // checkListening refuses to start what the user or a missing disk turned off.
 func (s *server) checkListening(ctx context.Context, service string) error {
 	if s.CheckMedia() != nil {
