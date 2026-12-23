@@ -2,6 +2,8 @@
 Description=Keep mazu {{.Service.Name}} running while it is busy
 Requires=mazu-{{.Service.Name}}.service
 After=mazu-{{.Service.Name}}.service
+# Each request restarts this unit, and several can come within seconds.
+StartLimitIntervalSec=0
 
 [Service]
 Type=exec
