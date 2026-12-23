@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/theoqueyroux/projpira/internal/docker"
 	"github.com/theoqueyroux/projpira/internal/media"
@@ -11,14 +12,16 @@ import (
 	"github.com/theoqueyroux/projpira/internal/systemd"
 )
 
+// startExtension is what a start gets after it waited, like TimeoutStartSec in the unit.
+const startExtension = 3 * time.Minute
+
 // Run starts the container of service and stays until it exits, so that systemd sees a
 // crash. It returns nil when ctx ends; the unit then stops the container.
 func (m *Manager) Run(ctx context.Context, service string) error {
 	if err := m.checkMedia(service); err != nil {
 		return err
 	}
-	up := []string{"up", "--detach", "--wait", "--no-deps", service}
-	if err := m.compose(ctx, nil, up...); err != nil {
+	if err := m.startAlone(ctx, service); err != nil {
 		return err
 	}
 	if err := systemd.NotifyReady(); err != nil {
@@ -44,6 +47,25 @@ func (m *Manager) syncIndexers(ctx context.Context, service string) {
 	if err != nil && ctx.Err() == nil {
 		fmt.Fprintf(m.out, "%s may miss new indexers: %v\n", service, err)
 	}
+}
+
+// startAlone waits for an update of service that is under way and then starts its container.
+func (m *Manager) startAlone(ctx context.Context, service string) error {
+	lock, err := lockService(ctx, service, func() error {
+		return systemd.NotifyWaiting(startExtension)
+	})
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := m.checkRestored(service); err != nil {
+		return err
+	}
+	up := []string{"up", "--detach", "--wait", "--no-deps", service}
+	if err := m.compose(ctx, nil, up...); err != nil {
+		return err
+	}
+	return m.confirm(service)
 }
 
 // checkMedia catches what the mount unit cannot see, such as another disk in the same place.

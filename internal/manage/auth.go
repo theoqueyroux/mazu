@@ -17,8 +17,17 @@ var plainName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 // Auth asks for a user name and a password and sets them in every service. It reads two
 // lines when standard input is not a terminal.
 func (m *Manager) Auth(ctx context.Context) error {
+	lock, err := lockOperation()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	configuration, err := m.store.Load()
 	if err != nil {
+		return err
+	}
+	// Undoing an update after the change would bring back the old login.
+	if err := m.undoInterrupted(ctx); err != nil {
 		return err
 	}
 	login, err := m.askLogin(ctx)

@@ -32,3 +32,8 @@ func (p paths) compose() string { return filepath.Join(p.data, "compose.yaml") }
 
 // images is a second Compose file, which names the image of each service.
 func (p paths) images() string { return filepath.Join(p.data, "images.json") }
+
+func (p paths) backups() string { return filepath.Join(p.data, "backups") }
+
+// pending describes the update that has not proved itself yet.
+func (p paths) pending() string { return filepath.Join(p.data, "update.json") }

@@ -46,13 +46,22 @@ func (m *Manager) composeArgs(args ...string) []string {
 // compose runs `docker compose` on the rootless daemon. Input may be nil. What the command
 // prints only matters when it fails.
 func (m *Manager) compose(ctx context.Context, input io.Reader, args ...string) error {
-	command := exec.CommandContext(ctx, "docker", m.composeArgs(args...)...)
-	command.Env = append(os.Environ(), "DOCKER_HOST="+docker.Host())
-	command.Stdin = input
-	if output, err := command.CombinedOutput(); err != nil {
-		return fmt.Errorf("docker compose %s: %w\n%s", strings.Join(args, " "), err, output)
+	if _, err := m.docker(ctx, input, m.composeArgs(args...)...); err != nil {
+		return fmt.Errorf("docker compose %s: %w", strings.Join(args, " "), err)
 	}
 	return nil
+}
+
+// docker runs the Docker CLI on the rootless daemon and returns what it prints.
+func (m *Manager) docker(ctx context.Context, input io.Reader, args ...string) (string, error) {
+	command := exec.CommandContext(ctx, "docker", args...)
+	command.Env = append(os.Environ(), "DOCKER_HOST="+docker.Host())
+	command.Stdin = input
+	output, err := command.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%w\n%s", err, output)
+	}
+	return string(output), nil
 }
 
 // Up starts listening now and after every reboot. The daemon stops until the first use.
@@ -85,6 +94,11 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if _, err := m.store.Load(); err != nil {
 		return err
 	}
+	lock, err := lockOperation()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	if err := m.forgetAccess(ctx); err != nil {
 		return err
 	}

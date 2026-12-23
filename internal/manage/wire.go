@@ -13,7 +13,6 @@ import (
 	"github.com/theoqueyroux/projpira/internal/jellyfin"
 	"github.com/theoqueyroux/projpira/internal/qbittorrent"
 	"github.com/theoqueyroux/projpira/internal/servarr"
-	"github.com/theoqueyroux/projpira/internal/stack"
 )
 
 // createAccounts gives qBittorrent and Jellyfin their login before anyone can reach them.
@@ -26,6 +25,10 @@ func (m *Manager) createAccounts(ctx context.Context, configuration config.Confi
 }
 
 func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Config) error {
+	// One that runs has its login, and creating it anew would interrupt its downloads.
+	if running, err := isRunning(ctx, "qbittorrent"); err != nil || running {
+		return err
+	}
 	if err := m.compose(ctx, nil, "create", "qbittorrent"); err != nil {
 		return err
 	}
@@ -34,8 +37,8 @@ func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Conf
 	if err != nil {
 		return err
 	}
-	return docker.NewClient().Extract(ctx, stack.Project+"-qbittorrent-1",
-		"/config", "/config/qBittorrent/qBittorrent.conf", bytes.NewReader(archive))
+	return docker.NewClient().Extract(ctx, containerName("qbittorrent"), configDirectory,
+		"/config/qBittorrent/qBittorrent.conf", bytes.NewReader(archive))
 }
 
 func (m *Manager) setUpJellyfin(ctx context.Context, configuration config.Config) error {

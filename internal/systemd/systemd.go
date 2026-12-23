@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 )
 
 // Unit holds the properties of a unit that projpira acts on.
@@ -92,6 +93,8 @@ func Hold(ctx context.Context, units ...string) (release func() error, err error
 		"/bin/sh", "-c", "echo held; exec cat")...)
 	process.Env = environment()
 	process.Stderr = os.Stderr
+	// Ctrl-C reaches the whole process group of the terminal; the caller decides when to let go.
+	process.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := process.StdinPipe()
 	if err != nil {
 		return nil, err

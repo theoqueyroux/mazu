@@ -50,4 +50,16 @@
 - Subtitles inside a video count: Bazarr looks for a file only when the language is missing.
 - Sonarr's and Radarr's history says whether to wake Bazarr: watching downloads misses the ones
   that end while somebody still has the page open.
-- `images.json`, a second Compose file, holds what each service runs. A rerun of `install` keeps it.
+- `update` finds stable tags in the image's own registry and pins their digest, also when a
+  registry rebuilt a version. `images.json`, a second Compose file, holds what each service runs.
+- The images inside projpira are a minimum: `install` raises older services to it, with the same
+  backup and rollback as `update`, and never lowers one, since databases only migrate forward.
+- A new major version only comes with a new projpira, whose API calls and paths were tested on it.
+- `update` waits 90 s for services in use, then skips them: a download may take days. Sonarr and
+  Radarr take a minute after their start to know whether they are idle.
+- An update replaces one service at a time; `update.json` exists until its container is healthy.
+  After an interruption, `run` confirms a healthy one; `update`, `install` and `auth` undo others.
+- Backups are tar archives read through Docker, which sees the container's owners. The last three
+  of each service stay in `~/.local/share/projpira/backups`; a failed update keeps none.
+- `run` waits for a lock while its service is updated; once that has stopped, connections wait.
+- `auth` never overlaps an update, so a rollback cannot bring back an old login.

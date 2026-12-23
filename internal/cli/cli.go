@@ -19,6 +19,7 @@ const usage = `Usage: projpira <command>
              --lan        open Jellyfin to your local network
              A rerun keeps both; --tailscale=false and --lan=false turn them off.
   auth       choose the user name and password of every service
+  update     move every service to its newest version
   up         listen for connections and start services on demand
   down       stop every service and stop listening
   status     show each service, its state and its address
@@ -34,6 +35,7 @@ var commands = map[string]command{
 	"down":      (*manage.Manager).Down,
 	"status":    (*manage.Manager).Status,
 	"mcp":       (*manage.Manager).MCP,
+	"update":    (*manage.Manager).Update,
 	"uninstall": (*manage.Manager).Uninstall,
 
 	"release-docker": (*manage.Manager).ReleaseDocker, // For projpira-docker.service.

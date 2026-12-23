@@ -31,6 +31,11 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := host.Check(ctx); err != nil {
 		return err
 	}
+	lock, err := lockOperation()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	plan, err := m.planAccess(ctx, options)
 	if err != nil {
 		return err
@@ -48,9 +53,12 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
 		return err
 	}
-	if err := m.whileHolding(ctx, func() error {
+	if err := m.undoInterrupted(ctx); err != nil {
+		return err
+	}
+	if err := m.whileHoldingDocker(ctx, func() error {
 		return m.setUpServices(ctx, configuration, plan)
-	}, stack.DockerUnit); err != nil {
+	}); err != nil {
 		return err
 	}
 	if err := m.Up(ctx); err != nil {
@@ -72,6 +80,9 @@ func (m *Manager) setUpServices(
 	if err := m.compose(ctx, nil, "pull"); err != nil {
 		return err
 	}
+	if err := m.applyChanges(ctx); err != nil {
+		return err
+	}
 	fmt.Fprintln(m.out, "Creating the accounts...")
 	if err := m.createAccounts(ctx, configuration); err != nil {
 		return err
@@ -83,6 +94,17 @@ func (m *Manager) setUpServices(
 		}
 		return m.prepareAccess(ctx, plan)
 	}, serviceUnits()...)
+}
+
+// applyChanges brings an existing installation to the images of this projpira.
+// Services in use stay as they are.
+func (m *Manager) applyChanges(ctx context.Context) error {
+	targets, err := m.outdatedImages()
+	if err != nil || len(targets) == 0 {
+		return err
+	}
+	_, err = m.replaceImages(ctx, targets)
+	return err
 }
 
 func serviceUnits() []string {
