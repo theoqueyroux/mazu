@@ -6,32 +6,100 @@ x-hardening: &hardening
   read_only: true
   # Any other policy lets Docker start containers after an unclean shutdown.
   restart: "no"
+  tmpfs: ["/tmp:mode=1777,noexec,nosuid,nodev"]
   logging:
     driver: local
     options: { max-size: 5m, max-file: "2" }
+
+# Container root is the unprivileged host user, who owns the media.
+x-media-writer: &media-writer
+  <<: *hardening
+  user: "0:0"
+
+x-healthcheck: &healthcheck
+  interval: 5m
+  start_period: 1m
+  start_interval: 200ms
 
 services:
   prowlarr:
     <<: *hardening
     image: ghcr.io/home-operations/prowlarr:3.2.1.5871@sha256:7c632a95c5a5d131c7df5a448eb022b7d4c0634836bea2196efae24fbdce16dc
     user: 65534:65534
+    env_file: secrets/prowlarr.env
     environment:
       PROWLARR__AUTH__METHOD: Forms
       PROWLARR__AUTH__REQUIRED: Enabled
+      PROWLARR__LOG__ANALYTICSENABLED: "false"
     ports: ["127.0.0.1:19696:9696"]
     volumes: ["prowlarr:/config"]
-    tmpfs: ["/tmp:mode=1777,noexec,nosuid,nodev"]
     healthcheck:
+      <<: *healthcheck
       test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:9696/ping"]
-      interval: 5m
-      start_period: 1m
-      start_interval: 200ms
+
+  sonarr:
+    <<: *media-writer
+    image: ghcr.io/home-operations/sonarr:5.0.0.3190@sha256:fe7ae20ae8230a13bf1cc6998cc322fbbc7c58b1fb898bf73e8beda7c98f8843
+    env_file: secrets/sonarr.env
+    environment:
+      SONARR__AUTH__METHOD: Forms
+      SONARR__AUTH__REQUIRED: Enabled
+      SONARR__LOG__ANALYTICSENABLED: "false"
+    ports: ["127.0.0.1:18989:8989"]
+    volumes:
+      # Without nocopy the volume takes the image's owner, whom container root cannot override.
+      - { type: volume, source: sonarr, target: /config, volume: { nocopy: true } }
+      # Downloads and library share one mount: across two, imports copy instead of hardlink.
+      - &media
+        type: bind
+        source: ${PROJPIRA_MEDIA:?}
+        target: /media
+        bind: { create_host_path: false }
+    healthcheck:
+      <<: *healthcheck
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:8989/ping"]
+
+  radarr:
+    <<: *media-writer
+    image: ghcr.io/home-operations/radarr:7.1.1.11035@sha256:413f77b7d1620fab6cf6910f1872d86326d0f18bb6eef9c5c98cdbb497670a2c
+    env_file: secrets/radarr.env
+    environment:
+      RADARR__AUTH__METHOD: Forms
+      RADARR__AUTH__REQUIRED: Enabled
+      RADARR__LOG__ANALYTICSENABLED: "false"
+    ports: ["127.0.0.1:17878:7878"]
+    volumes:
+      - { type: volume, source: radarr, target: /config, volume: { nocopy: true } }
+      - *media
+    healthcheck:
+      <<: *healthcheck
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:7878/ping"]
+
+  bazarr:
+    <<: *media-writer
+    image: ghcr.io/home-operations/bazarr:1.6.3@sha256:5afbb62d26aab61e98f0e238176d0d0e06618c17f48e02a7c201262de2bfe1a9
+    env_file: secrets/bazarr.env
+    environment:
+      DYNACONF_ANALYTICS__ENABLED: "false"
+      DYNACONF_GENERAL__AUTO_UPDATE: "false"
+      DYNACONF_GENERAL__USE_POSTPROCESSING: "false"
+      # The image has no bytecode: keeping it cuts the start from 12 to 8 seconds.
+      PYTHONDONTWRITEBYTECODE: ""
+      PYTHONPYCACHEPREFIX: /config/pycache
+    ports: ["127.0.0.1:16767:6767"]
+    volumes:
+      - { type: volume, source: bazarr, target: /config, volume: { nocopy: true } }
+      - type: bind
+        source: ${PROJPIRA_MEDIA:?}/library
+        target: /media/library
+        bind: { create_host_path: false }
+    healthcheck:
+      <<: *healthcheck
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:6767/api/system/ping"]
 
   qbittorrent:
-    <<: *hardening
+    <<: *media-writer
     image: ghcr.io/home-operations/qbittorrent:5.3.1@sha256:fcdbc4ac4a66d8c205ac67e4fe1b578158aaee0a50369c3d04918977f4f359c4
-    # Root here is the host user, so downloads belong to them.
-    user: "0:0"
     # The image's own entrypoint falls back to a configuration that lets private networks log in.
     entrypoint: [/app/qbittorrent-nox]
     ports: ["127.0.0.1:18080:8080"]
@@ -40,14 +108,14 @@ services:
       - { type: volume, source: qbittorrent, target: /config, volume: { nocopy: true } }
     # Mounts the media folder's downloads as noexec, which neither binds nor volumes can do.
     devices: [projpira/media=downloads]
-    tmpfs: ["/tmp:mode=1777,noexec,nosuid,nodev"]
     stop_grace_period: 1m
     healthcheck:
+      <<: *healthcheck
       test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:8080/"]
-      interval: 5m
-      start_period: 1m
-      start_interval: 200ms
 
 volumes:
   prowlarr:
   qbittorrent:
+  sonarr:
+  radarr:
+  bazarr:

@@ -22,3 +22,8 @@
 - Uploading to a peer keeps qBittorrent awake, waiting for one does not; seeding ends at ratio 1.
 - No VPN option for qBittorrent: containers see no host interface, so a dropped VPN would leak.
 - qBittorrent publishes no peer port, so it only connects outwards and nothing faces the network.
+- API keys reach containers through `secrets/<service>.env` (0600), named by the Compose file.
+  `docker inspect` shows them, to nobody but the user, who can read the files anyway.
+- Sonarr, Radarr and Bazarr run as container root, which is the host user: they own the media.
+- Sonarr and Radarr get one mount for downloads and library, so that imports are hardlinks.
+- A held back or blocked queue item counts as idle; a stalled download counts as busy.

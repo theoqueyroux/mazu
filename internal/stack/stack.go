@@ -37,6 +37,18 @@ type Service struct {
 var Services = []Service{
 	{Name: "prowlarr", Port: 9696},
 	{Name: "qbittorrent", Port: 8080, NeedsMedia: true},
+	{
+		Name: "sonarr", Port: 8989, NeedsMedia: true,
+		Needs: []string{"prowlarr", "qbittorrent"},
+	},
+	{
+		Name: "radarr", Port: 7878, NeedsMedia: true,
+		Needs: []string{"prowlarr", "qbittorrent"},
+	},
+	{
+		Name: "bazarr", Port: 6767, NeedsMedia: true,
+		Needs: []string{"radarr", "sonarr"},
+	},
 }
 
 // ContainerPort is the loopback port Docker publishes for the socket proxy.
