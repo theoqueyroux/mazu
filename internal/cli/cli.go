@@ -1,4 +1,4 @@
-// Package cli maps command line arguments to pira's operations.
+// Package cli maps command line arguments to mazu's operations.
 package cli
 
 import (
@@ -10,16 +10,16 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/theoqueyroux/pira/internal/api"
-	"github.com/theoqueyroux/pira/internal/manage"
-	"github.com/theoqueyroux/pira/internal/solver"
+	"github.com/theoqueyroux/mazu/internal/api"
+	"github.com/theoqueyroux/mazu/internal/manage"
+	"github.com/theoqueyroux/mazu/internal/solver"
 )
 
-const usage = `Usage: pira <command>
+const usage = `Usage: mazu <command>
 
   install    set up every service and choose its login: install [--media <path>]
              --tailscale  publish Jellyfin on your tailnet
-             --requests   with it, also Radarr and Sonarr, to use pira without AI
+             --requests   with it, also Radarr and Sonarr, to use mazu without AI
              --lan        open Jellyfin to your local network
              A rerun repairs, changes the login and keeps these options;
              =false after one turns it off, such as --lan=false.
@@ -31,7 +31,7 @@ const usage = `Usage: pira <command>
   indexer    manage where to look for releases:
              search <text>, add <name>, list, test <name>, remove <name>
   mcp        let an AI assistant search and download, over standard input and output
-  uninstall  remove pira and everything it made except your downloads and videos
+  uninstall  remove mazu and everything it made except your downloads and videos
              --all        delete those too
 `
 
@@ -44,7 +44,7 @@ var commands = map[string]command{
 	"mcp":    (*manage.Manager).MCP,
 	"update": (*manage.Manager).Update,
 
-	"release-docker": (*manage.Manager).ReleaseDocker, // For pira-docker.service.
+	"release-docker": (*manage.Manager).ReleaseDocker, // For mazu-docker.service.
 }
 
 // unitCommands act on one service for the systemd units, so usage leaves them out.

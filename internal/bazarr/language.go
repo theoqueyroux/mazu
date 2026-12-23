@@ -13,7 +13,7 @@ const TagPrefix = "subtitles-"
 // Language is one that subtitles can be in.
 type Language struct{ Name, code string }
 
-// Languages are common ones that the sites pira sets up have subtitles in.
+// Languages are common ones that the sites mazu sets up have subtitles in.
 var Languages = []Language{
 	{"English", "en"}, {"Portuguese (Brazil)", "pb"}, {"Portuguese", "pt"}, {"Spanish", "es"},
 	{"French", "fr"}, {"German", "de"}, {"Italian", "it"}, {"Dutch", "nl"}, {"Polish", "pl"},
@@ -65,7 +65,7 @@ func (b *Bazarr) Offer(ctx context.Context, language Language) error {
 // profile is what Bazarr's own settings page sends for a new one.
 func (l Language) profile(id int) map[string]any {
 	return map[string]any{
-		"profileId": id, "name": l.Name + " (pira)", "tag": l.Tag(),
+		"profileId": id, "name": l.Name + " (mazu)", "tag": l.Tag(),
 		"cutoff": nil, "originalFormat": false,
 		"mustContain": []string{}, "mustNotContain": []string{},
 		"items": []map[string]any{{

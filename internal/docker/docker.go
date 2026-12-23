@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/api"
+	"github.com/theoqueyroux/mazu/internal/api"
 )
 
 const (

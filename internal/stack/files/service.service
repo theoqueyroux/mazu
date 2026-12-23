@@ -1,10 +1,10 @@
 [Unit]
-Description=pira {{.Service.Name}}
-Requires=pira-docker.service
-After=pira-docker.service
+Description=mazu {{.Service.Name}}
+Requires=mazu-docker.service
+After=mazu-docker.service
 {{- range .Service.Needs}}
-Wants=pira-{{.}}.service
-After=pira-{{.}}.service
+Wants=mazu-{{.}}.service
+After=mazu-{{.}}.service
 {{- end}}
 {{- range .Service.Solvers}}
 Wants={{.Socket}}
@@ -21,7 +21,7 @@ StartLimitBurst=5
 [Service]
 Type=notify
 Environment=DOCKER_HOST=unix://%t/docker.sock
-UnsetEnvironment=DOCKER_CONTEXT PIRA_MEDIA
+UnsetEnvironment=DOCKER_CONTEXT MAZU_MEDIA
 ExecStart={{.Binary}} run {{.Service.Name}}
 ExecStopPost={{.Compose}} stop {{.Service.Name}}
 Restart=on-failure

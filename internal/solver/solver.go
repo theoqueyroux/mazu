@@ -18,7 +18,7 @@ const (
 	Address = "127.0.0.1:8191"
 
 	target = "flaresolverr:8191"
-	wakeUp = "/run/pira/flaresolverr.sock"
+	wakeUp = "/run/mazu/flaresolverr.sock"
 
 	idleTime     = time.Minute
 	startTimeout = 3 * time.Minute

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/theoqueyroux/pira/internal/activity"
+	"github.com/theoqueyroux/mazu/internal/activity"
 )
 
 func TestQueueItemActivity(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/servarr"
-	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/stack"
 )
 
 // Quality shows what may be downloaded, or changes it to the values in args, such as "1080p" and
@@ -20,7 +20,7 @@ func (m *Manager) Quality(ctx context.Context, args []string) error {
 	}
 	if len(args) == 0 {
 		_, err := fmt.Fprintf(m.out, "Radarr and Sonarr pick %s; episodes get their share by "+
-			"length.\nTo change it: pira quality 720p|1080p|4K <number>GB\n", configuration.Preference)
+			"length.\nTo change it: mazu quality 720p|1080p|4K <number>GB\n", configuration.Preference)
 		return err
 	}
 	wanted, err := parsePreference(configuration.Preference, args)
@@ -105,7 +105,7 @@ func (m *Manager) offerMove(ctx context.Context) error {
 	return m.moveLibrary(ctx)
 }
 
-// moveLibrary gives every title the profile that pira keeps.
+// moveLibrary gives every title the profile that mazu keeps.
 func (m *Manager) moveLibrary(ctx context.Context) error {
 	clients, err := m.clients()
 	if err != nil {

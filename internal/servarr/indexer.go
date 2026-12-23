@@ -15,7 +15,7 @@ type Indexer struct {
 	entry providerEntry
 	// ID is zero when the user has not added it.
 	ID          int
-	Definition  string // Names it for pira's commands.
+	Definition  string // Names it for mazu's commands.
 	Name        Untrusted
 	Description Untrusted
 	Language    string

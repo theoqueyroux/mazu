@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/theoqueyroux/pira/internal/api"
+	"github.com/theoqueyroux/mazu/internal/api"
 )
 
 const commandPollInterval = 500 * time.Millisecond

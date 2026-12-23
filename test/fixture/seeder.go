@@ -14,7 +14,7 @@ import (
 const (
 	protocol        = "BitTorrent protocol"
 	handshakeLength = 1 + len(protocol) + 8 + 20 + 20
-	peerID          = "-PF0001-pira-fixture"
+	peerID          = "-PF0001-mazu-fixture"
 	maxBlock        = 1 << 14
 	maxMessage      = 1 << 17
 	peerTimeout     = 5 * time.Minute

@@ -301,7 +301,7 @@ services_return() {
 
 # --- Uninstall ---
 
-# The marker files are pira's own, and removing them changes the directories they are in.
+# The marker files are mazu's own, and removing them changes the directories they are in.
 media_state() {
   cd "$media"
   find . -type f ! -name ".$PRODUCT" -printf '%p %m %u %g %s %n %T@\n' | sort
@@ -320,7 +320,7 @@ uninstall() {
   check_nothing_left
 }
 
-# Reinstalls next to the kept videos. Only what is in pira's two directories may go.
+# Reinstalls next to the kept videos. Only what is in mazu's two directories may go.
 uninstall_all() {
   local outside=$HOME/outside
   mkdir -p "$outside" "$media/mine"

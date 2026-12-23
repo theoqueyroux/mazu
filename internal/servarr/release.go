@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/theoqueyroux/pira/internal/api"
+	"github.com/theoqueyroux/mazu/internal/api"
 )
 
 // Release is one download that an indexer offers for a title.

@@ -23,12 +23,12 @@ Memory excludes page cache and reclaimable slab: `scripts/idle-memory.sh <uid>`.
 
 | Command | Time |
 | --- | --- |
-| `pira status` | 21 ms |
-| `pira install`, first time, downloads included | 64 s |
-| `pira install` again | 16 s |
-| `pira update`, all six services | 58 s |
+| `mazu status` | 21 ms |
+| `mazu install`, first time, downloads included | 64 s |
+| `mazu install` again | 16 s |
+| `mazu update`, all six services | 58 s |
 
-`pira mcp` uses 3 MB of private memory. The program is one file of 11.8 MB.
+`mazu mcp` uses 3 MB of private memory. The program is one file of 11.8 MB.
 
 ## From download to library
 

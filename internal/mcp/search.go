@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/theoqueyroux/pira/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 const (

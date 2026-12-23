@@ -1,4 +1,4 @@
-module github.com/theoqueyroux/pira
+module github.com/theoqueyroux/mazu
 
 go 1.27
 

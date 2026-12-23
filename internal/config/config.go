@@ -1,4 +1,4 @@
-// Package config stores the user's choices and the credentials pira generates.
+// Package config stores the user's choices and the credentials mazu generates.
 package config
 
 import (
@@ -11,13 +11,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/theoqueyroux/pira/internal/files"
-	"github.com/theoqueyroux/pira/internal/servarr"
-	"github.com/theoqueyroux/pira/internal/tailscale"
+	"github.com/theoqueyroux/mazu/internal/files"
+	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
 
 // defaultUsername is the account of every service until the user chooses one.
-const defaultUsername = "pira"
+const defaultUsername = "mazu"
 
 // Login opens every service.
 type Login struct{ Username, Password string }
@@ -34,13 +34,13 @@ type Config struct {
 	// MediaLocation says on which filesystem Media is and where, or is empty if nothing tells.
 	MediaLocation string
 	Login         Login
-	// APIKeys maps a service to the key pira generated for it.
+	// APIKeys maps a service to the key mazu generated for it.
 	APIKeys map[string]string
 	// PreviousLogin is set while the services change from it to Login.
 	PreviousLogin *Login
 	// JellyfinKey is made by Jellyfin itself, which accepts no other.
 	JellyfinKey string
-	// Tailnet has no ports when pira publishes nothing there.
+	// Tailnet has no ports when mazu publishes nothing there.
 	Tailnet tailscale.Published
 	// TailnetRequests adds Radarr and Sonarr there. It is nil until the user decides.
 	TailnetRequests *bool
@@ -64,7 +64,7 @@ func (s Store) path() string { return filepath.Join(s.Directory, "config.json") 
 func (s Store) PasswordFile() string { return filepath.Join(s.Directory, "password") }
 
 // ErrNotInstalled means that install has not run yet.
-var ErrNotInstalled = errors.New("pira is not installed; run `pira install`")
+var ErrNotInstalled = errors.New("mazu is not installed; run `mazu install`")
 
 // Load returns the saved configuration or ErrNotInstalled.
 func (s Store) Load() (Config, error) {
@@ -133,7 +133,7 @@ var KeyVariables = map[string]string{
 
 // EnvironmentFiles returns what Compose reads next to its file, keyed by relative path.
 func (c Config) EnvironmentFiles() map[string][]byte {
-	environment := map[string][]byte{".env": fmt.Appendf(nil, "PIRA_MEDIA='%s'\n", c.Media)}
+	environment := map[string][]byte{".env": fmt.Appendf(nil, "MAZU_MEDIA='%s'\n", c.Media)}
 	for service, variable := range KeyVariables {
 		// Bazarr parses the value and needs the inner quotes to see text in a key of digits.
 		value := c.APIKeys[service]

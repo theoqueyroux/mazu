@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/theoqueyroux/pira/internal/api"
+	"github.com/theoqueyroux/mazu/internal/api"
 )
 
 // VolumeSize returns how many bytes the files in a volume take.

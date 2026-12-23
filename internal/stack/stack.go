@@ -1,4 +1,4 @@
-// Package stack describes the services pira runs and renders their files.
+// Package stack describes the services mazu runs and renders their files.
 package stack
 
 import (
@@ -10,13 +10,13 @@ import (
 )
 
 // Project is the Compose project name; Docker labels every container with it.
-const Project = "pira"
+const Project = "mazu"
 
 const (
 	// DockerUnit keeps the rootless daemon running while any service needs it.
-	DockerUnit = "pira-docker.service"
+	DockerUnit = "mazu-docker.service"
 	// SettleUnit stops the daemon after boot or install unless something needs it.
-	SettleUnit = "pira-settle.service"
+	SettleUnit = "mazu-settle.service"
 )
 
 //go:embed files
@@ -68,16 +68,16 @@ func (s Service) Solvers() []Service {
 func (s Service) ContainerPort() int { return s.Port + 10000 }
 
 // Unit is the systemd unit that starts and stops the container.
-func (s Service) Unit() string { return "pira-" + s.Name + ".service" }
+func (s Service) Unit() string { return "mazu-" + s.Name + ".service" }
 
 // Socket is the systemd unit that listens on Port.
-func (s Service) Socket() string { return "pira-" + s.Name + ".socket" }
+func (s Service) Socket() string { return "mazu-" + s.Name + ".socket" }
 
 // HoldUnit is the systemd unit that keeps the service up until it is idle.
-func (s Service) HoldUnit() string { return "pira-" + s.Name + "-hold.service" }
+func (s Service) HoldUnit() string { return "mazu-" + s.Name + "-hold.service" }
 
 // Proxy is the systemd unit that forwards connections while there are any.
-func (s Service) Proxy() string { return "pira-" + s.Name + "-proxy.service" }
+func (s Service) Proxy() string { return "mazu-" + s.Name + "-proxy.service" }
 
 // ConfigVolume is the Docker volume mounted at /config.
 func (s Service) ConfigVolume() string {
@@ -145,7 +145,7 @@ func unitTemplates(s Service) map[string]string {
 	return map[string]string{
 		s.Unit():                            "service.service",
 		s.Socket():                          "service.socket",
-		"pira-" + s.Name + "-check.service": "check.service",
+		"mazu-" + s.Name + "-check.service": "check.service",
 		s.HoldUnit():                        "hold.service",
 		s.Proxy():                           "proxy.service",
 	}

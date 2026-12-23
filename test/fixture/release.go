@@ -36,8 +36,8 @@ const (
 
 // The film comes with a French subtitle, so that Bazarr still has to find an English one.
 const (
-	bundledSubtitle = "1\n00:00:01,000 --> 00:10:00,000\npira bundled subtitle\n"
-	foundSubtitle   = "1\n00:00:01,000 --> 00:10:00,000\npira found subtitle\n"
+	bundledSubtitle = "1\n00:00:01,000 --> 00:10:00,000\nmazu bundled subtitle\n"
+	foundSubtitle   = "1\n00:00:01,000 --> 00:10:00,000\nmazu found subtitle\n"
 )
 
 // releases describes a film with files that must not all be imported, and a plain episode.

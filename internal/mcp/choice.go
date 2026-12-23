@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/bazarr"
-	"github.com/theoqueyroux/pira/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/bazarr"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 const (

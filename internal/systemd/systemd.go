@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// Unit holds the properties of a unit that pira acts on.
+// Unit holds the properties of a unit that mazu acts on.
 type Unit struct {
 	LoadState   string
 	ActiveState string

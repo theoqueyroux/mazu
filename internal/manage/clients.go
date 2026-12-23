@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/theoqueyroux/pira/internal/activity"
-	"github.com/theoqueyroux/pira/internal/bazarr"
-	"github.com/theoqueyroux/pira/internal/config"
-	"github.com/theoqueyroux/pira/internal/jellyfin"
-	"github.com/theoqueyroux/pira/internal/qbittorrent"
-	"github.com/theoqueyroux/pira/internal/servarr"
-	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/activity"
+	"github.com/theoqueyroux/mazu/internal/bazarr"
+	"github.com/theoqueyroux/mazu/internal/config"
+	"github.com/theoqueyroux/mazu/internal/jellyfin"
+	"github.com/theoqueyroux/mazu/internal/qbittorrent"
+	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/stack"
 )
 
 // clients talk to the containers directly, past the proxies that would wake them.

@@ -9,15 +9,15 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/theoqueyroux/pira/internal/api"
+	"github.com/theoqueyroux/mazu/internal/api"
 )
 
-// identity is how pira introduces itself: Jellyfin refuses a login without it.
-const identity = `MediaBrowser Client="pira", Device="pira", ` +
-	`DeviceId="pira", Version="1"`
+// identity is how mazu introduces itself: Jellyfin refuses a login without it.
+const identity = `MediaBrowser Client="mazu", Device="mazu", ` +
+	`DeviceId="mazu", Version="1"`
 
-// keyName is the name of pira's API key in Jellyfin's dashboard.
-const keyName = "pira"
+// keyName is the name of mazu's API key in Jellyfin's dashboard.
+const keyName = "mazu"
 
 // Client talks to one Jellyfin server with an API key.
 type Client struct {
@@ -45,7 +45,7 @@ func SetupInput(username, password string) ([]byte, error) {
 	return json.Marshal(map[string]string{"Name": username, "Password": password})
 }
 
-// Login returns pira's API key, creating it when the server has none.
+// Login returns mazu's API key, creating it when the server has none.
 func Login(ctx context.Context, baseURL, username, password string) (key string, err error) {
 	token, err := authenticate(ctx, baseURL, username, password)
 	if err != nil {

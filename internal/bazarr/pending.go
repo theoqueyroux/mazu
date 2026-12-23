@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/theoqueyroux/pira/internal/activity"
+	"github.com/theoqueyroux/mazu/internal/activity"
 )
 
 const (

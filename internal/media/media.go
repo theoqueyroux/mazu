@@ -30,7 +30,7 @@ const directoryMode = 0o755
 // it starts: the first film would stay invisible until the next start.
 var libraries = []string{"library/movies", "library/series"}
 
-// Prepare checks path and creates pira's directories in it. It never creates path, and returns
+// Prepare checks path and creates mazu's directories in it. It never creates path, and returns
 // the ID that CheckMounted expects there.
 func Prepare(path string) (id string, err error) {
 	if err := check(path); err != nil {
@@ -100,7 +100,7 @@ func check(path string) error {
 
 // checkFilesystem tries what imports rely on with files of its own, then removes them.
 func checkFilesystem(path string, account *user.User) (err error) {
-	probe := filepath.Join(path, ".pira-check-"+rand.Text())
+	probe := filepath.Join(path, ".mazu-check-"+rand.Text())
 	if err := os.Mkdir(probe, 0o700); err != nil {
 		return fmt.Errorf("%s is not writable (%w); run:\n  sudo chown %s:%s %s",
 			path, err, account.Uid, account.Gid, path)

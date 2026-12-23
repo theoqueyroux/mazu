@@ -1,6 +1,6 @@
 { buildGoModule, lib }:
 buildGoModule {
-  pname = "pira";
+  pname = "mazu";
   version = "0.1.0";
   src = lib.fileset.toSource {
     root = ../.;
@@ -17,5 +17,5 @@ buildGoModule {
     "-s"
     "-w"
   ];
-  meta.mainProgram = "pira";
+  meta.mainProgram = "mazu";
 }

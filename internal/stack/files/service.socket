@@ -1,5 +1,5 @@
 [Unit]
-Description=pira {{.Service.Name}} on-demand listener
+Description=mazu {{.Service.Name}} on-demand listener
 {{- if .Service.NeedsMedia}}
 BindsTo={{.MediaMount}}
 After={{.MediaMount}}
@@ -18,7 +18,7 @@ ListenStream={{.LANAddress}}:{{.Service.Port}}
 # The network may come up later.
 FreeBind=yes
 {{- end}}
-Service=pira-{{.Service.Name}}-proxy.service
+Service=mazu-{{.Service.Name}}-proxy.service
 # Drops waiting connections when a start fails, or they would trigger it until systemd gives up.
 FlushPending=yes
 

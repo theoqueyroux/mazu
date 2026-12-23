@@ -28,9 +28,9 @@ const (
 	maxGigabytes  = 100
 	filmMinutes   = 120
 	bytesPerMiB   = 1 << 20
-	profileSuffix = " (pira)"
+	profileSuffix = " (mazu)"
 	// choiceProfile is only for searches whose result the user chooses from.
-	choiceProfile  = "pira: any quality"
+	choiceProfile  = "mazu: any quality"
 	indexerOptions = "/config/indexer/1"
 )
 
@@ -80,7 +80,7 @@ func ParseResolution(text string) (int, bool) {
 // MaxBytes is the limit for one film.
 func (p Preference) MaxBytes() int64 { return int64(p.MaxGigabytes) * 1e9 }
 
-// Prefer makes Radarr follow p for the titles that use pira's profile. The size limit holds for
+// Prefer makes Radarr follow p for the titles that use mazu's profile. The size limit holds for
 // all.
 func (r *Radarr) Prefer(ctx context.Context, p Preference) error {
 	limit := map[string]any{"maximumSize": p.MaxBytes() / bytesPerMiB}
@@ -106,7 +106,7 @@ func (r *Radarr) AddPreference(ctx context.Context, p Preference) error {
 	return r.addProfiles(ctx, p)
 }
 
-// Prefer makes Sonarr follow p for the titles that use pira's profile.
+// Prefer makes Sonarr follow p for the titles that use mazu's profile.
 func (s *Sonarr) Prefer(ctx context.Context, p Preference) error {
 	return s.saveProfiles(ctx, p)
 }
@@ -116,7 +116,7 @@ func (s *Sonarr) AddPreference(ctx context.Context, p Preference) error {
 	return s.addProfiles(ctx, p)
 }
 
-// NewTitleProfile returns the profile for a new title: pira's, unless the user deleted it.
+// NewTitleProfile returns the profile for a new title: mazu's, unless the user deleted it.
 func (l *library) NewTitleProfile(ctx context.Context) (int, error) {
 	var profiles []struct {
 		ID   int
@@ -136,7 +136,7 @@ func (l *library) NewTitleProfile(ctx context.Context) (int, error) {
 	return profiles[0].ID, nil
 }
 
-// OtherTitles lists the titles in the library that do not use pira's profile.
+// OtherTitles lists the titles in the library that do not use mazu's profile.
 func (l *library) OtherTitles(ctx context.Context) ([]int, error) {
 	own, err := l.NewTitleProfile(ctx)
 	if err != nil {
@@ -155,7 +155,7 @@ func (l *library) OtherTitles(ctx context.Context) ([]int, error) {
 	return others, nil
 }
 
-// MoveTitles gives pira's profile to titles. That starts no download.
+// MoveTitles gives mazu's profile to titles. That starts no download.
 func (l *library) MoveTitles(ctx context.Context, titles []int) error {
 	if len(titles) == 0 {
 		return nil
@@ -204,7 +204,7 @@ func (l *library) AcceptAnyQuality(
 	return restore, l.setProfile(ctx, []int{titleID}, choice.id())
 }
 
-// qualityProfile is a profile as the app stores it, with settings pira ignores.
+// qualityProfile is a profile as the app stores it, with settings mazu ignores.
 type qualityProfile map[string]any
 
 func (q qualityProfile) id() int {

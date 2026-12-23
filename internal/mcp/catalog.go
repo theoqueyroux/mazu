@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/theoqueyroux/pira/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 type kind string

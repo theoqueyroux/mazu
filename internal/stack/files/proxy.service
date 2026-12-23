@@ -1,9 +1,9 @@
 [Unit]
-Description=pira {{.Service.Name}} connection proxy
-Requires=pira-{{.Service.Name}}.service pira-{{.Service.Name}}.socket
-After=pira-{{.Service.Name}}.service pira-{{.Service.Name}}.socket
-OnSuccess=pira-{{.Service.Name}}-hold.service
-OnFailure=pira-{{.Service.Name}}-hold.service
+Description=mazu {{.Service.Name}} connection proxy
+Requires=mazu-{{.Service.Name}}.service mazu-{{.Service.Name}}.socket
+After=mazu-{{.Service.Name}}.service mazu-{{.Service.Name}}.socket
+OnSuccess=mazu-{{.Service.Name}}-hold.service
+OnFailure=mazu-{{.Service.Name}}-hold.service
 
 [Service]
 Type=notify

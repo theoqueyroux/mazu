@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/api"
+	"github.com/theoqueyroux/mazu/internal/api"
 )
 
 // CheckExposure returns an error unless other machines may reach the server: its setup is
@@ -26,7 +26,7 @@ func (c *Client) CheckExposure(ctx context.Context, username, password string) e
 		return err
 	}
 	if !accepted {
-		return fmt.Errorf("the password pira knows for %s no longer works", username)
+		return fmt.Errorf("the password mazu knows for %s no longer works", username)
 	}
 	return c.checkOtherUsers(ctx, username)
 }

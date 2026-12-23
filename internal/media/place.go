@@ -10,7 +10,7 @@ import (
 )
 
 // Place is where a media directory is, or would be if it does not exist yet. It keeps the deepest
-// directory open that does, so that no later mount changes where pira writes.
+// directory open that does, so that no later mount changes where mazu writes.
 type Place struct {
 	// Location is what the function Location returns once the directory exists.
 	Location string

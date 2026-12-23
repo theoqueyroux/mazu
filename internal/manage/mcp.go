@@ -3,10 +3,10 @@ package manage
 import (
 	"context"
 
-	"github.com/theoqueyroux/pira/internal/mcp"
-	"github.com/theoqueyroux/pira/internal/media"
-	"github.com/theoqueyroux/pira/internal/qbittorrent"
-	"github.com/theoqueyroux/pira/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/mcp"
+	"github.com/theoqueyroux/mazu/internal/media"
+	"github.com/theoqueyroux/mazu/internal/qbittorrent"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 // MCP serves an AI assistant on standard input and output until it disconnects.

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 )
 
-// paths locates everything pira writes. The systemd user manager does not see the
+// paths locates everything mazu writes. The systemd user manager does not see the
 // XDG variables of a login shell, so these are the defaults rather than their values.
 type paths struct {
 	binary string
@@ -23,10 +23,10 @@ func newPaths() (paths, error) {
 		return paths{}, err
 	}
 	return paths{
-		binary: filepath.Join(home, ".local/bin/pira"),
-		data:   filepath.Join(home, ".local/share/pira"),
+		binary: filepath.Join(home, ".local/bin/mazu"),
+		data:   filepath.Join(home, ".local/share/mazu"),
 		units:  filepath.Join(home, ".config/systemd/user"),
-		mounts: filepath.Join(home, ".config/cdi/pira.json"),
+		mounts: filepath.Join(home, ".config/cdi/mazu.json"),
 		stamps: filepath.Join(home, ".local/share/systemd/timers"),
 	}, nil
 }

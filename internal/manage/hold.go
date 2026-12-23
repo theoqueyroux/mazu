@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
 const holdInterval = 5 * time.Second

@@ -12,14 +12,14 @@ import (
 	"strings"
 )
 
-// Published records the serve rules pira made, so that it never touches another one.
+// Published records the serve rules mazu made, so that it never touches another one.
 type Published struct {
 	// Name is the DNS name of the machine when the rules were made.
 	Name  string
 	Ports []int
 }
 
-// Check returns what pira can publish of ports under the name of this machine. It fails
+// Check returns what mazu can publish of ports under the name of this machine. It fails
 // when it cannot publish there, or when Tailscale uses one of them for anything else.
 func Check(ctx context.Context, published Published, ports []int) (Published, error) {
 	name, err := machineName(ctx)
@@ -62,7 +62,7 @@ func Withdraw(ctx context.Context, published Published) (changed []int, err erro
 	if len(published.Ports) == 0 {
 		return nil, nil
 	}
-	// An uninstalled Tailscale serves nothing and must not block pira.
+	// An uninstalled Tailscale serves nothing and must not block mazu.
 	if _, err := exec.LookPath("tailscale"); errors.Is(err, exec.ErrNotFound) {
 		return nil, nil
 	}
@@ -95,7 +95,7 @@ func Withdraw(ctx context.Context, published Published) (changed []int, err erro
 }
 
 // MadeByHand returns the commands that remove the rules on ports that somebody else made just like
-// pira does, or "" if there are none or Tailscale does not tell.
+// mazu does, or "" if there are none or Tailscale does not tell.
 func MadeByHand(ctx context.Context, published Published, ports []int) string {
 	name, err := machineName(ctx)
 	if err != nil {

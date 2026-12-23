@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/theoqueyroux/pira/internal/config"
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/systemd"
-	"github.com/theoqueyroux/pira/internal/tailscale"
+	"github.com/theoqueyroux/mazu/internal/config"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
 
 // access says how other machines reach the services. Its zero value keeps them all out.
@@ -123,7 +123,7 @@ func (m *Manager) saveRequests(requests *bool) error {
 	return m.store.Save(configuration)
 }
 
-// retirePorts takes back the rules that pira made and no longer wants. The ports stay saved where
+// retirePorts takes back the rules that mazu made and no longer wants. The ports stay saved where
 // Tailscale refuses or gives no answer: stillPublished tells the user, and the next install tries
 // again.
 func (m *Manager) retirePorts(ctx context.Context) error {
@@ -141,7 +141,7 @@ func (m *Manager) retirePorts(ctx context.Context) error {
 	return m.store.Save(configuration)
 }
 
-// unwantedPorts are those with a rule of pira that the user or this version no longer wants.
+// unwantedPorts are those with a rule of mazu that the user or this version no longer wants.
 func unwantedPorts(configuration config.Config) []int {
 	wanted := tailnetPorts(configuration.OpensRequests())
 	return slices.DeleteFunc(slices.Clone(configuration.Tailnet.Ports),
@@ -161,7 +161,7 @@ func (m *Manager) stillPublished(ctx context.Context) string {
 	if commands == "" {
 		return ""
 	}
-	return fmt.Sprintf("\nServices that pira no longer publishes are still OPEN on your tailnet. "+
+	return fmt.Sprintf("\nServices that mazu no longer publishes are still OPEN on your tailnet. "+
 		"To close them,\nrun:\n%s\n", commands)
 }
 
@@ -257,7 +257,7 @@ func (m *Manager) withdraw(ctx context.Context) error {
 	}
 	for _, port := range changed {
 		fmt.Fprintf(m.out, "Tailscale keeps serving port %d: "+
-			"its rule changed since pira made it\n", port)
+			"its rule changed since mazu made it\n", port)
 	}
 	configuration.Tailnet = tailscale.Published{}
 	return m.store.Save(configuration)
@@ -293,11 +293,11 @@ func (m *Manager) forgetAccess(ctx context.Context) error {
 	byHand := tailscale.MadeByHand(
 		ctx, configuration.Tailnet, append(tailnetPorts(true), stack.ByName("prowlarr").Port))
 	if byHand != "" {
-		fmt.Fprintf(m.out, "\nThe tailnet rules that you made for pira stay, and work again after "+
+		fmt.Fprintf(m.out, "\nThe tailnet rules that you made for mazu stay, and work again after "+
 			"a new install.\nTo remove them, run:\n%s\n\n", byHand)
 	}
 	if err := m.withdraw(ctx); err != nil {
-		fmt.Fprintf(m.out, "The tailnet rules of pira stay and lead nowhere: %v\n"+
+		fmt.Fprintf(m.out, "The tailnet rules of mazu stay and lead nowhere: %v\n"+
 			"Remove them later with:\n", err)
 		for _, port := range configuration.Tailnet.Ports {
 			fmt.Fprintf(m.out, "  tailscale serve --http=%d --set-path=/ off\n", port)

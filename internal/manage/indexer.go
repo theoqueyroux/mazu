@@ -7,10 +7,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/theoqueyroux/pira/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
-const indexerUsage = "usage: pira indexer search <text> | add <name> | list | test <name> | " +
+const indexerUsage = "usage: mazu indexer search <text> | add <name> | list | test <name> | " +
 	"remove <name>"
 
 // Indexer manages the sites that Prowlarr searches for Sonarr and Radarr.
@@ -58,7 +58,7 @@ func (m *Manager) listIndexers(ctx context.Context, clients clients, _ string) e
 	if err != nil {
 		return err
 	}
-	return m.printIndexers(added, "There is no indexer yet; `pira indexer add <name>` adds one.")
+	return m.printIndexers(added, "There is no indexer yet; `mazu indexer add <name>` adds one.")
 }
 
 func (m *Manager) printIndexers(indexers []servarr.Indexer, none string) error {
@@ -86,7 +86,7 @@ func (m *Manager) addIndexer(ctx context.Context, clients clients, name string) 
 	}
 	indexer, err := servarr.FindIndexer(available, name)
 	if err != nil {
-		return fmt.Errorf("%w; `pira indexer search <text>` lists what Prowlarr knows", err)
+		return fmt.Errorf("%w; `mazu indexer search <text>` lists what Prowlarr knows", err)
 	}
 	account, err := m.askAccount(ctx, indexer)
 	if err != nil {
@@ -164,7 +164,7 @@ func findAdded(ctx context.Context, clients clients, name string) (servarr.Index
 	}
 	indexer, err := servarr.FindIndexer(added, name)
 	if err != nil {
-		return indexer, fmt.Errorf("%w; `pira indexer list` shows those that you added", err)
+		return indexer, fmt.Errorf("%w; `mazu indexer list` shows those that you added", err)
 	}
 	return indexer, nil
 }

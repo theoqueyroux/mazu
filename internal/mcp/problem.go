@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/theoqueyroux/pira/internal/api"
-	"github.com/theoqueyroux/pira/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/api"
+	"github.com/theoqueyroux/mazu/internal/stack"
 )
 
-const checkServer = "run `pira status` on the server to see what is wrong"
+const checkServer = "run `mazu status` on the server to see what is wrong"
 
 // problem is an error that may be shown: this package wrote all of it. Other errors can hold
 // text from strangers, secrets or paths.

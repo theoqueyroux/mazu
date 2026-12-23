@@ -1,7 +1,7 @@
 [Unit]
-Description=Keep pira {{.Service.Name}} running while it is busy
-Requires=pira-{{.Service.Name}}.service
-After=pira-{{.Service.Name}}.service
+Description=Keep mazu {{.Service.Name}} running while it is busy
+Requires=mazu-{{.Service.Name}}.service
+After=mazu-{{.Service.Name}}.service
 
 [Service]
 Type=exec

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/theoqueyroux/pira/internal/config"
+	"github.com/theoqueyroux/mazu/internal/config"
 )
 
 const minPasswordLength = 12

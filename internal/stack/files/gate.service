@@ -1,7 +1,7 @@
 [Unit]
-Description=Keep pira {{.Service.Name}} running while {{.Service.Client}} uses it
-Requires=pira-{{.Service.Name}}.service pira-{{.Service.Name}}.socket
-After=pira-{{.Service.Name}}.service pira-{{.Service.Name}}.socket
+Description=Keep mazu {{.Service.Name}} running while {{.Service.Client}} uses it
+Requires=mazu-{{.Service.Name}}.service mazu-{{.Service.Name}}.socket
+After=mazu-{{.Service.Name}}.service mazu-{{.Service.Name}}.socket
 
 [Service]
 Type=exec

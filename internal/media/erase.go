@@ -105,7 +105,7 @@ func checkLocation(root *os.Root, expected string) error {
 		return err
 	}
 	if expected != "" && found != expected {
-		return fmt.Errorf("%s is not on the disk that pira was installed with, so nothing was "+
+		return fmt.Errorf("%s is not on the disk that mazu was installed with, so nothing was "+
 			"deleted; mount the right one there", root.Name())
 	}
 	return nil

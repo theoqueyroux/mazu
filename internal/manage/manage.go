@@ -11,15 +11,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/config"
-	"github.com/theoqueyroux/pira/internal/docker"
-	"github.com/theoqueyroux/pira/internal/mcp"
-	"github.com/theoqueyroux/pira/internal/media"
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/config"
+	"github.com/theoqueyroux/mazu/internal/docker"
+	"github.com/theoqueyroux/mazu/internal/mcp"
+	"github.com/theoqueyroux/mazu/internal/media"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
-// Manager runs pira's operations for the current user.
+// Manager runs mazu's operations for the current user.
 type Manager struct {
 	out   io.Writer
 	paths paths
@@ -56,7 +56,7 @@ func dockerEnvironment() []string {
 	environment := slices.DeleteFunc(os.Environ(), func(variable string) bool {
 		name, _, _ := strings.Cut(variable, "=")
 		return name == "DOCKER_HOST" || name == "DOCKER_CONTEXT" ||
-			strings.HasPrefix(name, "COMPOSE_") || strings.HasPrefix(name, "PIRA_")
+			strings.HasPrefix(name, "COMPOSE_") || strings.HasPrefix(name, "MAZU_")
 	})
 	return append(environment, "DOCKER_HOST="+docker.Host())
 }
@@ -154,7 +154,7 @@ func (m *Manager) reportMedia(configuration config.Config) bool {
 
 // clearFailures also resets how often the units started lately.
 func clearFailures(ctx context.Context) error {
-	return systemd.Run(ctx, "reset-failed", "pira-*")
+	return systemd.Run(ctx, "reset-failed", "mazu-*")
 }
 
 // whileHolding runs step while units are kept active. A command of the user starts them even
@@ -170,7 +170,7 @@ func (m *Manager) whileHolding(ctx context.Context, step func() error, units ...
 	return errors.Join(step(), release())
 }
 
-// ReleaseDocker stops the daemon unless it runs containers pira did not create.
+// ReleaseDocker stops the daemon unless it runs containers mazu did not create.
 // It leaves the daemon alone when that cannot be determined.
 func (m *Manager) ReleaseDocker(ctx context.Context) error {
 	foreign, err := docker.NewClient().ForeignContainers(ctx, stack.Project)

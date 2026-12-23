@@ -57,7 +57,7 @@ func (r rules) funnels(port int) bool {
 	return false
 }
 
-// has reports whether the rule for port is exactly what pira makes on the machine name.
+// has reports whether the rule for port is exactly what mazu makes on the machine name.
 // Rules on other paths of the port may exist next to it.
 func (r rules) has(name string, port int) bool {
 	handler := r.Web[fmt.Sprintf("%s:%d", name, port)].Handlers["/"]
@@ -65,7 +65,7 @@ func (r rules) has(name string, port int) bool {
 	return listening && reflect.DeepEqual(handler, map[string]any{"Proxy": target(port)})
 }
 
-// keeps reports whether the rule pira made under the name old is still the only one at the root of
+// keeps reports whether the rule mazu made under the name old is still the only one at the root of
 // port. After a rename, the user may have made another under the new name.
 func (r rules) keeps(old, name string, port int) bool {
 	return r.has(name, port) || r.has(old, port) && !r.handles(name, port)
@@ -75,8 +75,8 @@ func (r rules) handles(name string, port int) bool {
 	return r.Web[fmt.Sprintf("%s:%d", name, port)].Handlers["/"] != nil
 }
 
-// claim returns the ports that pira may make its rules on, or has them already. It leaves out a
-// port where somebody else made the same rule, which pira must not remove later, and fails for
+// claim returns the ports that mazu may make its rules on, or has them already. It leaves out a
+// port where somebody else made the same rule, which mazu must not remove later, and fails for
 // any other use. After a rename, a rule under the old name no longer answers.
 func (r rules) claim(ports []int, published Published, name string) ([]int, error) {
 	var claimed []int
@@ -95,7 +95,7 @@ func (r rules) claim(ports []int, published Published, name string) ([]int, erro
 	if len(taken) == 0 {
 		return claimed, nil
 	}
-	return nil, fmt.Errorf("rules of Tailscale that pira did not make already use port %s; "+
+	return nil, fmt.Errorf("rules of Tailscale that mazu did not make already use port %s; "+
 		"to see them, run:\n"+
 		"  tailscale serve status --json\n"+
 		"then free the port with `tailscale serve --<type>=<port> off`", strings.Join(taken, ", "))

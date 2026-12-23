@@ -1,9 +1,9 @@
 [Unit]
-Description=Look for what pira {{.Service.Name}} is missing
-Requires=pira-{{.Service.Name}}.service
-After=pira-{{.Service.Name}}.service
-OnSuccess=pira-{{.Service.Name}}-hold.service
-OnFailure=pira-{{.Service.Name}}-hold.service
+Description=Look for what mazu {{.Service.Name}} is missing
+Requires=mazu-{{.Service.Name}}.service
+After=mazu-{{.Service.Name}}.service
+OnSuccess=mazu-{{.Service.Name}}-hold.service
+OnFailure=mazu-{{.Service.Name}}-hold.service
 
 [Service]
 Type=oneshot

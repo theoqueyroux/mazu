@@ -13,12 +13,12 @@ import (
 type provider struct {
 	path           string
 	implementation string
-	addressField   string         // Tells pira's entry from the ones the user added.
+	addressField   string         // Tells mazu's entry from the ones the user added.
 	fields         map[string]any // Kept up to date.
 	defaults       map[string]any // Set on creation, then left to the user.
 }
 
-// providerEntry is a provider as the app stores it, with settings pira ignores.
+// providerEntry is a provider as the app stores it, with settings mazu ignores.
 type providerEntry map[string]any
 
 // Indexers counts the enabled ones. Those of Sonarr and Radarr come from Prowlarr.
@@ -36,7 +36,7 @@ func (a *app) Indexers(ctx context.Context) (int, error) {
 	return enabled, nil
 }
 
-// has reports whether pira's entry exists.
+// has reports whether mazu's entry exists.
 func (a *app) has(ctx context.Context, p provider) (bool, error) {
 	var existing []providerEntry
 	err := a.api.Get(ctx, p.path, &existing)

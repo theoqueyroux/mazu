@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/theoqueyroux/pira/internal/activity"
+	"github.com/theoqueyroux/mazu/internal/activity"
 )
 
 // refreshDownloads is the command, and the task, that updates the queue.

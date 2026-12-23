@@ -2,7 +2,7 @@
 # 10 minutes for a sample, and Sonarr wants 100 MiB for a 25-minute episode in 1080p, which
 # a constant bitrate reaches with filler.
 { runCommand, ffmpeg-headless }:
-runCommand "pira-fixture-video.mkv" { nativeBuildInputs = [ ffmpeg-headless ]; } ''
+runCommand "mazu-fixture-video.mkv" { nativeBuildInputs = [ ffmpeg-headless ]; } ''
   ffmpeg -nostdin -loglevel error \
     -f lavfi -i testsrc2=size=1920x1080:rate=10 -f lavfi -i sine=frequency=440 -t 620 \
     -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 \

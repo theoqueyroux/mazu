@@ -7,7 +7,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/theoqueyroux/pira/internal/files"
+	"github.com/theoqueyroux/mazu/internal/files"
 )
 
 // pending is an update that has not proved itself: its file exists from the moment the
@@ -54,7 +54,7 @@ func (m *Manager) checkRestored(service string) error {
 	}
 	if update.Service == service && update.Restoring {
 		return fmt.Errorf("the configuration of %s is only partly restored; "+
-			"run `pira update` to finish", service)
+			"run `mazu update` to finish", service)
 	}
 	return nil
 }

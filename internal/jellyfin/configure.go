@@ -53,7 +53,7 @@ var taskTriggers = map[string][]any{
 	"PluginUpdates":  {},
 }
 
-// Configure applies pira's settings. It leaves alone the options of libraries that exist,
+// Configure applies mazu's settings. It leaves alone the options of libraries that exist,
 // and it writes nothing when the server already matches.
 func (c *Client) Configure(ctx context.Context) error {
 	const path = "/System/Configuration"

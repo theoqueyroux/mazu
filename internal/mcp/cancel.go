@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/qbittorrent"
-	"github.com/theoqueyroux/pira/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/qbittorrent"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 type cancelInput struct {

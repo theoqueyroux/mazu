@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/theoqueyroux/pira/internal/docker"
-	"github.com/theoqueyroux/pira/internal/image"
-	"github.com/theoqueyroux/pira/internal/media"
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/docker"
+	"github.com/theoqueyroux/mazu/internal/image"
+	"github.com/theoqueyroux/mazu/internal/media"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
 // startTimeout is in seconds. A service that takes longer than the first minute, such as to
@@ -37,8 +37,8 @@ func (m *Manager) Update(ctx context.Context) error {
 		return err
 	}
 	if configuration.PreviousLogin != nil {
-		return errors.New("only some services have the new login, so pira cannot tell " +
-			"whether they are in use; run `pira install` to finish that change first")
+		return errors.New("only some services have the new login, so mazu cannot tell " +
+			"whether they are in use; run `mazu install` to finish that change first")
 	}
 	if err := media.CheckMounted(configuration.Media, configuration.MediaID); err != nil {
 		return err
@@ -62,7 +62,7 @@ func (m *Manager) Update(ctx context.Context) error {
 	skipped, err := m.replaceImages(ctx, targets)
 	if skipped {
 		err = errors.Join(err, errors.New("some services were in use and were not updated; "+
-			"run `pira update` again later"))
+			"run `mazu update` again later"))
 	}
 	fmt.Fprintln(m.out, "Backups of the configuration are in", m.paths.backups())
 	return errors.Join(lookupErr, err)
@@ -236,9 +236,9 @@ func (m *Manager) replaceImage(
 		return err
 	}
 	if unfinished != nil {
-		// Its record is all that says which backup `pira update` has to put back.
+		// Its record is all that says which backup `mazu update` has to put back.
 		return fmt.Errorf("%s was not updated, because %s first needs its backup; "+
-			"run `pira update` again", service.Name, unfinished.Service)
+			"run `mazu update` again", service.Name, unfinished.Service)
 	}
 	fmt.Fprintf(m.out, "Updating %s...\n", service.Name)
 	backup, err := m.backUp(ctx, service)
@@ -275,7 +275,7 @@ func (m *Manager) prove(ctx context.Context, update pending) error {
 	failed := images[service]
 	if err := m.restore(undo, update); err != nil {
 		return fmt.Errorf("%s %s did not start: %w\nand its backup in %s could not be put back; "+
-			"run `pira update` to try again: %w",
+			"run `mazu update` to try again: %w",
 			service, failed.Version, startErr, update.Backup, err)
 	}
 	if err := m.start(undo, service); err != nil {

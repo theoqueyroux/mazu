@@ -45,7 +45,7 @@ in
     };
   };
 
-  # A second Docker, as on a machine that ran containers before. pira must leave it alone.
+  # A second Docker, as on a machine that ran containers before. mazu must leave it alone.
   virtualisation.docker.enable = true;
 
   services.tailscale.enable = true;

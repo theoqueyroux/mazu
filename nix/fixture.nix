@@ -1,7 +1,7 @@
 # Test-only indexer, tracker, seeder and subtitle sites; see test/fixture.
 { buildGoModule, lib }:
 buildGoModule {
-  pname = "pira-fixture";
+  pname = "mazu-fixture";
   version = "0.1.0";
   src = lib.fileset.toSource {
     root = ../.;
@@ -10,7 +10,7 @@ buildGoModule {
       ../test/fixture
     ];
   };
-  # The fixture only imports the standard library, so nothing that pira requires.
+  # The fixture only imports the standard library, so nothing that mazu requires.
   postPatch = "sed -i '/^require/,$d' go.mod";
   vendorHash = null;
   env.CGO_ENABLED = 0;

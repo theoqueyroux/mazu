@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/theoqueyroux/pira/internal/docker"
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/docker"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
 // refresh stops the services that still run or listen as an earlier version of the files
@@ -42,7 +42,7 @@ func (m *Manager) refresh(ctx context.Context) error {
 		if errors.Is(err, errBusy) {
 			fmt.Fprintf(m.out, "%s keeps running as it was: %v\n", s.Name, err)
 			if staleSocket {
-				fmt.Fprintln(m.out, "Run `pira install` again later to finish its change.")
+				fmt.Fprintln(m.out, "Run `mazu install` again later to finish its change.")
 			}
 			continue
 		}

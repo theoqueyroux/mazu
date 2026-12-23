@@ -1,4 +1,4 @@
-# Disposable headless server that the end-to-end tests install pira on.
+# Disposable headless server that the end-to-end tests install mazu on.
 {
   lib,
   modulesPath,
@@ -43,7 +43,7 @@ in
     };
   };
 
-  networking.hostName = "pira-vm";
+  networking.hostName = "mazu-vm";
 
   # Test downloads must not join the public BitTorrent network.
   networking.nftables = {
@@ -70,7 +70,7 @@ in
     after = [ "mnt-media.mount" ];
     unitConfig.ConditionPathIsMountPoint = "/mnt/media";
     serviceConfig.Type = "oneshot";
-    script = "install -d -o tester -g users /mnt/media/pira";
+    script = "install -d -o tester -g users /mnt/media/mazu";
   };
 
   networking.interfaces.lo.ipv4.addresses = [

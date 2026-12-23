@@ -1,4 +1,4 @@
-// Package host checks what pira needs from the machine and finds its programs.
+// Package host checks what mazu needs from the machine and finds its programs.
 package host
 
 import (
@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/docker"
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/docker"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
 const (
@@ -30,7 +30,7 @@ func Check(ctx context.Context) error {
 		return fmt.Errorf("find the current user: %w", err)
 	}
 	if account.Uid == "0" {
-		return errors.New("run pira as your own user, not as root")
+		return errors.New("run mazu as your own user, not as root")
 	}
 	return errors.Join(
 		checkCompose(ctx),

@@ -11,15 +11,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/config"
-	"github.com/theoqueyroux/pira/internal/docker"
-	"github.com/theoqueyroux/pira/internal/files"
-	"github.com/theoqueyroux/pira/internal/media"
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/config"
+	"github.com/theoqueyroux/mazu/internal/docker"
+	"github.com/theoqueyroux/mazu/internal/files"
+	"github.com/theoqueyroux/mazu/internal/media"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
-// Uninstall removes everything pira made and, only with videos, every download and video. The
+// Uninstall removes everything mazu made and, only with videos, every download and video. The
 // configuration goes last, so that a rerun can finish what an interruption left.
 func (m *Manager) Uninstall(ctx context.Context, videos bool) error {
 	lock, err := lockOperation()
@@ -51,7 +51,7 @@ func (m *Manager) Uninstall(ctx context.Context, videos bool) error {
 		}
 	}
 	if err := media.RemoveTraces(configuration.Media, configuration.MediaID); err != nil {
-		fmt.Fprintf(m.out, "The files called .pira stay with your videos: %v\n", err)
+		fmt.Fprintf(m.out, "The files called .mazu stay with your videos: %v\n", err)
 	}
 	// The answer and the services took time, in which something could be mounted there.
 	if err := m.checkData(configuration); err != nil {
@@ -64,7 +64,7 @@ func (m *Manager) Uninstall(ctx context.Context, videos bool) error {
 	return err
 }
 
-// checkData makes sure that deleting pira's own directory deletes nothing else.
+// checkData makes sure that deleting mazu's own directory deletes nothing else.
 func (m *Manager) checkData(configuration config.Config) error {
 	return errors.Join(media.CheckOutside(configuration.Media, m.paths.data),
 		media.CheckNoMounts(m.paths.data))
@@ -137,7 +137,7 @@ func (m *Manager) removeServices(ctx context.Context) error {
 	return systemd.Run(ctx, "daemon-reload")
 }
 
-// ownUnits lists the units pira made that exist, and no other with a similar name.
+// ownUnits lists the units mazu made that exist, and no other with a similar name.
 func (m *Manager) ownUnits() ([]string, error) {
 	units, err := stack.Units(stack.Host{})
 	if err != nil {

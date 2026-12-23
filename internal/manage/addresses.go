@@ -11,10 +11,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/theoqueyroux/pira/internal/config"
-	"github.com/theoqueyroux/pira/internal/mcp"
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/tailscale"
+	"github.com/theoqueyroux/mazu/internal/config"
+	"github.com/theoqueyroux/mazu/internal/mcp"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
 
 const tailnetTimeout = 2 * time.Second
@@ -81,6 +81,6 @@ func (m *Manager) checkLANAddress(address string) error {
 		return err
 	}
 	_, err = fmt.Fprintf(m.out, "\nThis machine no longer has the address %s; "+
-		"to open Jellyfin on its new one, run `pira install`\n", address)
+		"to open Jellyfin on its new one, run `mazu install`\n", address)
 	return err
 }

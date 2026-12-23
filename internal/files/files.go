@@ -1,4 +1,4 @@
-// Package files writes and removes the files pira owns.
+// Package files writes and removes the files mazu owns.
 package files
 
 import (

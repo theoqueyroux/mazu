@@ -3,10 +3,10 @@
 # E2E_KEEP_VM=1 leaves the VM running afterwards.
 set -euo pipefail
 
-product=pira
+product=mazu
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-export PIRA_VM_DIR=${PIRA_VM_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/pira-vm-e2e}
-export PIRA_VM_PORT=${PIRA_VM_PORT:-2227}
+export MAZU_VM_DIR=${MAZU_VM_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/mazu-vm-e2e}
+export MAZU_VM_PORT=${MAZU_VM_PORT:-2227}
 current='start the VM'
 
 vm() { "$root/scripts/vm.sh" "$@"; }
@@ -30,8 +30,8 @@ step() {
 finish() {
   local code=$?
   if ((code != 0)); then
-    vm ssh journalctl --user --boot --no-pager > "$PIRA_VM_DIR/journal.log" 2>&1 || true
-    printf '\nFAIL: %s; see %s\n' "$current" "$PIRA_VM_DIR/journal.log"
+    vm ssh journalctl --user --boot --no-pager > "$MAZU_VM_DIR/journal.log" 2>&1 || true
+    printf '\nFAIL: %s; see %s\n' "$current" "$MAZU_VM_DIR/journal.log"
   else
     printf '\nPASS: all tests in %d s\n' "$SECONDS"
   fi

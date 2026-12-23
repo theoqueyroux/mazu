@@ -11,8 +11,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/theoqueyroux/pira/internal/bazarr"
-	"github.com/theoqueyroux/pira/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/bazarr"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 // startTimeout covers a new search, for a release that the service forgot meanwhile.

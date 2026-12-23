@@ -12,7 +12,7 @@ import (
 
 // marker is the file that proves the media disk is mounted: an empty mount point lacks it,
 // and another disk has another ID in it.
-const marker = ".pira"
+const marker = ".mazu"
 
 var validID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
@@ -35,7 +35,7 @@ func CheckDisk(path, id string) error {
 		return nil
 	}
 	if err == nil {
-		return fmt.Errorf("%s is on another disk than the one pira was installed with; "+
+		return fmt.Errorf("%s is on another disk than the one mazu was installed with; "+
 			"mount the right one there", path)
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
@@ -49,7 +49,7 @@ func CheckDisk(path, id string) error {
 		return fmt.Errorf("%s is not mounted, %s is missing there; run:\n  sudo mount %s",
 			path, marker, unmounted)
 	}
-	return fmt.Errorf("%s %w; if you emptied it, run `pira install`", path, ErrNoMarker)
+	return fmt.Errorf("%s %w; if you emptied it, run `mazu install`", path, ErrNoMarker)
 }
 
 // createMarker leaves a file that exists alone, whatever it is.
@@ -76,7 +76,7 @@ func readID(directory string) (string, error) {
 	content := make([]byte, 64)
 	count, err := file.Read(content)
 	if err != nil || !validID.Match(content[:count]) {
-		return "", fmt.Errorf("%s is not a file that pira made; move it somewhere else", path)
+		return "", fmt.Errorf("%s is not a file that mazu made; move it somewhere else", path)
 	}
 	return string(content[:count]), nil
 }
@@ -95,12 +95,12 @@ func Resolve(path string) string {
 	return filepath.Join(Resolve(parent), filepath.Base(path))
 }
 
-// CheckOutside reports an error if path and private, where pira keeps its own files, contain
-// one another: pira deletes old files in private, and services can read all of path.
+// CheckOutside reports an error if path and private, where mazu keeps its own files, contain
+// one another: mazu deletes old files in private, and services can read all of path.
 func CheckOutside(path, private string) error {
 	resolved, private := Resolve(path), Resolve(private)
 	if contains(resolved, private) || contains(private, resolved) {
-		return fmt.Errorf("%s overlaps with %s, where pira keeps its own files; "+
+		return fmt.Errorf("%s overlaps with %s, where mazu keeps its own files; "+
 			"choose another directory for videos", path, private)
 	}
 	return nil

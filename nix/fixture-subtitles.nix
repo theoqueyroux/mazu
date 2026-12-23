@@ -1,4 +1,4 @@
-# Sends the subtitle sites that pira enables in Bazarr to the fixture, so that no test
+# Sends the subtitle sites that mazu enables in Bazarr to the fixture, so that no test
 # reaches the real ones. Bazarr rejects their certificate until a test turns that check off.
 { address, lib }:
 let

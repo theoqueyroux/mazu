@@ -3,7 +3,7 @@ package qbittorrent
 import (
 	"testing"
 
-	"github.com/theoqueyroux/pira/internal/activity"
+	"github.com/theoqueyroux/mazu/internal/activity"
 )
 
 func TestUnknownStateMayNotStop(t *testing.T) {

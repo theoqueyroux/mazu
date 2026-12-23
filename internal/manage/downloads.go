@@ -3,7 +3,7 @@ package manage
 import (
 	"context"
 
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
 // importer is a service that moves complete downloads into the library.
@@ -65,5 +65,5 @@ func (c clients) startSubtitleSearch(ctx context.Context, service string) error 
 	if imported, err := importer.HasImported(ctx); err != nil || !imported {
 		return err
 	}
-	return systemd.Run(ctx, "start", "--no-block", "pira-bazarr-check.service")
+	return systemd.Run(ctx, "start", "--no-block", "mazu-bazarr-check.service")
 }

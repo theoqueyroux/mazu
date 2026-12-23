@@ -10,8 +10,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/theoqueyroux/pira/internal/api"
-	"github.com/theoqueyroux/pira/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/api"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 const (
@@ -115,7 +115,7 @@ func (s *server) addIndexer(
 	if !found.Public() {
 		return nil, changeOutput{}, problem(fmt.Sprintf("this indexer needs the user's account. "+
 			"Never ask for it here; the user runs this in a terminal on the server: "+
-			"pira indexer add %q", found.Definition))
+			"mazu indexer add %q", found.Definition))
 	}
 	text := fmt.Sprintf(
 		"Add the indexer %q, so that Radarr and Sonarr search it?", found.Definition)
@@ -129,7 +129,7 @@ func (s *server) addIndexer(
 	if refused(err) {
 		return nil, changeOutput{}, problem("the site did not pass Prowlarr's test, so it was not " +
 			"added; it may be down or blocked here. To see why, the user can run on the server: " +
-			"pira indexer add " + found.Definition)
+			"mazu indexer add " + found.Definition)
 	}
 	if err != nil {
 		return nil, changeOutput{}, failed("prowlarr", "add the indexer", err)

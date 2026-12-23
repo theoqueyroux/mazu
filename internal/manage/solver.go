@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/theoqueyroux/pira/internal/activity"
-	"github.com/theoqueyroux/pira/internal/solver"
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/activity"
+	"github.com/theoqueyroux/mazu/internal/solver"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
 const tagInterval = 10 * time.Second

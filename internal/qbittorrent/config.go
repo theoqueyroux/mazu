@@ -1,5 +1,5 @@
 // Package qbittorrent configures qBittorrent and talks to its Web API. Nothing outside this
-// package and the Compose file knows which download client pira uses.
+// package and the Compose file knows which download client mazu uses.
 package qbittorrent
 
 import (

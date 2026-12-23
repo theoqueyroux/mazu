@@ -9,13 +9,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/theoqueyroux/pira/internal/config"
-	"github.com/theoqueyroux/pira/internal/files"
-	"github.com/theoqueyroux/pira/internal/host"
-	"github.com/theoqueyroux/pira/internal/media"
-	"github.com/theoqueyroux/pira/internal/qbittorrent"
-	"github.com/theoqueyroux/pira/internal/stack"
-	"github.com/theoqueyroux/pira/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/config"
+	"github.com/theoqueyroux/mazu/internal/files"
+	"github.com/theoqueyroux/mazu/internal/host"
+	"github.com/theoqueyroux/mazu/internal/media"
+	"github.com/theoqueyroux/mazu/internal/qbittorrent"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
 // InstallOptions are the choices the user makes on the command line.
@@ -104,19 +104,19 @@ func (m *Manager) nextSteps(ctx context.Context, hasIndexer, opensRequests bool)
 		request = "add an indexer and " + request
 		byHand = fmt.Sprintf("add an indexer with `%s indexer`, ", m.command())
 	}
-	return fmt.Sprintf("Connect your AI assistant to pira, once:\n"+
-		"  claude mcp add --scope user pira -- %[1]s mcp\n"+
-		"  codex mcp add pira -- %[1]s mcp\n"+
+	return fmt.Sprintf("Connect your AI assistant to mazu, once:\n"+
+		"  claude mcp add --scope user mazu -- %[1]s mcp\n"+
+		"  codex mcp add mazu -- %[1]s mcp\n"+
 		"From another machine, put `ssh <server>` before the path.\n\n"+
 		"Then, in a new chat, ask it to %s.\nWatch in Jellyfin.\n\n"+
 		"Without an assistant: %suse%s\n",
 		m.paths.binary, request, byHand, pages)
 }
 
-// command is what the user types to run pira, which many systems do not find by its name.
+// command is what the user types to run mazu, which many systems do not find by its name.
 func (m *Manager) command() string {
-	if found, err := exec.LookPath("pira"); err == nil && found == m.paths.binary {
-		return "pira"
+	if found, err := exec.LookPath("mazu"); err == nil && found == m.paths.binary {
+		return "mazu"
 	}
 	return m.paths.binary
 }
@@ -150,7 +150,7 @@ func (m *Manager) setUpServices(
 		result.hasIndexer = m.hasIndexer(ctx)
 		if login != nil {
 			if err := m.changeLogin(ctx, *login); err != nil {
-				return fmt.Errorf("change the login, which `pira install` finishes: %w", err)
+				return fmt.Errorf("change the login, which `mazu install` finishes: %w", err)
 			}
 		}
 		return m.checkExposure(ctx, plan)
@@ -168,7 +168,7 @@ func (m *Manager) hasIndexer(ctx context.Context) bool {
 	return err == nil && len(added) > 0
 }
 
-// applyChanges brings an existing installation to the images and files of this pira.
+// applyChanges brings an existing installation to the images and files of this mazu.
 // Services in use stay as they are.
 func (m *Manager) applyChanges(ctx context.Context) error {
 	targets, err := m.outdatedImages()
@@ -205,7 +205,7 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (*confi
 		return nil, err
 	}
 	if options.Media != "" && media.Resolve(options.Media) != saved.Media {
-		return nil, fmt.Errorf("media is already in %s and pira never moves it; "+
+		return nil, fmt.Errorf("media is already in %s and mazu never moves it; "+
 			"run install without --media to keep that path", saved.Media)
 	}
 	if err := m.checkDisk(ctx, saved); err != nil {
@@ -257,11 +257,11 @@ func (m *Manager) checkDisk(ctx context.Context, saved config.Config) error {
 func (m *Manager) acceptPlace(ctx context.Context, place *media.Place, saved config.Config) error {
 	if saved.MediaLocation == "" || place.Location == "" {
 		return m.confirmPlace(ctx, place, saved.Media,
-			"has none of pira's files. If its disk is mounted, pira can set it up again")
+			"has none of mazu's files. If its disk is mounted, mazu can set it up again")
 	}
 	if place.Location != saved.MediaLocation {
-		return fmt.Errorf("%s is not on the disk that pira was installed with; "+
-			"mount the right one there and run `pira install` again", saved.Media)
+		return fmt.Errorf("%s is not on the disk that mazu was installed with; "+
+			"mount the right one there and run `mazu install` again", saved.Media)
 	}
 	return nil
 }
@@ -276,7 +276,7 @@ func (m *Manager) createMedia(ctx context.Context, path string) error {
 	if !place.Missing() || !isTerminal() {
 		return nil // Without anybody to ask, Prepare says how to create it.
 	}
-	if err := m.confirmPlace(ctx, place, path, "does not exist. pira can create it"); err != nil {
+	if err := m.confirmPlace(ctx, place, path, "does not exist. mazu can create it"); err != nil {
 		return err
 	}
 	return place.Create()
@@ -286,8 +286,8 @@ func (m *Manager) confirmPlace(
 	ctx context.Context, place *media.Place, path, situation string,
 ) error {
 	if !isTerminal() {
-		return fmt.Errorf("%s has none of pira's files, so it may be the wrong disk; "+
-			"run `pira install` in a terminal to decide", path)
+		return fmt.Errorf("%s has none of mazu's files, so it may be the wrong disk; "+
+			"run `mazu install` in a terminal to decide", path)
 	}
 	fmt.Fprintf(m.out, "%s %s\non the disk %s, mounted on %s.\n",
 		path, situation, place.Source, place.Point)
@@ -337,7 +337,7 @@ func (m *Manager) createConfiguration(ctx context.Context, path string) error {
 }
 
 var errNoMediaPath = errors.New(
-	"choose where videos are stored: pira install --media <path>")
+	"choose where videos are stored: mazu install --media <path>")
 
 func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
 	if !isTerminal() {
