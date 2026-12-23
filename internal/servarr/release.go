@@ -1,0 +1,58 @@
+package servarr
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/theoqueyroux/projpira/internal/api"
+)
+
+// Release is one download that an indexer offers for a title.
+type Release struct {
+	GUID       string // Identifies the release within its indexer; opaque.
+	IndexerID  int
+	Indexer    string
+	Title      Untrusted
+	Quality    Quality
+	Size       int64
+	Seeders    int
+	FullSeason bool        // Sonarr only.
+	Episodes   []int       `json:"mappedEpisodeNumbers"` // Sonarr only.
+	Rejections []Untrusted // Why an automatic search would not pick it.
+}
+
+// Quality is a name such as "Bluray-1080p", which the API nests in two objects.
+type Quality string
+
+// UnmarshalJSON takes the name out of the nested objects.
+func (q *Quality) UnmarshalJSON(text []byte) error {
+	var nested struct{ Quality struct{ Name string } }
+	err := json.Unmarshal(text, &nested)
+	*q = Quality(nested.Quality.Name)
+	return err
+}
+
+// grab downloads a release. The app forgets the releases it listed when it stops and
+// after half an hour, so the search runs again when it does not know this one. The queue,
+// and so Activity, holds the download when grab returns.
+func (l *library) grab(
+	ctx context.Context, titleID int, release Release, search func() ([]Release, error),
+) error {
+	body := map[string]any{
+		"guid": release.GUID, "indexerId": release.IndexerID, l.titleID: titleID,
+	}
+	err := l.api.Do(ctx, http.MethodPost, "/release", body, nil)
+	var status *api.StatusError
+	if errors.As(err, &status) && status.Code == http.StatusNotFound {
+		if _, err := search(); err != nil {
+			return err
+		}
+		err = l.api.Do(ctx, http.MethodPost, "/release", body, nil)
+	}
+	if err != nil {
+		return err
+	}
+	return l.runToEnd(ctx, refreshDownloads, nil)
+}
