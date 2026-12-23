@@ -46,7 +46,7 @@ func (p proposal) choices() choices {
 	audio := p.usualAudio()
 	putFirst(all.Audio, audio)
 	if spoken := p.qualities(audioName(audio)); !p.offered(p.qualities("")[0], audio) {
-		putFirst(all.Quality, p.labelOf(spoken[0]))
+		putFirst(all.Quality, spoken[0].label)
 	}
 	putFirst(all.Subtitles, p.first.Subtitles)
 	return all
@@ -110,14 +110,6 @@ func (p proposal) offered(q quality, audio string) bool {
 	return slices.ContainsFunc(p.qualities(audioName(audio)), func(other quality) bool {
 		return other.resolution == q.resolution
 	})
-}
-
-// labelOf names a quality as the choices do.
-func (p proposal) labelOf(q quality) string {
-	all := p.shown()
-	return all[slices.IndexFunc(all, func(other quality) bool {
-		return other.resolution == q.resolution
-	})].label
 }
 
 // putFirst leaves list alone if value is not in it.
