@@ -15,6 +15,7 @@ import (
 	"github.com/theoqueyroux/projpira/internal/config"
 	"github.com/theoqueyroux/projpira/internal/docker"
 	"github.com/theoqueyroux/projpira/internal/files"
+	"github.com/theoqueyroux/projpira/internal/mcp"
 	"github.com/theoqueyroux/projpira/internal/media"
 	"github.com/theoqueyroux/projpira/internal/stack"
 	"github.com/theoqueyroux/projpira/internal/systemd"
@@ -139,21 +140,39 @@ func (m *Manager) ReleaseDocker(ctx context.Context) error {
 	return systemd.Run(ctx, "stop", "--no-block", "docker.service")
 }
 
-// Status prints the state and address of every service without waking any of them.
-func (m *Manager) Status(ctx context.Context) error {
-	configuration, err := m.store.Load()
-	if err != nil {
-		return err
-	}
+// serviceStates asks systemd about every service without waking any of them.
+func serviceStates(
+	ctx context.Context, configuration config.Config,
+) ([]mcp.Service, error) {
 	names := make([]string, 0, 2*len(stack.Services))
 	for _, s := range stack.Services {
 		names = append(names, s.Socket(), s.Unit())
 	}
 	units, err := systemd.Show(ctx, names...)
 	if err != nil {
+		return nil, err
+	}
+	services := make([]mcp.Service, len(stack.Services))
+	for i, s := range stack.Services {
+		services[i] = mcp.Service{
+			Name: s.Name, State: string(stateOf(units[2*i], units[2*i+1])),
+			Addresses: addresses(configuration, s),
+		}
+	}
+	return services, nil
+}
+
+// Status prints the state and address of every service without waking any of them.
+func (m *Manager) Status(ctx context.Context) error {
+	configuration, err := m.store.Load()
+	if err != nil {
 		return err
 	}
-	if err := m.printServices(configuration, units); err != nil {
+	services, err := serviceStates(ctx, configuration)
+	if err != nil {
+		return err
+	}
+	if err := m.printServices(configuration, services); err != nil {
 		return err
 	}
 	if err := media.CheckMounted(configuration.Media); err != nil {

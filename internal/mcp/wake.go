@@ -1,0 +1,84 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/theoqueyroux/projpira/internal/stack"
+	"github.com/theoqueyroux/projpira/internal/systemd"
+)
+
+const (
+	stateRunning = "running"
+	stateOff     = "off"
+)
+
+// linger keeps a service up between the calls of one conversation.
+const linger = 5 * time.Minute
+
+// keeper lets services sleep some time after their last call, or when this process ends.
+type keeper struct {
+	lifetime context.Context
+	mu       sync.Mutex
+	last     map[string]lease
+}
+
+type lease struct {
+	timer   *time.Timer
+	release func() error
+}
+
+// letGo replaces the service's previous lease, so that each has one at most.
+func (k *keeper) letGo(service string, release func() error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	previous, ok := k.last[service]
+	if ok && previous.timer.Stop() {
+		go previous.release()
+	}
+	k.last[service] = lease{time.AfterFunc(linger, func() { release() }), release}
+}
+
+// wake starts a service, with those it needs, and keeps it up until done is called.
+func (s *server) wake(ctx context.Context, service string) (done func(), err error) {
+	if err := s.checkListening(ctx, service); err != nil {
+		return nil, err
+	}
+	// The hold outlives the call, but ends with it as long as the service is not up.
+	lifetime, cancel := context.WithCancel(s.keeper.lifetime)
+	keep := context.AfterFunc(ctx, cancel)
+	release, err := systemd.Hold(lifetime, stack.ByName(service).Unit())
+	if err != nil {
+		cancel()
+		return nil, problem(fmt.Sprintf("%s did not start; to see why, run on the server: "+
+			"journalctl --user --since -5min", service))
+	}
+	keep()
+	return func() { s.keeper.letGo(service, release) }, nil
+}
+
+// checkListening refuses to start what the user or a missing disk turned off.
+func (s *server) checkListening(ctx context.Context, service string) error {
+	if s.CheckMedia() != nil {
+		return problem("the media disk is not mounted, so nothing can be downloaded; mount it " +
+			"on the server, where `projpira status` shows the command")
+	}
+	services, err := s.States(ctx)
+	if err != nil {
+		return err
+	}
+	for _, candidate := range services {
+		if candidate.Name == service && candidate.State == stateOff {
+			return problem(service + " is turned off; run `projpira up` on the server")
+		}
+	}
+	return nil
+}
+
+// keepUntilImported hands the service to its hold unit, which outlives this process. It
+// restarts the unit, because a running one may have just decided to stop.
+func keepUntilImported(ctx context.Context, service string) error {
+	return systemd.Run(ctx, "restart", stack.ByName(service).HoldUnit())
+}

@@ -10,6 +10,8 @@ buildGoModule {
       ../test/fixture
     ];
   };
+  # The fixture only imports the standard library, so nothing that projpira requires.
+  postPatch = "sed -i '/^require/,$d' go.mod";
   vendorHash = null;
   env.CGO_ENABLED = 0;
   meta.mainProgram = "fixture";

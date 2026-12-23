@@ -8,18 +8,16 @@ import (
 	"text/tabwriter"
 
 	"github.com/theoqueyroux/projpira/internal/config"
+	"github.com/theoqueyroux/projpira/internal/mcp"
 	"github.com/theoqueyroux/projpira/internal/stack"
-	"github.com/theoqueyroux/projpira/internal/systemd"
 )
 
-// printServices writes one line for each service, whose socket and service units alternate in
-// units.
-func (m *Manager) printServices(configuration config.Config, units []systemd.Unit) error {
+// printServices writes one line for each service.
+func (m *Manager) printServices(configuration config.Config, services []mcp.Service) error {
 	table := tabwriter.NewWriter(m.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(table, "SERVICE\tSTATE\tADDRESS")
-	for i, s := range stack.Services {
-		fmt.Fprintf(table, "%s\t%s\t%s\n", s.Name, stateOf(units[2*i], units[2*i+1]),
-			strings.Join(addresses(configuration, s), "\t"))
+	for _, s := range services {
+		fmt.Fprintf(table, "%s\t%s\t%s\n", s.Name, s.State, strings.Join(s.Addresses, "\t"))
 	}
 	if err := table.Flush(); err != nil {
 		return err

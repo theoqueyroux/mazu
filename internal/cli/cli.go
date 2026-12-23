@@ -22,6 +22,7 @@ const usage = `Usage: projpira <command>
   up         listen for connections and start services on demand
   down       stop every service and stop listening
   status     show each service, its state and its address
+  mcp        let an AI assistant search and download, over standard input and output
   uninstall  remove projpira and keep service configuration
 `
 
@@ -32,6 +33,7 @@ var commands = map[string]command{
 	"auth":      (*manage.Manager).Auth,
 	"down":      (*manage.Manager).Down,
 	"status":    (*manage.Manager).Status,
+	"mcp":       (*manage.Manager).MCP,
 	"uninstall": (*manage.Manager).Uninstall,
 
 	"release-docker": (*manage.Manager).ReleaseDocker, // For projpira-docker.service.

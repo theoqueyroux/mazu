@@ -40,3 +40,6 @@
 - Jellyfin scans as it wakes and watches the library while awake, so nothing has to notify it.
 - Jellyfin trusts no proxy headers; a paused film keeps it up for 30 minutes.
 - `auth` first finishes an interrupted change, since only some services may have the new login.
+- `projpira mcp` uses the official MCP Go SDK, 2.4 MB for both protocol eras and elicitation.
+- MCP downloads never monitor a title: Sonarr and Radarr would download more without asking.
+- MCP refuses to download what the library has, because an import deletes the video it replaces.
