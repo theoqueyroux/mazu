@@ -14,6 +14,7 @@ import (
 	"github.com/theoqueyroux/projpira/internal/files"
 	"github.com/theoqueyroux/projpira/internal/host"
 	"github.com/theoqueyroux/projpira/internal/media"
+	"github.com/theoqueyroux/projpira/internal/qbittorrent"
 	"github.com/theoqueyroux/projpira/internal/stack"
 	"github.com/theoqueyroux/projpira/internal/systemd"
 )
@@ -37,7 +38,13 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.compose(ctx, "pull", "--quiet"); err != nil {
 		return err
 	}
+	if err := m.seed(ctx, configuration); err != nil {
+		return err
+	}
 	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
+		return err
+	}
+	if err := m.startWiring(ctx); err != nil {
 		return err
 	}
 	if err := m.Up(ctx); err != nil {
@@ -123,6 +130,13 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 		return err
 	}
 	if err := files.Write(m.paths.compose(), compose, 0o644); err != nil {
+		return err
+	}
+	mounts, err := qbittorrent.MountSpec(configuration.Media)
+	if err != nil {
+		return err
+	}
+	if err := files.Write(m.paths.mounts, mounts, 0o644); err != nil {
 		return err
 	}
 	units, err := m.units(ctx, configuration.Media)

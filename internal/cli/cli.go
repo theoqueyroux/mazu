@@ -46,6 +46,8 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 		return install(ctx, manager, args[1:])
 	case args[0] == "hold" && len(args) == 2:
 		return manager.Hold(ctx, args[1])
+	case args[0] == "wire":
+		return manager.Wire(ctx)
 	case args[0] == "release-docker":
 		return manager.ReleaseDocker(ctx)
 	}

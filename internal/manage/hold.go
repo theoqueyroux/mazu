@@ -35,9 +35,19 @@ func (m *Manager) Hold(ctx context.Context, service string) error {
 }
 
 // activityOf asks a service what it is doing.
-func activityOf(_ context.Context, _ config.Config, service string) (activity.State, error) {
-	if service == "prowlarr" { // It only answers requests, and those keep its proxy alive.
+func activityOf(
+	ctx context.Context, configuration config.Config, service string,
+) (activity.State, error) {
+	switch service {
+	case "prowlarr": // It only answers requests, and those keep its proxy alive.
 		return activity.Idle, nil
+	case "qbittorrent":
+		downloader, err := newDownloader(configuration)
+		if err != nil {
+			return activity.Unknown, err
+		}
+		return downloader.Activity(ctx)
+	default:
+		return activity.Unknown, fmt.Errorf("no activity check for %s", service)
 	}
-	return activity.Unknown, fmt.Errorf("no activity check for %s", service)
 }

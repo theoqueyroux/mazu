@@ -88,7 +88,8 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := files.Remove(append(units, m.paths.compose(), m.paths.binary)...); err != nil {
+	owned := append(units, m.paths.compose(), m.paths.mounts, m.paths.binary)
+	if err := files.Remove(owned...); err != nil {
 		return err
 	}
 	if err := systemd.Run(ctx, "daemon-reload"); err != nil {

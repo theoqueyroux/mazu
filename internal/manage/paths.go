@@ -11,6 +11,8 @@ type paths struct {
 	binary string
 	data   string
 	units  string
+	// mounts is the file that describes the downloads mount to Docker.
+	mounts string
 }
 
 func newPaths() (paths, error) {
@@ -22,6 +24,7 @@ func newPaths() (paths, error) {
 		binary: filepath.Join(home, ".local/bin/projpira"),
 		data:   filepath.Join(home, ".local/share/projpira"),
 		units:  filepath.Join(home, ".config/systemd/user"),
+		mounts: filepath.Join(home, ".config/cdi/projpira.json"),
 	}, nil
 }
 

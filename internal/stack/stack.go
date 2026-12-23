@@ -108,3 +108,13 @@ func render(units map[string][]byte, unit, name string, host Host, service Servi
 	units[unit] = text.Bytes()
 	return nil
 }
+
+// ByName returns the service called name. Names are constants, so a wrong one is a bug.
+func ByName(name string) Service {
+	for _, s := range Services {
+		if s.Name == name {
+			return s
+		}
+	}
+	panic("no service is called " + name)
+}

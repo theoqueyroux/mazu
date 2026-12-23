@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -56,8 +57,7 @@ func parseUnit(block string) Unit {
 
 func output(ctx context.Context, args ...string) (string, error) {
 	command := exec.CommandContext(ctx, "systemctl", append([]string{"--user"}, args...)...)
-	// SSH and terminal multiplexers do not always set the runtime directory of the user manager.
-	command.Env = append(os.Environ(), fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", os.Getuid()))
+	command.Env = environment()
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
 	if err := command.Run(); err != nil {
@@ -75,4 +75,24 @@ func MountUnit(ctx context.Context, path string) (string, error) {
 		return "", fmt.Errorf("systemd-escape %s: %w", path, err)
 	}
 	return strings.TrimSpace(string(name)), nil
+}
+
+// RunTransient runs command in a transient unit with the given systemd-run options, sends
+// its output to out and waits for it.
+func RunTransient(ctx context.Context, out io.Writer, options []string, command ...string) error {
+	args := append([]string{"--user", "--quiet", "--collect", "--wait", "--pipe",
+		"--job-mode=replace"}, options...)
+	process := exec.CommandContext(ctx, "systemd-run", append(args, command...)...)
+	process.Env = environment()
+	process.Stdout, process.Stderr = out, os.Stderr
+	if err := process.Run(); err != nil {
+		return fmt.Errorf("%s: %w", strings.Join(command, " "), err)
+	}
+	return nil
+}
+
+// environment names the runtime directory of the user manager, which SSH and terminal
+// multiplexers do not always set.
+func environment() []string {
+	return append(os.Environ(), fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", os.Getuid()))
 }
