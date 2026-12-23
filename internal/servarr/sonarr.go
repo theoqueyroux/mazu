@@ -3,6 +3,8 @@ package servarr
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -34,6 +36,22 @@ type Series struct {
 	Overview   Untrusted
 	Seasons    []Season
 	NextAiring time.Time // The next monitored episode; zero when none is announced.
+	Ended      bool
+	Monitored  bool
+	NewItems   string `json:"monitorNewItems"` // Whether seasons announced later are monitored.
+}
+
+const (
+	newItemsAll  = "all"
+	newItemsNone = "none"
+)
+
+// Followed reports whether Sonarr downloads new episodes, also of seasons announced later.
+func (s Series) Followed() bool {
+	if !s.Monitored || s.NewItems != newItemsAll || len(s.Seasons) == 0 {
+		return false
+	}
+	return slices.MaxFunc(s.Seasons, func(a, b Season) int { return a.Number - b.Number }).Monitored
 }
 
 // Season is one season of a series. Number 0 holds the specials.
@@ -65,10 +83,53 @@ func (s *Sonarr) Lookup(ctx context.Context, text string) ([]Series, error) {
 // announced later, and returns its ID there and whether it is new.
 func (s *Sonarr) Add(ctx context.Context, tvdbID, profileID int) (id int, added bool, err error) {
 	return s.add(ctx, fmt.Sprintf("tvdb:%d", tvdbID), profileID, map[string]any{
-		"monitorNewItems": "none",
+		"monitorNewItems": newItemsNone,
 		"seasonFolder":    true,
 		"addOptions":      map[string]any{"monitor": "none"},
 	})
+}
+
+// Follow makes Sonarr download the episodes that air from now on, and none that aired before.
+func (s *Sonarr) Follow(ctx context.Context, seriesID int) error {
+	profile, err := s.titleProfile(ctx, seriesID)
+	if err != nil {
+		return err
+	}
+	return s.monitor(ctx, seriesID, "future", map[string]any{
+		"monitorNewItems": newItemsAll, "qualityProfileId": profile,
+	})
+}
+
+// Unfollow makes Sonarr look for nothing of the series anymore.
+func (s *Sonarr) Unfollow(ctx context.Context, seriesID int) error {
+	return s.monitor(ctx, seriesID, "none", map[string]any{"monitorNewItems": newItemsNone})
+}
+
+// monitor sets which episodes Sonarr looks for, by one of its own names for them: changing the
+// seasons one by one would also mark the episodes that aired before.
+func (s *Sonarr) monitor(
+	ctx context.Context, seriesID int, episodes string, settings map[string]any,
+) error {
+	if err := s.merge(ctx, "/series/"+strconv.Itoa(seriesID), settings); err != nil {
+		return err
+	}
+	return s.api.Do(ctx, http.MethodPost, "/seasonpass", map[string]any{
+		"series":            []map[string]any{{"id": seriesID, "monitored": episodes != "none"}},
+		"monitoringOptions": map[string]any{"monitor": episodes},
+	}, nil)
+}
+
+// FindSeries returns the series of the library with this ID, or ErrNoTitle.
+func (s *Sonarr) FindSeries(ctx context.Context, tvdbID int) (Series, error) {
+	var found []Series
+	err := s.api.Get(ctx, "/series?tvdbId="+strconv.Itoa(tvdbID), &found)
+	if err == nil && len(found) == 0 {
+		err = ErrNoTitle
+	}
+	if err != nil {
+		return Series{}, err
+	}
+	return found[0], nil
 }
 
 // Series returns a series of the library.
@@ -117,17 +178,17 @@ func (s *Sonarr) Missing(ctx context.Context) (int, error) {
 	return episodes.TotalRecords, err
 }
 
-// NextAiring returns when the next monitored episode airs, or zero when none is announced.
-func (s *Sonarr) NextAiring(ctx context.Context) (time.Time, error) {
-	var series []struct {
-		Monitored  bool
-		NextAiring time.Time
-	}
+// expected returns the series that can get new episodes, and when the next monitored one airs,
+// which is zero when none is announced.
+func (s *Sonarr) expected(ctx context.Context) (followed []int, next time.Time, err error) {
+	var series []Series
 	if err := s.api.Get(ctx, "/series", &series); err != nil {
-		return time.Time{}, err
+		return nil, time.Time{}, err
 	}
-	var next time.Time
 	for _, candidate := range series {
+		if candidate.Followed() && !candidate.Ended {
+			followed = append(followed, candidate.ID)
+		}
 		if !candidate.Monitored || candidate.NextAiring.IsZero() {
 			continue
 		}
@@ -135,7 +196,7 @@ func (s *Sonarr) NextAiring(ctx context.Context) (time.Time, error) {
 			next = candidate.NextAiring
 		}
 	}
-	return next, nil
+	return followed, next, nil
 }
 
 // SearchMissing starts a search for every episode that Missing counts. Prowlarr and

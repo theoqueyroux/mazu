@@ -13,6 +13,8 @@ const (
 	releaseDelay = time.Hour
 	// unreleasedInterval is how often to look for a film that is not out yet.
 	unreleasedInterval = 24 * time.Hour
+	// announcedInterval is how often to ask whether a followed series has a new season.
+	announcedInterval = 24 * time.Hour
 )
 
 // Check reads the newest releases, then starts a search for everything missing. Prowlarr
@@ -24,8 +26,19 @@ func (r *Radarr) Check(ctx context.Context) error {
 	return r.SearchMissing(ctx)
 }
 
-// Check does for episodes what Radarr's does for films.
+// Check does for episodes what Radarr's does for films. Before that, it asks for new episodes of
+// the followed series: Sonarr does so every 12 hours, but may not be awake then.
 func (s *Sonarr) Check(ctx context.Context) error {
+	followed, _, err := s.expected(ctx)
+	if err != nil {
+		return err
+	}
+	if len(followed) > 0 {
+		wanted := map[string]any{"seriesIds": followed}
+		if err := s.runToEnd(ctx, s.refresh, wanted); err != nil {
+			return err
+		}
+	}
 	if err := s.syncRSS(ctx); err != nil {
 		return err
 	}
@@ -65,7 +78,7 @@ func (s *Sonarr) NextCheck(ctx context.Context) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	airing, err := s.NextAiring(ctx)
+	followed, airing, err := s.expected(ctx)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -73,6 +86,8 @@ func (s *Sonarr) NextCheck(ctx context.Context) (time.Time, error) {
 	switch {
 	case missing > 0 && (airing.IsZero() || retry.Before(airing.Add(releaseDelay))):
 		return retry, nil
+	case airing.IsZero() && len(followed) > 0:
+		return time.Now().Add(announcedInterval), nil
 	case airing.IsZero():
 		return time.Time{}, nil
 	default:

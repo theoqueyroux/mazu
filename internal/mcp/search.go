@@ -31,6 +31,7 @@ type match struct {
 	Library  presence          `json:"library" jsonschema:"added: known there, but without video"`
 	Seasons  []int             `json:"seasons,omitempty" jsonschema:"season 0 holds specials"`
 	Present  []season          `json:"seasons_present,omitempty" jsonschema:"what the user has"`
+	Followed bool              `json:"followed,omitempty" jsonschema:"Sonarr gets new episodes"`
 	Title    servarr.Untrusted `json:"untrusted_title"`
 	Overview servarr.Untrusted `json:"untrusted_overview,omitempty"`
 }

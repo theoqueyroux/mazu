@@ -1,0 +1,106 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/theoqueyroux/mazu/internal/servarr"
+)
+
+type followInput struct {
+	ID   int  `json:"id" jsonschema:"id of a series from search"`
+	Stop bool `json:"stop,omitempty" jsonschema:"no longer follow it"`
+}
+
+type followOutput struct {
+	Title    servarr.Untrusted `json:"untrusted_title"`
+	Year     int               `json:"year,omitempty"`
+	Followed bool              `json:"followed"`
+	Airs     string            `json:"next_episode_airs,omitempty" jsonschema:"date of the server"`
+	Next     string            `json:"next"`
+}
+
+// follow hands the series to Sonarr, which looks for new episodes whenever mazu wakes it. It asks
+// nothing: there is no choice to make, and it can be undone.
+func (s *server) follow(ctx context.Context, in followInput) (followOutput, error) {
+	s.starting.Add(1)
+	defer s.starting.Done()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), startTimeout)
+	defer cancel()
+	done, err := s.wake(ctx, "sonarr")
+	if err != nil {
+		return followOutput{}, err
+	}
+	defer done()
+	wanted := target{kind: series, id: in.ID}
+	unlock, err := s.lock(ctx, "title", wanted)
+	if err != nil {
+		return followOutput{}, err
+	}
+	defer unlock()
+	change := s.startFollowing
+	if in.Stop {
+		change = s.stopFollowing
+	}
+	show, err := change(ctx, wanted)
+	if err != nil {
+		return followOutput{}, failed("sonarr", "change what it follows", err)
+	}
+	out := followOutput{Title: show.Title, Year: show.Year, Followed: !in.Stop}
+	// As it goes to sleep, the hold unit plans when Sonarr has to wake for the next episode.
+	if err := keepUntilImported(ctx, "sonarr"); err != nil {
+		return out, problem("the change is saved, but Sonarr may not wake by itself for new " +
+			"episodes; " + checkServer)
+	}
+	if in.Stop {
+		out.Next = "Tell the user that no new episodes will come. What is there stays."
+		return out, nil
+	}
+	if !show.NextAiring.IsZero() {
+		out.Airs = show.NextAiring.Local().Format(time.DateOnly)
+	}
+	out.Next = "Tell the user when the next episode airs, if it is known, and that Sonarr picks " +
+		"each one within their preference, but does not choose the audio. Episodes that aired " +
+		"before only come with download."
+	return out, nil
+}
+
+func (s *server) startFollowing(ctx context.Context, wanted target) (servarr.Series, error) {
+	from := shows{s.Sonarr}
+	if err := s.checkIndexers(ctx, from); err != nil {
+		return servarr.Series{}, err
+	}
+	if err := s.claim(wanted); err != nil {
+		return servarr.Series{}, err
+	}
+	show, opened, err := from.add(ctx, wanted)
+	if errors.Is(err, servarr.ErrNoTitle) {
+		err = problem("no series has this id; search gives the right one")
+	}
+	if err == nil && show.Ended {
+		err = problem("this series has ended, so there is nothing to follow; download gets its seasons")
+	}
+	if err != nil {
+		s.forget(ctx, from, proposal{wanted: wanted, title: opened})
+		return show, err
+	}
+	if show.Followed() {
+		return show, nil
+	}
+	if err := s.Sonarr.Follow(ctx, show.ID); err != nil {
+		return show, err
+	}
+	return s.Sonarr.Series(ctx, show.ID)
+}
+
+func (s *server) stopFollowing(ctx context.Context, wanted target) (servarr.Series, error) {
+	show, err := s.Sonarr.FindSeries(ctx, wanted.id)
+	if errors.Is(err, servarr.ErrNoTitle) || err == nil && !show.Monitored {
+		return show, problem("the user does not follow this series, so nothing was changed")
+	}
+	if err != nil {
+		return show, err
+	}
+	return show, s.Sonarr.Unfollow(ctx, show.ID)
+}

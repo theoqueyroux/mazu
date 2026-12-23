@@ -224,7 +224,7 @@ func (s shows) addPresence(ctx context.Context, seriesID int, to *match) error {
 	if err != nil {
 		return err
 	}
-	to.Library = isAdded
+	to.Library, to.Followed = isAdded, show.Followed()
 	for _, known := range show.Seasons {
 		coming := slices.ContainsFunc(queue, func(q servarr.QueueItem) bool {
 			return q.SeriesID == seriesID && q.SeasonNumber == known.Number
@@ -349,7 +349,8 @@ func checkAired(episodes []servarr.Episode) error {
 	if first.IsZero() {
 		return nil
 	}
-	return problem("this has not aired yet; it starts on " + first.Local().Format(time.DateOnly))
+	return problem("this has not aired yet; it starts on " + first.Local().Format(time.DateOnly) +
+		". If the user wants it as soon as it is out, use follow")
 }
 
 func matchesSeason(release servarr.Release, wanted title) bool {
@@ -395,8 +396,8 @@ func (s shows) needed(ctx context.Context, titleID int) (bool, error) {
 		return true, nil
 	}
 	show, err := s.Series(ctx, titleID)
-	if err != nil {
-		return false, err
+	if err != nil || show.Monitored {
+		return show.Monitored, err
 	}
 	for _, season := range seasonNumbers(show) {
 		episodes, err := s.Episodes(ctx, titleID, season)

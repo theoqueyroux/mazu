@@ -186,15 +186,9 @@ func (l *library) AcceptAnyQuality(
 	if choice == nil {
 		return func() error { return nil }, nil
 	}
-	var title struct{ QualityProfileID int }
-	if err := l.api.Get(ctx, l.titles+"/"+strconv.Itoa(titleID), &title); err != nil {
+	previous, err := l.titleProfile(ctx, titleID)
+	if err != nil {
 		return nil, err
-	}
-	previous := title.QualityProfileID
-	if previous == choice.id() { // From a search that was cut off.
-		if previous, err = l.NewTitleProfile(ctx); err != nil {
-			return nil, err
-		}
 	}
 	restore = func() error {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), restoreTimeout)
@@ -202,6 +196,23 @@ func (l *library) AcceptAnyQuality(
 		return l.setProfile(ctx, []int{titleID}, previous)
 	}
 	return restore, l.setProfile(ctx, []int{titleID}, choice.id())
+}
+
+// titleProfile returns the profile of a title, or the one for new titles if a search that was cut
+// off left it with the one that accepts everything.
+func (l *library) titleProfile(ctx context.Context, titleID int) (int, error) {
+	var title struct{ QualityProfileID int }
+	if err := l.api.Get(ctx, l.titles+"/"+strconv.Itoa(titleID), &title); err != nil {
+		return 0, err
+	}
+	choice, err := l.findProfile(ctx, isChoice)
+	if err != nil {
+		return 0, err
+	}
+	if choice != nil && title.QualityProfileID == choice.id() {
+		return l.NewTitleProfile(ctx)
+	}
+	return title.QualityProfileID, nil
 }
 
 // qualityProfile is a profile as the app stores it, with settings mazu ignores.
