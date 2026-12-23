@@ -206,7 +206,6 @@ services:
     environment: {}
     ports: []
     volumes: ["jellyfin-config:/config", "jellyfin-cache:/cache"]
-    restart: "no"
     entrypoint: [/bin/bash, -euc]
     command:
       - |

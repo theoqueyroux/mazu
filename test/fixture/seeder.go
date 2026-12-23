@@ -129,11 +129,10 @@ func (s *seeder) answer(writer io.Writer, reader io.Reader, t *torrent) error {
 
 // readMessage returns the type 0, choke, for a keepalive: a seeder ignores both.
 func readMessage(reader io.Reader) (kind byte, payload []byte, err error) {
-	var header [4]byte
-	if _, err := io.ReadFull(reader, header[:]); err != nil {
+	var length uint32
+	if err := binary.Read(reader, binary.BigEndian, &length); err != nil {
 		return 0, nil, err
 	}
-	length := binary.BigEndian.Uint32(header[:])
 	if length == 0 {
 		return 0, nil, nil
 	}

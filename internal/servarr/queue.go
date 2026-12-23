@@ -13,7 +13,6 @@ type DownloadStatus string
 
 // The states of a download. The last three are releases the app holds back by itself.
 const (
-	DownloadUnknown     DownloadStatus = "unknown"
 	DownloadQueued      DownloadStatus = "queued"
 	DownloadPaused      DownloadStatus = "paused"
 	DownloadRunning     DownloadStatus = "downloading"

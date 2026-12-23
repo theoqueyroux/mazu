@@ -188,7 +188,8 @@ func (m *Manager) removeOldBackups(service, current string) error {
 // restore puts back the image and the configuration of a backup. It may run again after an
 // interruption at any point.
 func (m *Manager) restore(ctx context.Context, update pending) error {
-	if service := stack.ByName(update.Service); service.Client != "" {
+	service := stack.ByName(update.Service)
+	if service.Client != "" {
 		if err := m.restoreImage(update); err != nil {
 			return err
 		}
@@ -204,7 +205,6 @@ func (m *Manager) restore(ctx context.Context, update pending) error {
 	if err := m.savePending(update); err != nil {
 		return err
 	}
-	service := stack.ByName(update.Service)
 	if err := m.restoreImage(update); err != nil {
 		return err
 	}
