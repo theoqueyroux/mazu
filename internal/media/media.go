@@ -26,6 +26,10 @@ var directories = []string{
 	"library/series",
 }
 
+// libraries each get a marker too, because Jellyfin does not watch a folder that is empty when
+// it starts: the first film would stay invisible until the next start.
+var libraries = []string{"library/movies", "library/series"}
+
 // Prepare checks path and creates projpira's directories in it. It never creates path.
 func Prepare(path string) error {
 	if err := check(path); err != nil {
@@ -39,6 +43,11 @@ func Prepare(path string) error {
 	}
 	if err := checkSameFilesystem(path); err != nil {
 		return err
+	}
+	for _, name := range libraries {
+		if err := os.WriteFile(filepath.Join(path, name, Marker), nil, 0o644); err != nil {
+			return err
+		}
 	}
 	return os.WriteFile(filepath.Join(path, Marker), nil, 0o644)
 }
