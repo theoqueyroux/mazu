@@ -95,5 +95,6 @@ in
   services.openssh.settings.PermitRootLogin = "yes";
 
   environment.localBinInPath = true;
+  environment.systemPackages = [ pkgs.jq ];
   system.stateVersion = "26.05";
 }
