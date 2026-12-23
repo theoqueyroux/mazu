@@ -1,46 +1,71 @@
 #!/bin/sh
-# Downloads pira, checks the file and runs `pira install` with the options given to this script:
+# Builds pira from its source and runs `pira install` with the options given to this script:
 #   curl -fsSL <address>/install.sh | sh -s -- --media /mnt/media/pira
-# PIRA_URL is another place to download from.
+# It needs Nix or Go, and checks what those download against the checksums of this version.
 set -eu
 
-url=${PIRA_URL:-https://github.com/theoqueyroux/pira/releases/latest/download}
+version=v0.1.0
+module=github.com/theoqueyroux/pira
+go_release=1.27.5
+broken='the build failed, so nothing was installed'
 
 fail() {
   printf 'install.sh: %s\n' "$1" >&2
   exit 1
 }
 
-download() {
-  curl -fsSL --proto-redir '=https' -o "$directory/$1" "$url/$1" || fail "cannot download $url/$1"
+build_with_nix() {
+  built=$(nix --extra-experimental-features 'nix-command flakes' \
+    build --no-link --print-out-paths "github:${module#*/}/$version") || return
+  pira=$built/bin/pira
 }
 
-main() {
-  [ "$(uname -s)" = Linux ] || fail 'pira needs Linux'
-  case $(uname -m) in
-    x86_64 | amd64) file=pira-linux-amd64 ;;
-    aarch64 | arm64) file=pira-linux-arm64 ;;
-    *) fail "there is no pira for $(uname -m)" ;;
-  esac
-  for command in curl sha256sum; do
-    command -v "$command" > /dev/null || fail "$command is missing; install it first"
-  done
+# Go since 1.21 fetches a newer Go by itself if the source needs one.
+has_go() {
+  command -v go > /dev/null || return
+  minor=$(go env GOVERSION | sed -n 's/^go1\.\([0-9]*\).*/\1/p')
+  [ "${minor:-0}" -ge 21 ]
+}
 
+build_with_go() {
   # Not in /tmp, where some systems allow no programs.
   directory=$(mktemp -d "$HOME/.pira-install.XXXXXX")
   trap 'rm -rf "$directory"' EXIT
   trap 'exit 1' HUP INT TERM
-  download "$file"
-  download SHA256SUMS
-  (cd "$directory" && grep " $file\$" SHA256SUMS | sha256sum -c - > /dev/null 2>&1) \
-    || fail "$file is damaged; try again"
-  chmod +x "$directory/$file"
+  GOBIN=$directory GOTOOLCHAIN=auto CGO_ENABLED=0 GOOS='' GOARCH='' \
+    go install -trimpath -ldflags '-s -w' "$module@$version" || return
+  pira=$directory/pira
+}
+
+explain_go() {
+  case $(uname -m) in
+    x86_64 | amd64) architecture=amd64 ;;
+    aarch64 | arm64) architecture=arm64 ;;
+    *) fail 'pira is built with Go 1.21 or newer; install it from https://go.dev/dl first' ;;
+  esac
+  fail "pira is built with Go 1.21 or newer, or with Nix, and neither is here.
+To get Go in your home directory, run these and then this script again:
+
+  mkdir -p ~/.local
+  curl -fsSL https://go.dev/dl/go$go_release.linux-$architecture.tar.gz | tar -xz -C ~/.local
+  export PATH=\"\$HOME/.local/go/bin:\$PATH\""
+}
+
+main() {
+  [ "$(uname -s)" = Linux ] || fail 'pira needs Linux'
+  command -v nix > /dev/null || has_go || explain_go
+  echo 'Building pira, which can take a few minutes the first time...'
+  if command -v nix > /dev/null; then
+    build_with_nix || fail "$broken"
+  else
+    build_with_go || fail "$broken"
+  fi
 
   # In `curl | sh`, standard input is this script, so the answers come from the terminal.
   if [ ! -t 0 ] && (: < /dev/tty) 2> /dev/null; then
-    "$directory/$file" install "$@" < /dev/tty
+    "$pira" install "$@" < /dev/tty
   else
-    "$directory/$file" install "$@"
+    "$pira" install "$@"
   fi
 }
 
