@@ -6,16 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/theoqueyroux/pira/internal/config"
 	"github.com/theoqueyroux/pira/internal/docker"
-	"github.com/theoqueyroux/pira/internal/files"
 	"github.com/theoqueyroux/pira/internal/mcp"
 	"github.com/theoqueyroux/pira/internal/media"
 	"github.com/theoqueyroux/pira/internal/stack"
@@ -111,11 +108,18 @@ func (m *Manager) Down(ctx context.Context) error {
 }
 
 func (m *Manager) down(ctx context.Context) error {
-	units, err := m.wakers()
+	if !m.hasUnit(stack.DockerUnit) {
+		return nil // Nothing is installed that could run.
+	}
+	wakers, err := m.wakers()
 	if err != nil {
 		return err
 	}
-	err = systemd.Run(ctx, append([]string{"disable", "--now"}, units...)...)
+	// An interrupted install wrote only some.
+	units := slices.DeleteFunc(wakers, func(unit string) bool { return !m.hasUnit(unit) })
+	if len(units) > 0 {
+		err = systemd.Run(ctx, append([]string{"disable", "--now"}, units...)...)
+	}
 	if err := errors.Join(err, systemd.Run(ctx, "stop", stack.DockerUnit)); err != nil {
 		return err
 	}
@@ -146,61 +150,6 @@ func (m *Manager) reportMedia(configuration config.Config) bool {
 		fmt.Fprintf(m.out, "\nServices that need the media disk are off: %v\n", err)
 	}
 	return err == nil
-}
-
-// Uninstall removes everything pira installed except the configuration and the media.
-func (m *Manager) Uninstall(ctx context.Context) error {
-	if _, err := m.store.Load(); err != nil {
-		return err
-	}
-	lock, err := lockOperation()
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err := m.forgetAccess(ctx); err != nil {
-		return err
-	}
-	if err := m.down(ctx); err != nil {
-		return err
-	}
-	if err := m.whileHolding(ctx, func() error {
-		return m.compose(ctx, nil, "down")
-	}, stack.DockerUnit); err != nil {
-		return err
-	}
-	// Its stop runs the binary, so that must not be gone yet.
-	if err := systemd.Run(ctx, "stop", stack.DockerUnit); err != nil {
-		return err
-	}
-	units, err := m.ownUnits()
-	if err != nil {
-		return err
-	}
-	owned := append(units, m.paths.compose(), m.paths.mounts, m.paths.binary)
-	if err := files.Remove(owned...); err != nil {
-		return err
-	}
-	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(m.out, "Removed. The service configuration stays in Docker volumes "+
-		"and %s, and your media was not touched.\n", m.paths.data)
-	return err
-}
-
-// ownUnits lists the files of every unit that pira made, and no other with a similar name.
-func (m *Manager) ownUnits() ([]string, error) {
-	units, err := stack.Units(stack.Host{})
-	if err != nil {
-		return nil, err
-	}
-	timers, err := m.timers()
-	names := slices.AppendSeq(timers, maps.Keys(units))
-	for i, name := range names {
-		names[i] = filepath.Join(m.paths.units, name)
-	}
-	return names, err
 }
 
 // clearFailures also resets how often the units started lately.

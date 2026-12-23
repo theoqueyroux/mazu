@@ -37,6 +37,9 @@ func NewClient() *Client {
 	return &Client{api.Client{BaseURL: "http://docker", HTTP: http.Client{Transport: transport}}}
 }
 
+// ProjectFilter selects what belongs to a Compose project in a command of the Docker CLI.
+func ProjectFilter(project string) string { return "label=" + composeProjectLabel + "=" + project }
+
 // IsRootless reports whether the daemon really runs in rootless mode.
 func (c *Client) IsRootless(ctx context.Context) (bool, error) {
 	var info struct{ SecurityOptions []string }

@@ -63,6 +63,7 @@ missing_disk() {
   before=$(mount_point)
   guest services_without_media_are_off
   guest product up
+  if guest product install; then fail 'install accepted an empty mount point'; fi
   guest services_without_media_are_off
   expect_untouched "$before"
 
@@ -71,6 +72,7 @@ missing_disk() {
   QEMU_OPTS='-set device.media.serial=renamed' vm up
   guest services_without_media_are_off
   guest product up
+  if guest product install; then fail 'install accepted an empty mount point'; fi
   guest services_without_media_are_off
   expect_untouched "$before"
 
@@ -88,3 +90,4 @@ step 'b: a slow download keeps its services up' guest stay_awake
 step 'b: everything stops after the import' guest wait_for_sleep
 step 'c: missing media disk' missing_disk
 step 'd: uninstall keeps the media' guest uninstall
+step 'd: uninstall --all deletes the videos and nothing else' guest uninstall_all

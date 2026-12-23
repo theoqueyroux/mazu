@@ -11,7 +11,8 @@
 - Configuration lives in named volumes: images own them as non-root without a chown on the host.
 - Units reset Docker's start counter before stopping it; its unit allows three starts a minute.
 - `XDG_RUNTIME_DIR` is ignored: SSH and terminal multiplexers may point it elsewhere.
-- Uninstall keeps the configuration volumes; media is never touched.
+- `uninstall` removes all that pira made and keeps downloads and videos. Only `--all` deletes those:
+  after typed words, on the recorded disk, never through a link or into another mount.
 - Sockets and services that need media are bound to its mount unit and `UpheldBy` it, so systemd
   closes them when the disk goes away and opens them when it returns, without polling.
 - A marker file with an ID on the media disk tells the real disk from an empty mount point and from

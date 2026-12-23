@@ -13,6 +13,8 @@ type paths struct {
 	units  string
 	// mounts is the file that describes the downloads mount to Docker.
 	mounts string
+	// stamps is where systemd notes when a persistent timer last ran.
+	stamps string
 }
 
 func newPaths() (paths, error) {
@@ -25,6 +27,7 @@ func newPaths() (paths, error) {
 		data:   filepath.Join(home, ".local/share/pira"),
 		units:  filepath.Join(home, ".config/systemd/user"),
 		mounts: filepath.Join(home, ".config/cdi/pira.json"),
+		stamps: filepath.Join(home, ".local/share/systemd/timers"),
 	}, nil
 }
 

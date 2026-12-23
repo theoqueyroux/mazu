@@ -49,7 +49,8 @@ The install asks for one name and password for every service, and ends with thei
 | `pira update` | updates idle services; one that fails to start gets its old version back |
 | `pira mcp` | lets an AI assistant search and download |
 | `pira install` | repairs, or changes the name and password |
-| `pira uninstall` | removes pira and keeps your media and the configuration |
+| `pira uninstall` | removes pira and all it made, except your downloads and videos |
+| `pira uninstall --all` | removes those too |
 
 ## Access from other machines
 

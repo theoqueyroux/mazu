@@ -26,18 +26,18 @@ const usage = `Usage: pira <command>
   down       stop every service and stop listening
   status     show each service, its state and its address
   mcp        let an AI assistant search and download, over standard input and output
-  uninstall  remove pira and keep service configuration
+  uninstall  remove pira and everything it made except your downloads and videos
+             --all        delete those too
 `
 
 type command func(m *manage.Manager, ctx context.Context) error
 
 var commands = map[string]command{
-	"up":        (*manage.Manager).Up,
-	"down":      (*manage.Manager).Down,
-	"status":    (*manage.Manager).Status,
-	"mcp":       (*manage.Manager).MCP,
-	"update":    (*manage.Manager).Update,
-	"uninstall": (*manage.Manager).Uninstall,
+	"up":     (*manage.Manager).Up,
+	"down":   (*manage.Manager).Down,
+	"status": (*manage.Manager).Status,
+	"mcp":    (*manage.Manager).MCP,
+	"update": (*manage.Manager).Update,
 
 	"release-docker": (*manage.Manager).ReleaseDocker, // For pira-docker.service.
 }
@@ -66,6 +66,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if args[0] == "install" {
 		return withAnswer(install(ctx, manager, args[1:]))
 	}
+	if args[0] == "uninstall" {
+		return withAnswer(uninstall(ctx, manager, args[1:]))
+	}
 	run, ok := commands[args[0]]
 	if !ok || len(args) != 1 {
 		return fmt.Errorf("unknown command %q\n%s", args, usage)
@@ -87,6 +90,18 @@ func install(ctx context.Context, manager *manage.Manager, args []string) error 
 		return fmt.Errorf("install: unexpected argument %q", flags.Arg(0))
 	}
 	return manager.Install(ctx, options)
+}
+
+func uninstall(ctx context.Context, manager *manage.Manager, args []string) error {
+	flags := flag.NewFlagSet("uninstall", flag.ContinueOnError)
+	all := flags.Bool("all", false, "delete every download and video too")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("uninstall: unexpected argument %q", flags.Arg(0))
+	}
+	return manager.Uninstall(ctx, *all)
 }
 
 // choice stores a flag that was given, so that nil means it was not.

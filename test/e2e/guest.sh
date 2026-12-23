@@ -301,19 +301,39 @@ services_return() {
 
 # --- Uninstall ---
 
+# The marker files are pira's own, and removing them changes the directories they are in.
 media_state() {
   cd "$media"
-  find . -printf '%p %y %m %u %g %s %n %T@\n' | sort
-  find . -type f -print0 | sort -z | xargs -0 sha256sum
+  find . -type f ! -name ".$PRODUCT" -printf '%p %m %u %g %s %n %T@\n' | sort
+  find . -type f ! -name ".$PRODUCT" -print0 | sort -z | xargs -0 sha256sum
 }
 
 uninstall() {
   local before after
   before=$(media_state)
   [[ $(grep -c '\.mkv$' <<< "$before") -ge 4 ]] || fail 'the media folder has no videos to keep'
-  product uninstall
+  ! product uninstall <<< no || fail 'uninstall went on without a yes'
+  every_service_accepts_login
+  product uninstall <<< yes
   after=$(media_state)
   diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") || fail 'uninstall changed the media'
+  check_nothing_left
+}
+
+# Reinstalls next to the kept videos. Only what is in pira's two directories may go.
+uninstall_all() {
+  local outside=$HOME/outside
+  mkdir -p "$outside" "$media/mine"
+  echo keep | tee "$outside/file" "$media/mine/file" > "$media/file"
+  install
+  ln -s "$outside" "$media/library/movies/link"
+  ln "$media/mine/file" "$media/library/movies/hardlink"
+  ! product uninstall --all <<< yes || fail 'a plain yes deleted the videos'
+  library_video movies > /dev/null || fail 'the videos are gone without the right answer'
+  product uninstall --all <<< 'delete videos'
+  [[ ! -e $media/library && ! -e $media/downloads ]] || fail 'videos are left'
+  [[ $(cat "$outside/file" "$media/mine/file" "$media/file") == $'keep\nkeep\nkeep' ]] \
+    || fail 'something else was deleted'
   check_nothing_left
 }
 
@@ -330,6 +350,11 @@ check_nothing_left() {
   systemctl --user start docker.service
   left=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$PRODUCT")
   [[ -z $left ]] || fail "containers left: $left"
+  left=$(docker volume ls --quiet --filter "name=^${PRODUCT}_"; docker image ls --quiet)
+  [[ -z $left ]] || fail "Docker data left: $left"
+  [[ ! -e $data ]] || fail "the data directory is left"
+  left=$(find "$HOME/.local/share/systemd/timers" -name "stamp-$PRODUCT-*" 2> /dev/null || true)
+  [[ -z $left ]] || fail "timer stamps left: $left"
 }
 
 "$@"
