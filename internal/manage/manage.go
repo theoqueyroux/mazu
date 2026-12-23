@@ -66,27 +66,57 @@ func (m *Manager) docker(ctx context.Context, input io.Reader, args ...string) (
 
 // Up starts listening now and after every reboot. The daemon stops until the first use.
 func (m *Manager) Up(ctx context.Context) error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
 	// A failed socket would stay closed.
 	if err := clearFailures(ctx); err != nil {
 		return err
 	}
-	return m.switchUnits(ctx, "enable")
+	units, err := m.wakers()
+	if err != nil {
+		return err
+	}
+	if err := systemd.Run(ctx, append([]string{"enable"}, units...)...); err != nil {
+		return err
+	}
+	if !m.reportMedia(configuration) {
+		// The sockets left out cannot start now; systemd opens them with the media disk.
+		units = slices.DeleteFunc(units, isMediaSocket)
+	}
+	return systemd.Run(ctx, append([]string{"start"}, units...)...)
 }
 
 // Down stops every service and stops listening, also after a reboot.
 func (m *Manager) Down(ctx context.Context) error {
-	err := m.switchUnits(ctx, "disable")
-	return errors.Join(err, systemd.Run(ctx, "stop", stack.DockerUnit))
-}
-
-// switchUnits enables or disables everything that can wake a service, now and at boot.
-func (m *Manager) switchUnits(ctx context.Context, action string) error {
-	timers, err := m.timers()
+	units, err := m.wakers()
 	if err != nil {
 		return err
 	}
-	units := slices.Concat([]string{action, "--now", stack.SettleUnit}, stack.Sockets(), timers)
-	return systemd.Run(ctx, units...)
+	err = systemd.Run(ctx, append([]string{"disable", "--now"}, units...)...)
+	return errors.Join(err, systemd.Run(ctx, "stop", stack.DockerUnit))
+}
+
+// wakers lists every unit that can wake a service, now or at boot.
+func (m *Manager) wakers() ([]string, error) {
+	timers, err := m.timers()
+	return slices.Concat([]string{stack.SettleUnit}, stack.Sockets(), timers), err
+}
+
+func isMediaSocket(unit string) bool {
+	return slices.ContainsFunc(stack.Services, func(s stack.Service) bool {
+		return s.NeedsMedia && s.Socket() == unit
+	})
+}
+
+// reportMedia tells the user when the media disk is missing and returns whether it is there.
+func (m *Manager) reportMedia(configuration config.Config) bool {
+	err := media.CheckMounted(configuration.Media)
+	if err != nil {
+		fmt.Fprintf(m.out, "\nServices that need the media disk are off: %v\n", err)
+	}
+	return err == nil
 }
 
 // Uninstall removes everything projpira installed except the configuration and the media.
@@ -199,8 +229,6 @@ func (m *Manager) Status(ctx context.Context) error {
 	if err := m.printServices(configuration, services); err != nil {
 		return err
 	}
-	if err := media.CheckMounted(configuration.Media); err != nil {
-		fmt.Fprintf(m.out, "\nServices that need the media disk are off: %v\n", err)
-	}
+	m.reportMedia(configuration)
 	return nil
 }
