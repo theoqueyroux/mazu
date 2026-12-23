@@ -59,12 +59,6 @@ func (r *Radarr) Movie(ctx context.Context, movieID int) (Movie, error) {
 	return movie, err
 }
 
-// Monitor decides whether Radarr looks for the film by itself.
-func (r *Radarr) Monitor(ctx context.Context, movieID int, monitored bool) error {
-	path := "/movie/" + strconv.Itoa(movieID)
-	return r.merge(ctx, path, map[string]any{"monitored": monitored})
-}
-
 // Releases asks every indexer what it has for the film, best first. It can take a minute,
 // and Prowlarr must be awake.
 func (r *Radarr) Releases(ctx context.Context, movieID int) ([]Release, error) {
@@ -78,16 +72,6 @@ func (r *Radarr) Releases(ctx context.Context, movieID int) ([]Release, error) {
 func (r *Radarr) Grab(ctx context.Context, movieID int, release Release) error {
 	search := func() ([]Release, error) { return r.Releases(ctx, movieID) }
 	return r.grab(ctx, movieID, release, search)
-}
-
-// GrabBest monitors the film and starts a search that downloads the best release.
-// Prowlarr and qBittorrent must be awake until Radarr is idle again.
-func (r *Radarr) GrabBest(ctx context.Context, movieID int) error {
-	if err := r.Monitor(ctx, movieID, true); err != nil {
-		return err
-	}
-	_, err := r.run(ctx, "MoviesSearch", map[string]any{"movieIds": []int{movieID}})
-	return err
 }
 
 // SearchMissing starts a search for every monitored film without a file. Prowlarr and

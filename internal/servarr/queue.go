@@ -2,8 +2,6 @@ package servarr
 
 import (
 	"context"
-	"fmt"
-	"net/http"
 	"net/url"
 	"time"
 
@@ -157,12 +155,4 @@ func (l *library) Imported(ctx context.Context) (map[string]bool, error) {
 		imported[event.DownloadID] = true
 	}
 	return imported, nil
-}
-
-// Cancel stops a download and deletes what it downloaded, never the library's files. The
-// title stays monitored: without a call to Monitor the app may download it again.
-// qBittorrent must be awake.
-func (l *library) Cancel(ctx context.Context, queueID int) error {
-	path := fmt.Sprintf("/queue/%d?removeFromClient=true&blocklist=false", queueID)
-	return l.api.Do(ctx, http.MethodDelete, path, nil, nil)
 }

@@ -81,26 +81,6 @@ func (s *Sonarr) Episodes(ctx context.Context, seriesID, season int) ([]Episode,
 	return episodes, err
 }
 
-// Monitor decides whether Sonarr looks for the episodes of a season by itself.
-func (s *Sonarr) Monitor(ctx context.Context, seriesID, season int, monitored bool) error {
-	path := "/series/" + strconv.Itoa(seriesID)
-	var series struct{ Seasons []map[string]any }
-	if err := s.api.Get(ctx, path, &series); err != nil {
-		return err
-	}
-	for _, candidate := range series.Seasons {
-		if candidate["seasonNumber"] == float64(season) {
-			candidate["monitored"] = monitored
-			settings := map[string]any{"seasons": series.Seasons}
-			if monitored {
-				settings["monitored"] = true // Sonarr ignores the seasons otherwise.
-			}
-			return s.merge(ctx, path, settings)
-		}
-	}
-	return fmt.Errorf("series %d has no season %d", seriesID, season)
-}
-
 // Releases asks every indexer what it has for the season, best first. It can take a
 // minute, and Prowlarr must be awake.
 func (s *Sonarr) Releases(ctx context.Context, seriesID, season int) ([]Release, error) {
@@ -115,18 +95,6 @@ func (s *Sonarr) Releases(ctx context.Context, seriesID, season int) ([]Release,
 func (s *Sonarr) Grab(ctx context.Context, seriesID, season int, release Release) error {
 	search := func() ([]Release, error) { return s.Releases(ctx, seriesID, season) }
 	return s.grab(ctx, seriesID, release, search)
-}
-
-// GrabBest monitors the season and starts a search that downloads the best releases.
-// Prowlarr and qBittorrent must be awake until Sonarr is idle again.
-func (s *Sonarr) GrabBest(ctx context.Context, seriesID, season int) error {
-	if err := s.Monitor(ctx, seriesID, season, true); err != nil {
-		return err
-	}
-	_, err := s.run(ctx, "SeasonSearch", map[string]any{
-		"seriesId": seriesID, "seasonNumber": season,
-	})
-	return err
 }
 
 // Missing counts the monitored episodes without a file that have aired.
