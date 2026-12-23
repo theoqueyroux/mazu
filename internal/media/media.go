@@ -151,13 +151,15 @@ func checkSameFilesystem(path string) error {
 	if err != nil {
 		return err
 	}
-	library, err := device(filepath.Join(path, "library"))
-	if err != nil {
-		return err
-	}
-	if downloads != library {
-		return fmt.Errorf("downloads and library in %s are on different filesystems, "+
-			"so imports cannot be hardlinks; use one filesystem for both", path)
+	for _, name := range directories {
+		other, err := device(filepath.Join(path, name))
+		if err != nil {
+			return err
+		}
+		if other != downloads {
+			return fmt.Errorf("downloads and %s in %s are on different filesystems, "+
+				"so imports cannot be hardlinks; use one filesystem for both", name, path)
+		}
 	}
 	return nil
 }
