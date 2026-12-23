@@ -33,7 +33,9 @@ CGO_ENABLED=0 go build    # or: nix build
 ./pira install            # or: ./result/bin/pira install
 ```
 
-It asks for one login for all services, copies itself to `~/.local/bin` and prints the addresses.
+It asks for one login for the services, copies itself to `~/.local/bin` and prints the addresses.
+To upgrade pira later, pull, build and install again.
+
 Then add an indexer:
 
 ```sh
