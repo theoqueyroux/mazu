@@ -56,8 +56,8 @@ func (m *Manager) compose(ctx context.Context, input io.Reader, args ...string) 
 
 // Up starts listening now and after every reboot. The daemon stops until the first use.
 func (m *Manager) Up(ctx context.Context) error {
-	// Clears the marks of earlier failures, which would keep a socket closed.
-	if err := systemd.Run(ctx, "reset-failed", "projpira-*"); err != nil {
+	// A failed socket would stay closed.
+	if err := clearFailures(ctx); err != nil {
 		return err
 	}
 	return m.switchUnits(ctx, "enable")
@@ -111,8 +111,17 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 	return err
 }
 
-// whileHolding runs step while units are kept active.
+// clearFailures also resets how often the units started lately.
+func clearFailures(ctx context.Context) error {
+	return systemd.Run(ctx, "reset-failed", "projpira-*")
+}
+
+// whileHolding runs step while units are kept active. A command of the user starts them even
+// after failures or many starts, which systemd would refuse.
 func (m *Manager) whileHolding(ctx context.Context, step func() error, units ...string) error {
+	if err := clearFailures(ctx); err != nil {
+		return err
+	}
 	release, err := systemd.Hold(ctx, units...)
 	if err != nil {
 		return err
