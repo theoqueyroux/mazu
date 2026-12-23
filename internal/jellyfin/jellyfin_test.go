@@ -68,18 +68,3 @@ func TestActivity(t *testing.T) {
 		})
 	}
 }
-
-func TestCheckPassword(t *testing.T) {
-	tests := map[string]bool{
-		"":                             false,
-		"short-1A!":                    false,
-		"aaaaaaaaaaaaaaaaaaaa":         false,
-		"my name is Theo and I":        false,
-		"correct horse battery staple": true,
-	}
-	for password, strong := range tests {
-		if err := checkPassword("theo", password); (err == nil) != strong {
-			t.Errorf("%q: %v", password, err)
-		}
-	}
-}

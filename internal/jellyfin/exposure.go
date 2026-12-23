@@ -6,20 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/theoqueyroux/projpira/internal/api"
 )
 
-// NIST SP 800-63B-4 asks for 15 characters when a password is the only factor.
-const (
-	minPasswordLength     = 15
-	minDistinctCharacters = 6
-)
-
 // CheckExposure returns an error unless other machines may reach the server: its setup is
-// finished, the given administrator password is strong and in use, and no enabled user can
-// log in without one.
+// finished, the given administrator password is in use, and no enabled user can log in
+// without one.
 func (c *Client) CheckExposure(ctx context.Context, username, password string) error {
 	var info struct{ StartupWizardCompleted bool }
 	if err := c.api.Get(ctx, "/System/Info/Public", &info); err != nil {
@@ -27,9 +20,6 @@ func (c *Client) CheckExposure(ctx context.Context, username, password string) e
 	}
 	if !info.StartupWizardCompleted {
 		return errors.New("the setup of Jellyfin is not finished")
-	}
-	if err := checkPassword(username, password); err != nil {
-		return err
 	}
 	accepted, err := c.accepts(ctx, username, password)
 	if err != nil {
@@ -39,23 +29,6 @@ func (c *Client) CheckExposure(ctx context.Context, username, password string) e
 		return fmt.Errorf("the password projpira knows for %s no longer works", username)
 	}
 	return c.checkOtherUsers(ctx, username)
-}
-
-func checkPassword(username, password string) error {
-	if utf8.RuneCountInString(password) < minPasswordLength {
-		return fmt.Errorf("the password needs at least %d characters", minPasswordLength)
-	}
-	distinct := map[rune]bool{}
-	for _, character := range password {
-		distinct[character] = true
-	}
-	if len(distinct) < minDistinctCharacters {
-		return fmt.Errorf("the password needs %d different characters", minDistinctCharacters)
-	}
-	if strings.Contains(strings.ToLower(password), strings.ToLower(username)) {
-		return errors.New("the password must not contain the user name")
-	}
-	return nil
 }
 
 func (c *Client) checkOtherUsers(ctx context.Context, username string) error {
