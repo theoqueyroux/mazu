@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/theoqueyroux/pira/internal/files"
+	"github.com/theoqueyroux/pira/internal/stack"
 	"github.com/theoqueyroux/pira/internal/systemd"
 )
 
@@ -97,9 +98,17 @@ func checkTimer(service string) string { return "pira-" + service + "-check.time
 
 // timers lists the timers that exist now.
 func (m *Manager) timers() ([]string, error) {
-	paths, err := filepath.Glob(filepath.Join(m.paths.units, checkTimer("*")))
-	for i, path := range paths {
-		paths[i] = filepath.Base(path)
+	var timers []string
+	for _, service := range stack.Services {
+		unit := checkTimer(service.Name)
+		_, err := os.Stat(filepath.Join(m.paths.units, unit))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		timers = append(timers, unit)
 	}
-	return paths, err
+	return timers, nil
 }
