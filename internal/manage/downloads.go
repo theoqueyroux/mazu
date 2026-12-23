@@ -1,45 +1,21 @@
 package manage
 
-import (
-	"context"
-	"fmt"
-	"io"
+import "context"
 
-	"github.com/theoqueyroux/projpira/internal/qbittorrent"
-)
-
-// downloadWatch tells Sonarr or Radarr as soon as one of its downloads is complete.
+// downloadWatch tells Sonarr or Radarr as soon as one of its downloads is complete. By
+// themselves they only look once a minute.
 type downloadWatch struct {
-	category string // Empty for the services that import nothing.
-	client   *qbittorrent.Client
-	notify   func(ctx context.Context) error
+	category string          // The name of the service, which is also its category.
 	complete map[string]bool // Hashes; nil until the first look.
 	imported bool            // Whether a download completed since that look.
 }
 
-func (c clients) downloadWatch(service string) *downloadWatch {
-	watch := &downloadWatch{client: c.qbittorrent}
-	switch service {
-	case "sonarr":
-		watch.category, watch.notify = service, c.sonarr.RefreshDownloads
-	case "radarr":
-		watch.category, watch.notify = service, c.radarr.RefreshDownloads
+func (w *downloadWatch) look(ctx context.Context, clients clients) error {
+	refresh := clients.refreshDownloads(w.category)
+	if refresh == nil {
+		return nil
 	}
-	return watch
-}
-
-func (w *downloadWatch) refresh(ctx context.Context, log io.Writer) {
-	if w.category == "" {
-		return
-	}
-	if err := w.look(ctx); err != nil {
-		// Sonarr and Radarr look by themselves every minute, so this only costs time.
-		fmt.Fprintf(log, "look for finished downloads: %v\n", err)
-	}
-}
-
-func (w *downloadWatch) look(ctx context.Context) error {
-	torrents, err := w.client.Torrents(ctx)
+	torrents, err := clients.qbittorrent.Torrents(ctx)
 	if err != nil {
 		return err
 	}
@@ -51,11 +27,23 @@ func (w *downloadWatch) look(ctx context.Context) error {
 		}
 	}
 	if news {
-		if err := w.notify(ctx); err != nil {
+		if err := refresh(ctx); err != nil {
 			return err
 		}
 		w.imported = true
 	}
 	w.complete = complete
 	return nil
+}
+
+// refreshDownloads returns nil for the services that import nothing.
+func (c clients) refreshDownloads(service string) func(context.Context) error {
+	switch service {
+	case "sonarr":
+		return c.sonarr.RefreshDownloads
+	case "radarr":
+		return c.radarr.RefreshDownloads
+	default:
+		return nil
+	}
 }

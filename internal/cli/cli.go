@@ -14,6 +14,7 @@ import (
 const usage = `Usage: projpira <command>
 
   install    set up every service: install [--media <path>]
+  auth       choose the user name and password of every service
   up         listen for connections and start services on demand
   down       stop every service and stop listening
   status     show each service, its state and its address
@@ -24,6 +25,7 @@ type command func(m *manage.Manager, ctx context.Context) error
 
 var commands = map[string]command{
 	"up":        (*manage.Manager).Up,
+	"auth":      (*manage.Manager).Auth,
 	"down":      (*manage.Manager).Down,
 	"status":    (*manage.Manager).Status,
 	"uninstall": (*manage.Manager).Uninstall,

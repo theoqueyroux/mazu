@@ -1,7 +1,6 @@
 package manage
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -28,7 +27,7 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := host.Check(ctx); err != nil {
 		return err
 	}
-	configuration, err := m.configure(options)
+	configuration, err := m.configure(ctx, options)
 	if err != nil {
 		return err
 	}
@@ -46,8 +45,9 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.Up(ctx); err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "\nLog in to every service as %s; the password is in %s\n\n",
-		config.Username, m.store.PasswordFile())
+	fmt.Fprintf(m.out, "\nLog in to every service as %s; the password is in %s\n"+
+		"Choose your own with: projpira auth\n\n",
+		configuration.Login.Username, m.store.PasswordFile())
 	return m.Status(ctx)
 }
 
@@ -75,10 +75,10 @@ func serviceUnits() []string {
 }
 
 // configure loads the saved configuration, or creates it on the first install.
-func (m *Manager) configure(options InstallOptions) (config.Config, error) {
+func (m *Manager) configure(ctx context.Context, options InstallOptions) (config.Config, error) {
 	saved, err := m.store.Load()
 	if errors.Is(err, config.ErrNotInstalled) {
-		return m.createConfiguration(options.Media)
+		return m.createConfiguration(ctx, options.Media)
 	}
 	if err != nil {
 		return config.Config{}, err
@@ -97,9 +97,9 @@ func (m *Manager) configure(options InstallOptions) (config.Config, error) {
 	return saved, m.store.Save(saved)
 }
 
-func (m *Manager) createConfiguration(path string) (config.Config, error) {
+func (m *Manager) createConfiguration(ctx context.Context, path string) (config.Config, error) {
 	if path == "" {
-		asked, err := m.askMediaPath()
+		asked, err := m.askMediaPath(ctx)
 		if err != nil {
 			return config.Config{}, err
 		}
@@ -116,20 +116,12 @@ func (m *Manager) createConfiguration(path string) (config.Config, error) {
 var errNoMediaPath = errors.New(
 	"choose where videos are stored: projpira install --media <path>")
 
-func (m *Manager) askMediaPath() (string, error) {
-	info, err := os.Stdin.Stat()
-	if err != nil {
-		return "", err
-	}
-	if info.Mode()&os.ModeCharDevice == 0 {
+func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
+	if !isTerminal() {
 		return "", errNoMediaPath
 	}
-	fmt.Fprint(m.out, "Directory for downloads and videos, such as /mnt/hdd/media: ")
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil {
-		return "", errNoMediaPath
-	}
-	return strings.TrimSpace(line), nil
+	return newPrompt(m.out).ask(
+		ctx, "Directory for downloads and videos, such as /mnt/hdd/media: ")
 }
 
 func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) error {

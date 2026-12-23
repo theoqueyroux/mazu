@@ -164,3 +164,16 @@ func statusError(method, endpoint string, response *http.Response) error {
 		Body: strings.TrimSpace(string(text)),
 	}
 }
+
+// ChangeLogin replaces the login. The client only works again with the new one.
+func (c *Client) ChangeLogin(ctx context.Context, username, password string) error {
+	preferences, err := json.Marshal(map[string]string{
+		"web_ui_username": username,
+		"web_ui_password": password,
+	})
+	if err != nil {
+		return err
+	}
+	form := url.Values{"json": {string(preferences)}}
+	return c.call(ctx, http.MethodPost, "app/setPreferences", form, nil)
+}

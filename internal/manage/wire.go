@@ -29,7 +29,8 @@ func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Conf
 	if err := m.compose(ctx, nil, "create", "qbittorrent"); err != nil {
 		return err
 	}
-	archive, err := qbittorrent.ConfigArchive(config.Username, configuration.Password)
+	login := configuration.Login
+	archive, err := qbittorrent.ConfigArchive(login.Username, login.Password)
 	if err != nil {
 		return err
 	}
@@ -38,7 +39,7 @@ func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Conf
 }
 
 func (m *Manager) setUpJellyfin(ctx context.Context, configuration config.Config) error {
-	input, err := jellyfin.SetupInput(config.Username, configuration.Password)
+	input, err := jellyfin.SetupInput(configuration.Login.Username, configuration.Login.Password)
 	if err != nil {
 		return err
 	}
@@ -52,25 +53,34 @@ func (m *Manager) wire(ctx context.Context, configuration config.Config) error {
 	if err != nil {
 		return err
 	}
-	return parallel(
-		func() error { return m.wireJellyfin(ctx, configuration) },
+	if err := m.changeLogins(ctx, clients, configuration); err != nil {
+		return err
+	}
+	jellyfinKey := configuration.JellyfinKey
+	if err := parallel(
+		func() (err error) {
+			jellyfinKey, err = wireJellyfin(ctx, configuration.Login, jellyfinKey)
+			return err
+		},
 		func() error { return clients.wireDownloads(ctx, configuration) },
-	)
+	); err != nil {
+		return err
+	}
+	configuration.JellyfinKey, configuration.PreviousLogin = jellyfinKey, nil
+	return m.store.Save(configuration)
 }
 
-func (m *Manager) wireJellyfin(ctx context.Context, configuration config.Config) error {
-	if configuration.JellyfinKey == "" {
-		key, err := jellyfin.Login(
-			ctx, address("jellyfin"), config.Username, configuration.Password)
+// wireJellyfin returns the API key, which it creates the first time.
+func wireJellyfin(ctx context.Context, login config.Login, key string) (string, error) {
+	if key == "" {
+		created, err := jellyfin.Login(
+			ctx, address("jellyfin"), login.Username, login.Password)
 		if err != nil {
-			return err
+			return "", err
 		}
-		configuration.JellyfinKey = key
-		if err := m.store.Save(configuration); err != nil {
-			return err
-		}
+		key = created
 	}
-	return jellyfin.New(address("jellyfin"), configuration.JellyfinKey).Configure(ctx)
+	return key, jellyfin.New(address("jellyfin"), key).Configure(ctx)
 }
 
 // wireDownloads goes from qBittorrent outwards, because each service tests its connection
@@ -79,7 +89,7 @@ func (c clients) wireDownloads(ctx context.Context, configuration config.Config)
 	if err := c.qbittorrent.EnsureCategories(ctx); err != nil {
 		return fmt.Errorf("set up qBittorrent: %w", err)
 	}
-	login := servarr.Login{Username: config.Username, Password: configuration.Password}
+	login := servarr.Login(configuration.Login)
 	setup := servarr.Setup{Login: login, QBittorrent: login}
 	keys := configuration.APIKeys
 	err := parallel(
@@ -93,7 +103,7 @@ func (c clients) wireDownloads(ctx context.Context, configuration config.Config)
 		return fmt.Errorf("set up Prowlarr: %w", err)
 	}
 	return c.bazarr.Configure(ctx, bazarr.Setup{
-		Username: config.Username, Password: configuration.Password,
+		Username: login.Username, Password: login.Password,
 		SonarrKey: keys["sonarr"], RadarrKey: keys["radarr"],
 	})
 }

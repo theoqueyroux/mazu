@@ -17,13 +17,27 @@ func (m *Manager) Hold(ctx context.Context, service string) error {
 	if err != nil {
 		return err
 	}
-	downloads := clients.downloadWatch(service)
-	for !m.mayStop(ctx, clients, service) {
-		downloads.refresh(ctx, m.out)
+	downloads := downloadWatch{category: service}
+	for {
+		state, err := clients.activity(ctx, service)
+		if err == nil && state.MayStop() {
+			break
+		}
+		if err == nil {
+			err = downloads.look(ctx, clients)
+		}
+		if err != nil {
+			fmt.Fprintf(m.out, "keep %s running, its activity is unknown: %v\n", service, err)
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(holdInterval):
+		}
+		if err != nil { // The login may have changed.
+			if clients, err = m.clients(); err != nil {
+				return err
+			}
 		}
 	}
 	if downloads.imported {
@@ -37,12 +51,4 @@ func (m *Manager) Hold(ctx context.Context, service string) error {
 		return m.schedule(ctx, service, checker)
 	}
 	return nil
-}
-
-func (m *Manager) mayStop(ctx context.Context, clients clients, service string) bool {
-	state, err := clients.activity(ctx, service)
-	if err != nil {
-		fmt.Fprintf(m.out, "keep %s running, its activity is unknown: %v\n", service, err)
-	}
-	return err == nil && state.MayStop()
 }

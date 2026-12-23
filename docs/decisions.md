@@ -20,6 +20,8 @@
 - Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.
 - qBittorrent runs without the image's entrypoint, which falls back to a web UI without login.
 - Uploading to a peer keeps qBittorrent awake, waiting for one does not; seeding ends at ratio 1.
+- qBittorrent bans an address for a minute after 20 wrong logins, not an hour after 5, because
+  every visitor shares one address with projpira itself.
 - qBittorrent publishes no peer port, so it only connects outwards and nothing faces the network.
 - API keys reach containers through `secrets/<service>.env` (0600), named by the Compose file.
   `docker inspect` shows them, to nobody but the user, who can read the files anyway.
@@ -30,3 +32,4 @@
 - Jellyfin's official image runs unprivileged; a wrapper skips an ffmpeg probe that takes 1.5 s.
 - Jellyfin scans as it wakes and watches the library while awake, so nothing has to notify it.
 - Jellyfin trusts no proxy headers; a paused film keeps it up for 30 minutes.
+- `auth` first finishes an interrupted change, since only some services may have the new login.

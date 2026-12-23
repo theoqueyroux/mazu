@@ -32,9 +32,12 @@ func (m *Manager) clients() (clients, error) {
 	return newClients(configuration)
 }
 
+func newDownloader(login config.Login) (*qbittorrent.Client, error) {
+	return qbittorrent.NewClient(address("qbittorrent"), login.Username, login.Password)
+}
+
 func newClients(configuration config.Config) (clients, error) {
-	downloader, err := qbittorrent.NewClient(
-		address("qbittorrent"), config.Username, configuration.Password)
+	downloader, err := newDownloader(configuration.Login)
 	if err != nil {
 		return clients{}, err
 	}

@@ -14,15 +14,20 @@ import (
 	"github.com/theoqueyroux/projpira/internal/files"
 )
 
-// Username is the account projpira creates in every service.
-const Username = "projpira"
+// defaultUsername is the account of every service until the user chooses one.
+const defaultUsername = "projpira"
+
+// Login opens every service.
+type Login struct{ Username, Password string }
 
 // Config survives every rerun of install. It holds secrets, so only its owner may read it.
 type Config struct {
-	Media    string
-	Password string
+	Media string
+	Login Login
 	// APIKeys maps a service to the key projpira generated for it.
 	APIKeys map[string]string
+	// PreviousLogin is set while the services change from it to Login.
+	PreviousLogin *Login
 	// JellyfinKey is made by Jellyfin itself, which accepts no other.
 	JellyfinKey string
 }
@@ -60,7 +65,7 @@ func (s Store) Save(config Config) error {
 	if err != nil {
 		return err
 	}
-	if err := files.Write(s.PasswordFile(), []byte(config.Password+"\n"), 0o600); err != nil {
+	if err := files.Write(s.PasswordFile(), []byte(config.Login.Password+"\n"), 0o600); err != nil {
 		return err
 	}
 	return files.Write(s.path(), content, 0o600)
@@ -68,7 +73,11 @@ func (s Store) Save(config Config) error {
 
 // New returns a configuration for media with fresh credentials.
 func New(media string) Config {
-	config := Config{Media: media, Password: rand.Text(), APIKeys: map[string]string{}}
+	config := Config{
+		Media:   media,
+		Login:   Login{defaultUsername, rand.Text()},
+		APIKeys: map[string]string{},
+	}
 	config.AddKeys()
 	return config
 }
