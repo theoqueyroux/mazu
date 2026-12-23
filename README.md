@@ -77,7 +77,7 @@ and subtitles. No tool deletes media.
 
 Services listen on loopback only; use an SSH tunnel, or run `pira install` with:
 
-- `--tailscale` to publish Jellyfin and Prowlarr on your tailnet
+- `--tailscale` to publish Jellyfin on your tailnet
 - `--lan` to open Jellyfin to the local network
 
 ## Limits

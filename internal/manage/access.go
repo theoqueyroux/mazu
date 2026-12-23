@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/theoqueyroux/pira/internal/config"
 	"github.com/theoqueyroux/pira/internal/stack"
@@ -21,11 +22,12 @@ type access struct {
 	tailnetProblem error
 }
 
-// tailnetPorts are those of the service to watch with and the one that takes indexers. Requests
-// go through MCP, and the other services stay behind an SSH tunnel.
-func tailnetPorts() []int {
-	return []int{stack.ByName("jellyfin").Port, stack.ByName("prowlarr").Port}
-}
+// tailnetPorts has the service to watch with. The others take requests and indexers through MCP,
+// and stay behind an SSH tunnel.
+func tailnetPorts() []int { return []int{stack.ByName("jellyfin").Port} }
+
+// retiredPorts are those that earlier versions published as well.
+func retiredPorts() []int { return []int{stack.ByName("prowlarr").Port} }
 
 // planAccess checks that what the user asks for is possible, and changes nothing. A flag that
 // is not given keeps the saved choice. The services work without the tailnet, so a problem there
@@ -65,6 +67,8 @@ func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, 
 		if err := m.withdraw(ctx); err != nil {
 			return config.Config{}, fmt.Errorf("stop publishing on the tailnet: %w", err)
 		}
+	} else if err := m.retirePorts(ctx); err != nil {
+		return config.Config{}, err
 	}
 	if plan.lanAddress == "" {
 		if err := m.setLANAddress(ctx, ""); err != nil {
@@ -72,6 +76,44 @@ func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, 
 		}
 	}
 	return m.store.Load()
+}
+
+// retirePorts takes back the rules that earlier versions made. Tailscale can refuse that, which
+// stillPublished tells the user, or give no answer, and then the next install tries again.
+func (m *Manager) retirePorts(ctx context.Context) error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	retired := configuration.Tailnet
+	retired.Ports = nil
+	for _, port := range configuration.Tailnet.Ports {
+		if slices.Contains(retiredPorts(), port) {
+			retired.Ports = append(retired.Ports, port)
+		}
+	}
+	_, err = tailscale.Withdraw(ctx, retired)
+	if _, refused := errors.AsType[*tailscale.RootOnly](err); err != nil && !refused {
+		return nil
+	}
+	configuration.Tailnet.Ports = slices.DeleteFunc(configuration.Tailnet.Ports, func(port int) bool {
+		return slices.Contains(retired.Ports, port)
+	})
+	return m.store.Save(configuration)
+}
+
+// stillPublished returns how the user removes what retirePorts could not, or "".
+func (m *Manager) stillPublished(ctx context.Context) string {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return ""
+	}
+	commands := tailscale.MadeByHand(ctx, configuration.Tailnet, retiredPorts())
+	if commands == "" {
+		return ""
+	}
+	return fmt.Sprintf("\nProwlarr is still PUBLISHED on your tailnet, which pira no longer does. "+
+		"To stop it,\nrun:\n%s\n", commands)
 }
 
 // checkExposure refuses to open an unsafe Jellyfin to other machines, and closes one that is
@@ -121,7 +163,7 @@ func (m *Manager) openTailnet(ctx context.Context, plan access) string {
 	}
 	if refused, ok := errors.AsType[*tailscale.RootOnly](err); ok {
 		return fmt.Sprintf("\nOne step is left. Tailscale lets only root publish here, so to "+
-			"reach Jellyfin\nand Prowlarr from your tailnet, run:\n%s\n", refused.Commands())
+			"reach Jellyfin\nfrom your tailnet, run:\n%s\n", refused.Commands())
 	}
 	if err != nil {
 		return fmt.Sprintf("\nEverything works on this machine, but the tailnet is not set up:\n"+
@@ -196,7 +238,8 @@ func (m *Manager) forgetAccess(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	byHand := tailscale.MadeByHand(ctx, configuration.Tailnet, tailnetPorts())
+	byHand := tailscale.MadeByHand(
+		ctx, configuration.Tailnet, append(tailnetPorts(), retiredPorts()...))
 	if byHand != "" {
 		fmt.Fprintf(m.out, "\nThe tailnet rules that you made for pira stay, and work again after "+
 			"a new install.\nTo remove them, run:\n%s\n\n", byHand)

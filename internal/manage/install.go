@@ -70,7 +70,8 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.openAccess(ctx, plan); err != nil {
 		return err
 	}
-	return m.finish(ctx, result.hasIndexer, m.openTailnet(ctx, plan)+result.solverProblem)
+	remaining := m.openTailnet(ctx, plan) + m.stillPublished(ctx) + result.solverProblem
+	return m.finish(ctx, result.hasIndexer, remaining)
 }
 
 // finish says how to go on, and last what the user still has to do.

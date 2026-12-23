@@ -39,8 +39,9 @@
 - An uninstall forgets the tailnet and LAN choices: installing again starts on loopback only.
 - Jellyfin listens on the one private address that leads to the router, not on all of them,
   which would include VPNs and public networks; `FreeBind` opens it before the network is up.
-- `--tailscale` publishes only Jellyfin and Prowlarr: requests go through MCP, but indexers need
-  Prowlarr's page. The others stay behind an SSH tunnel, qBittorrent's on the same local port.
+- `--tailscale` publishes only Jellyfin: requests and indexers go through MCP or the command line.
+  The others stay behind an SSH tunnel, qBittorrent's on the same local port. `install` takes back
+  the rule that earlier versions made for Prowlarr, or prints the command where it may not.
 - API keys reach containers through `secrets/<service>.env` (0600), named by the Compose file.
   `docker inspect` shows them, to nobody but the user, who can read the files anyway.
 - Sonarr, Radarr and Bazarr run as container root, which is the host user: they own the media.
