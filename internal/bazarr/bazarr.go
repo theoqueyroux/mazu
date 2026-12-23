@@ -29,9 +29,9 @@ type Setup struct {
 	SonarrKey, RadarrKey string
 }
 
-// Configure sets up the login and the connections to Sonarr and Radarr. It is safe to
-// repeat. No other service has to be awake, but Bazarr learns about films and episodes
-// only while Sonarr and Radarr are.
+// Configure sets up the login, the connections to Sonarr and Radarr and, the first time, what
+// subtitles to look for. It is safe to repeat. No other service has to be awake, but Bazarr
+// learns about films and episodes only while Sonarr and Radarr are.
 func (b *Bazarr) Configure(ctx context.Context, setup Setup) error {
 	settings := url.Values{
 		"settings-auth-type":          {"form"},
@@ -48,6 +48,9 @@ func (b *Bazarr) Configure(ctx context.Context, setup Setup) error {
 	if err := b.login(ctx, setup); err != nil {
 		settings.Set("settings-auth-username", setup.Username)
 		settings.Set("settings-auth-password", setup.Password)
+	}
+	if err := b.addSubtitleDefaults(ctx, settings); err != nil {
+		return fmt.Errorf("read the languages of Bazarr: %w", err)
 	}
 	if err := b.post(ctx, "/system/settings", settings); err != nil {
 		return fmt.Errorf("save the settings of Bazarr: %w", err)

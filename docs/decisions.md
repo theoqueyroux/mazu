@@ -45,3 +45,8 @@
 - MCP refuses to download what the library has, because an import deletes the video it replaces.
 - Prowlarr shares its indexers again each time Sonarr or Radarr wakes: it only does so by itself
   when an indexer changes, and they are asleep by then.
+- Bazarr starts with English and two sites that need no account: YIFY for films and Subvault for
+  episodes. Once it has a language profile, projpira never changes languages or sites again.
+- Subtitles inside a video count: Bazarr looks for a file only when the language is missing.
+- Sonarr's and Radarr's history says whether to wake Bazarr: watching downloads misses the ones
+  that end while somebody still has the page open.
