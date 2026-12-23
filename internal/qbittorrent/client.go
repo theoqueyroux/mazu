@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/theoqueyroux/projpira/internal/activity"
 	"github.com/theoqueyroux/projpira/internal/api"
@@ -165,6 +166,10 @@ func statusError(method, endpoint string, response *http.Response) error {
 	}
 }
 
+// sessionReset is longer than qBittorrent takes, after it accepts a new login, to end every
+// session. One that starts before that is refused.
+const sessionReset = time.Second
+
 // ChangeLogin replaces the login. The client only works again with the new one.
 func (c *Client) ChangeLogin(ctx context.Context, username, password string) error {
 	preferences, err := json.Marshal(map[string]string{
@@ -175,5 +180,13 @@ func (c *Client) ChangeLogin(ctx context.Context, username, password string) err
 		return err
 	}
 	form := url.Values{"json": {string(preferences)}}
-	return c.call(ctx, http.MethodPost, "app/setPreferences", form, nil)
+	if err := c.call(ctx, http.MethodPost, "app/setPreferences", form, nil); err != nil {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(sessionReset):
+		return nil
+	}
 }
