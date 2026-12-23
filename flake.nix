@@ -26,6 +26,10 @@
         ];
       };
 
+      nixosConfigurations.vm-tailnet = self.nixosConfigurations.vm.extendModules {
+        modules = [ ./nix/vm-tailnet.nix ];
+      };
+
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = with pkgs; [
