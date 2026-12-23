@@ -19,7 +19,7 @@ func (m *Manager) Indexer(ctx context.Context, args []string) error {
 		return errors.New(indexerUsage)
 	}
 	name := strings.Join(args[1:], " ")
-	awake := []string{librarian("prowlarr")}
+	awake := []string{"prowlarr"}
 	var run func(context.Context, clients, string) error
 	switch args[0] {
 	case "search":
@@ -33,7 +33,7 @@ func (m *Manager) Indexer(ctx context.Context, args []string) error {
 		if args[0] == "remove" {
 			run = m.removeIndexer
 		}
-		awake = append(awake, librarian("sonarr"), librarian("radarr"))
+		awake = append(awake, "sonarr", "radarr")
 	default:
 		return errors.New(indexerUsage)
 	}
@@ -41,7 +41,7 @@ func (m *Manager) Indexer(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return m.whileHolding(ctx, func() error { return run(ctx, clients, name) }, awake...)
+	return m.whileAwake(ctx, func() error { return run(ctx, clients, name) }, awake...)
 }
 
 func (m *Manager) searchIndexers(ctx context.Context, clients clients, text string) error {

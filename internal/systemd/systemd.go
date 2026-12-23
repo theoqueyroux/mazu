@@ -126,6 +126,16 @@ func Hold(ctx context.Context, units ...string) (release func() error, err error
 	return func() error { return errors.Join(stdin.Close(), process.Wait()) }, nil
 }
 
+// HandOver leaves unit to the unit hold, which keeps it up until it is idle. It does nothing if
+// unit was stopped meanwhile.
+func HandOver(ctx context.Context, unit, hold string) error {
+	units, err := Show(ctx, unit)
+	if err != nil || units[0].ActiveState != "active" {
+		return err
+	}
+	return Run(ctx, "start", hold)
+}
+
 // transientOptions run a command in a unit of its own, connected to this process, that also
 // starts units which are about to stop.
 func transientOptions() []string {

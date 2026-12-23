@@ -23,7 +23,8 @@
   where the recorded location proves it. Without a terminal it prints the command instead.
 - There are no binaries to download. `install.sh` builds a fixed version with Nix or Go, which check
   the source and its dependencies, and starts `mazu install`, which asks and checks everything.
-- When the last connection ends, a hold unit keeps the service up until it reports being idle.
+- When the last connection ends, a hold unit keeps the service up until it reports being idle. MCP,
+  `quality` and `indexer` end the same way, as waking a service can resume an old download.
 - One account and one generated password serve every service; both stay in a file of mode 0600.
 - Downloads are mounted through a CDI file: Compose cannot make a writable mount noexec.
 - qBittorrent runs without the image's entrypoint, which falls back to a web UI without login.

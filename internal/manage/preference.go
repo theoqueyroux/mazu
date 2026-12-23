@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/theoqueyroux/mazu/internal/servarr"
-	"github.com/theoqueyroux/mazu/internal/stack"
 )
 
 // Quality shows what may be downloaded, or changes it to the values in args, such as "1080p" and
@@ -27,16 +26,14 @@ func (m *Manager) Quality(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return m.whileHolding(ctx, func() error {
+	return m.whileAwake(ctx, func() error {
 		if err := m.setPreference(ctx, wanted); err != nil {
 			return err
 		}
 		fmt.Fprintf(m.out, "Radarr and Sonarr now pick %s.\n", wanted)
 		return m.offerMove(ctx)
-	}, librarian("radarr"), librarian("sonarr"))
+	}, "radarr", "sonarr")
 }
-
-func librarian(service string) string { return stack.ByName(service).Unit() }
 
 func parsePreference(current servarr.Preference, args []string) (servarr.Preference, error) {
 	for _, arg := range args {

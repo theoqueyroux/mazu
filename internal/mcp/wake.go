@@ -20,11 +20,11 @@ const linger = 5 * time.Minute
 
 const handoverTimeout = time.Minute
 
-// keeper lets services sleep some time after their last call, or when this process ends.
+// keeper lets services sleep some time after their last call, or when this process ends, but not
+// before they are idle: a download from before may go on once they are awake.
 type keeper struct {
-	lifetime context.Context
-	mu       sync.Mutex
-	last     map[string]lease
+	mu   sync.Mutex
+	last map[string]lease
 }
 
 type lease struct {
@@ -40,7 +40,28 @@ func (k *keeper) letGo(service string, release func() error) {
 	if ok && previous.timer.Stop() {
 		go previous.release()
 	}
-	k.last[service] = lease{time.AfterFunc(linger, func() { release() }), release}
+	k.last[service] = lease{
+		time.AfterFunc(linger, func() { sleepWhenIdle(service, release) }), release,
+	}
+}
+
+// close lets go of every service now.
+func (k *keeper) close() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for service, last := range k.last {
+		if last.timer.Stop() {
+			sleepWhenIdle(service, last.release)
+		}
+	}
+}
+
+func sleepWhenIdle(service string, release func() error) {
+	ctx, cancel := context.WithTimeout(context.Background(), handoverTimeout)
+	defer cancel()
+	awake := stack.ByName(service)
+	systemd.HandOver(ctx, awake.Unit(), awake.HoldUnit()) // If it fails, there is nobody to tell.
+	release()
 }
 
 // wake starts a service, with those it needs, and keeps it up until done is called.
@@ -49,7 +70,7 @@ func (s *server) wake(ctx context.Context, service string) (done func(), err err
 		return nil, err
 	}
 	// The hold outlives the call, but ends with it as long as the service is not up.
-	lifetime, cancel := context.WithCancel(s.keeper.lifetime)
+	lifetime, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	keep := context.AfterFunc(ctx, cancel)
 	release, err := systemd.Hold(lifetime, stack.ByName(service).Unit())
 	if err != nil {

@@ -170,6 +170,23 @@ func (m *Manager) whileHolding(ctx context.Context, step func() error, units ...
 	return errors.Join(step(), release())
 }
 
+// whileAwake runs step while services are up, and lets each sleep once it is idle: a download from
+// before may go on as they wake.
+func (m *Manager) whileAwake(ctx context.Context, step func() error, services ...string) error {
+	units := make([]string, len(services))
+	for i, service := range services {
+		units[i] = stack.ByName(service).Unit()
+	}
+	return m.whileHolding(ctx, func() error {
+		failures := []error{step()}
+		for i, service := range services {
+			failures = append(failures, systemd.HandOver(
+				context.WithoutCancel(ctx), units[i], stack.ByName(service).HoldUnit()))
+		}
+		return errors.Join(failures...)
+	}, units...)
+}
+
 // ReleaseDocker stops the daemon unless it runs containers mazu did not create.
 // It leaves the daemon alone when that cannot be determined.
 func (m *Manager) ReleaseDocker(ctx context.Context) error {

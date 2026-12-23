@@ -87,10 +87,11 @@ func Serve(ctx context.Context, services Services) error {
 			film:   films{services.Radarr},
 			series: shows{services.Sonarr},
 		},
-		keeper: keeper{lifetime: ctx, last: map[string]lease{}},
+		keeper: keeper{last: map[string]lease{}},
 	}
 	err := s.protocol().Run(ctx, &mcp.StdioTransport{})
 	s.starting.Wait()
+	s.keeper.close()
 	if ctx.Err() != nil {
 		return nil
 	}
