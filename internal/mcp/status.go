@@ -33,8 +33,8 @@ type download struct {
 	SizeBytes int64             `json:"size_bytes"`
 	Size      string            `json:"size"`
 	Seeders   int               `json:"seeders" jsonschema:"-1 when unknown"`
+	Display   servarr.Untrusted `json:"untrusted_display" jsonschema:"show it as it is"`
 	Name      servarr.Untrusted `json:"untrusted_name"`
-	Reasons   []string          `json:"untrusted_reasons,omitempty"`
 }
 
 // progress is how far a download is on its way into the library.
@@ -80,7 +80,7 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 		out.Problems = append(out.Problems, "the media disk is not mounted; mount it on the "+
 			"server, where `mazu status` shows the command")
 	}
-	if !running(services, "qbittorrent") {
+	if byName(services, "qbittorrent").State != stateRunning {
 		out.Note = "qBittorrent is not running, so nothing is being downloaded. Set wake to " +
 			"list paused and past downloads too."
 		return out, nil
@@ -121,23 +121,24 @@ func (s *server) wakeAll(ctx context.Context) (done func(), err error) {
 	return done, nil
 }
 
-func running(services []Service, name string) bool {
-	return slices.ContainsFunc(services, func(s Service) bool {
-		return s.Name == name && s.State == stateRunning
-	})
+func byName(services []Service, name string) Service {
+	return services[slices.IndexFunc(services, func(s Service) bool { return s.Name == name })]
 }
 
 func (s *server) downloads(
 	ctx context.Context, services []Service, fresh bool,
 ) ([]download, []string) {
 	kinds := []kind{film, series}
+	apps := make([]Service, len(kinds))
 	known := make([]imports, len(kinds))
 	failures := make([]error, len(kinds)+1)
 	var torrents []qbittorrent.Torrent
 	var group sync.WaitGroup
 	group.Go(func() { torrents, failures[len(kinds)] = s.torrents(ctx) })
 	for i, k := range kinds {
-		if from := s.catalogs[k]; running(services, from.service()) {
+		from := s.catalogs[k]
+		apps[i] = byName(services, from.service())
+		if apps[i].State == stateRunning {
 			group.Go(func() { known[i], failures[i] = readImports(ctx, from, fresh) })
 		}
 	}
@@ -146,7 +147,7 @@ func (s *server) downloads(
 	for i, k := range kinds {
 		for _, torrent := range torrents {
 			if torrent.Category == s.catalogs[k].service() {
-				downloads = append(downloads, known[i].describe(k, torrent))
+				downloads = append(downloads, known[i].describe(k, torrent, apps[i]))
 			}
 		}
 	}
@@ -186,7 +187,7 @@ func readImports(ctx context.Context, from catalog, fresh bool) (imports, error)
 	return known, err
 }
 
-func (i imports) describe(k kind, torrent qbittorrent.Torrent) download {
+func (i imports) describe(k kind, torrent qbittorrent.Torrent, app Service) download {
 	hash := strings.ToUpper(torrent.Hash)
 	item, queued := i.queue[hash]
 	d := download{
@@ -200,8 +201,10 @@ func (i imports) describe(k kind, torrent qbittorrent.Torrent) download {
 	if d.State == isDownloaded && i.done[hash] {
 		d.State = isImported
 	}
+	d.Display = display(torrent, d.State)
 	if d.State == isBlocked {
-		d.Reasons = reasons(item)
+		why, remedy := explain(item, app)
+		d.Display += servarr.Untrusted("\n- Why: " + why + "\n- What to do: " + remedy)
 	}
 	return d
 }
@@ -245,17 +248,4 @@ func importProgress(item servarr.QueueItem) progress {
 		return isBlocked
 	}
 	return isImporting
-}
-
-// reasons leaves out messages with a path, which is none of the client's business.
-func reasons(item servarr.QueueItem) []string {
-	found := []string{}
-	for _, group := range item.Problems {
-		for _, message := range group.Messages {
-			if !strings.ContainsAny(string(message), `/\`) {
-				found = append(found, string(message))
-			}
-		}
-	}
-	return found
 }

@@ -162,6 +162,9 @@ func clean(text string) servarr.Untrusted {
 }
 
 func formatSize(bytes int64) string {
+	if bytes < 1e6 {
+		return fmt.Sprintf("%d kB", bytes/1e3)
+	}
 	if bytes < 1e9 {
 		return fmt.Sprintf("%.1f MB", float64(bytes)/1e6)
 	}

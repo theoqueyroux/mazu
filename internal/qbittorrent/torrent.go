@@ -45,6 +45,9 @@ func (s State) Activity() activity.State {
 	}
 }
 
+// Forever is what qBittorrent answers for a download without an end in sight.
+const Forever = 8640000
+
 // Torrent is one download. Progress goes from 0 to 1.
 type Torrent struct {
 	Hash     string  `json:"hash"`
@@ -54,6 +57,9 @@ type Torrent struct {
 	Progress float64 `json:"progress"`
 	Size     int64   `json:"size"`
 	Seeders  int     `json:"num_complete"`
+	Speed    int64   `json:"dlspeed"` // In bytes a second.
+
+	SecondsLeft int64 `json:"eta"` // Forever when nothing arrives.
 
 	SavePath     string `json:"save_path"`
 	DownloadPath string `json:"download_path"`

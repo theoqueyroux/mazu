@@ -126,7 +126,9 @@ func (s *server) protocol() *mcp.Server {
 	}, s.download)
 	addTool(protocol, &mcp.Tool{
 		Name: "status",
-		Description: "Show downloads with their state and progress, and what each service does. " +
+		Description: "Show downloads with their progress and time left, why a finished one is not in " +
+			"the library, and what each service does. Show the untrusted_display of each " +
+			"download as it is, translated if the user speaks another language. " +
 			"Fast, and wakes nothing unless asked to.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: no},
 	}, plain(s.status))

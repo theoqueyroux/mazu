@@ -117,6 +117,11 @@
   season of the series is there, on its way or still proposed.
 - Radarr and Sonarr search, filter and rank; mazu only takes the first release with the quality and
   audio that the user chose. For that search the title has a profile that accepts every quality.
+- If a finished download does not enter the library, MCP says why and what to do in texts of mazu's
+  own, chosen by how the message of Radarr or Sonarr begins: the rest can repeat names that
+  strangers chose. mazu imports nothing by itself that they refused.
+- `status` writes each download for people, with a bar, as assistants show bare fields badly. The
+  title comes from the release name, without characters that could format it or make a link.
 - A search tells a video from a title that is only added: a declined or failed download can leave
   one without video. That takes one more request for each match that the library knows.
 - A choice of subtitles is a tag on the title, which Bazarr follows by itself after the import.
