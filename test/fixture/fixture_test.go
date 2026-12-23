@@ -2,10 +2,8 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"encoding/xml"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -104,10 +102,7 @@ func TestSeederUploadsEveryByte(t *testing.T) {
 		if !bytes.HasPrefix(want, video) {
 			t.Fatalf("%s does not start with the video", torrent.title)
 		}
-		got, err := leech(t.Context(), address, torrent)
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := leech(t, address, torrent)
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s: the download differs", torrent.title)
 		}
@@ -140,54 +135,49 @@ func startSeeder(t *testing.T, s *seeder) string {
 }
 
 // leech downloads a torrent block by block, as the smallest possible peer.
-func leech(ctx context.Context, address string, t *torrent) ([]byte, error) {
+func leech(t *testing.T, address string, tor *torrent) []byte {
 	var dialer net.Dialer
-	peer, err := dialer.DialContext(ctx, "tcp4", address)
+	peer, err := dialer.DialContext(t.Context(), "tcp4", address)
 	if err != nil {
-		return nil, err
+		t.Fatal(err)
 	}
 	defer peer.Close()
-	expected := greeting(t)
+	expected := greeting(tor)
 	if _, err := peer.Write(expected[:handshakeLength]); err != nil {
-		return nil, err
+		t.Fatal(err)
 	}
 	received := make([]byte, len(expected))
 	if _, err := io.ReadFull(peer, received); err != nil {
-		return nil, err
+		t.Fatal(err)
 	}
 	if !bytes.Equal(received, expected) {
-		return nil, fmt.Errorf("unexpected greeting %x", received)
+		t.Fatalf("unexpected greeting %x", received)
 	}
-	if _, err := peer.Write(message(messageInterested, nil)); err != nil {
-		return nil, err
-	}
-	if kind, _, err := readMessage(peer); err != nil || kind != messageUnchoke {
-		return nil, fmt.Errorf("got message %d instead of unchoke: %w", kind, err)
-	}
-	var content []byte
-	for offset := int64(0); offset < t.size; offset += maxBlock {
-		block, err := fetch(peer, offset, min(maxBlock, t.size-offset))
-		if err != nil {
-			return nil, err
-		}
-		content = append(content, block...)
-	}
-	return content, nil
-}
 
-func fetch(peer io.ReadWriter, offset, length int64) ([]byte, error) {
-	request := binary.BigEndian.AppendUint32(nil, uint32(offset/pieceLength))
-	request = binary.BigEndian.AppendUint32(request, uint32(offset%pieceLength))
-	request = binary.BigEndian.AppendUint32(request, uint32(length))
-	if _, err := peer.Write(message(messageRequest, request)); err != nil {
-		return nil, err
+	exchange := func(request []byte, want byte) []byte {
+		if _, err := peer.Write(request); err != nil {
+			t.Fatal(err)
+		}
+		kind, payload, err := readMessage(peer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind != want {
+			t.Fatalf("got message %d, want %d", kind, want)
+		}
+		return payload
 	}
-	kind, payload, err := readMessage(peer)
-	if err != nil {
-		return nil, err
+	exchange(message(messageInterested, nil), messageUnchoke)
+	var content []byte
+	for offset := int64(0); offset < tor.size; offset += maxBlock {
+		request := binary.BigEndian.AppendUint32(nil, uint32(offset/pieceLength))
+		request = binary.BigEndian.AppendUint32(request, uint32(offset%pieceLength))
+		request = binary.BigEndian.AppendUint32(request, uint32(min(maxBlock, tor.size-offset)))
+		payload := exchange(message(messageRequest, request), messagePiece)
+		if !bytes.HasPrefix(payload, request[:8]) {
+			t.Fatalf("unexpected piece at %d", offset)
+		}
+		content = append(content, payload[8:]...)
 	}
-	if kind != messagePiece || !bytes.HasPrefix(payload, request[:8]) {
-		return nil, fmt.Errorf("unexpected answer of type %d at %d", kind, offset)
-	}
-	return payload[8:], nil
+	return content
 }
