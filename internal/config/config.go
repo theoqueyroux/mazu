@@ -42,7 +42,7 @@ type Config struct {
 	JellyfinKey string
 	// Tailnet has no ports when mazu publishes nothing there.
 	Tailnet tailscale.Published
-	// TailnetOff means that the user no longer wants these rules, but only root could remove them.
+	// TailnetOff means that the user no longer wants these rules, but mazu could not remove them.
 	TailnetOff bool
 	// TailnetRequests adds Radarr and Sonarr there. It is nil until the user decides.
 	TailnetRequests *bool

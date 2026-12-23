@@ -100,9 +100,7 @@ func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, 
 		return config.Config{}, err
 	}
 	if !plan.usesTailnet() {
-		if err := m.withdraw(ctx); err != nil {
-			return config.Config{}, fmt.Errorf("stop publishing on the tailnet: %w", err)
-		}
+		m.withdraw(ctx) // stillPublished tells about a failure, and the next install tries again.
 	} else if err := m.retirePorts(ctx); err != nil {
 		return config.Config{}, err
 	}
@@ -164,6 +162,10 @@ func (m *Manager) stillPublished(ctx context.Context) string {
 	ports := append(unwantedPorts(configuration), stack.ByName("prowlarr").Port)
 	slices.Sort(ports)
 	commands := tailscale.MadeByHand(ctx, tailscale.Published{}, slices.Compact(ports))
+	if commands == "" && configuration.TailnetOff {
+		return "\nThe tailnet rules of mazu are NOT removed, because Tailscale is off or did not " +
+			"take the\nchange. Run `mazu install` again once it works.\n"
+	}
 	if commands == "" {
 		return ""
 	}
@@ -249,8 +251,8 @@ func (m *Manager) publish(ctx context.Context) error {
 	return tailscale.Publish(ctx, previous, planned)
 }
 
-// withdraw takes back every rule of mazu. Where only root may do that they stay saved, so that each
-// install tries again and tells the user until they are gone.
+// withdraw takes back every rule of mazu. After a failure, or where only root may do that, they
+// stay saved, so that each install tries again and tells the user until they are gone.
 func (m *Manager) withdraw(ctx context.Context) error {
 	configuration, err := m.store.Load()
 	if err != nil {
@@ -264,7 +266,8 @@ func (m *Manager) withdraw(ctx context.Context) error {
 		return m.store.Save(configuration)
 	}
 	if err != nil {
-		return err
+		configuration.TailnetOff = true
+		return errors.Join(err, m.store.Save(configuration))
 	}
 	for _, port := range changed {
 		fmt.Fprintf(m.out, "Tailscale keeps serving port %d: "+
