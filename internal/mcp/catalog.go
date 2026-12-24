@@ -73,7 +73,8 @@ type catalog interface {
 	// open adds the title to the library unless it is there.
 	open(ctx context.Context, wanted target) (title, error)
 	// offers lists what the indexers have for this title and no other, best first.
-	offers(ctx context.Context, wanted title) ([]offer, error)
+	// It does not ask them for a season that is taken as a whole.
+	offers(ctx context.Context, wanted title, taken map[int]string) ([]offer, error)
 	// taken says for each episode why no release may bring it.
 	taken(ctx context.Context, wanted title) (map[int]string, error)
 	// needed reports whether anything of the title is there or on its way, in any season.
@@ -175,7 +176,9 @@ func (f films) open(ctx context.Context, wanted target) (title, error) {
 	return title{id: id, name: movie.Title, year: movie.Year, added: added}, err
 }
 
-func (f films) offers(ctx context.Context, wanted title) ([]offer, error) {
+func (f films) offers(
+	ctx context.Context, wanted title, _ map[int]string,
+) ([]offer, error) {
 	releases, err := f.Releases(ctx, wanted.id)
 	var offers []offer
 	for _, release := range releases {
@@ -342,7 +345,9 @@ func (s shows) add(ctx context.Context, wanted target) (servarr.Series, title, e
 	return show, opened, err
 }
 
-func (s shows) offers(ctx context.Context, wanted title) ([]offer, error) {
+func (s shows) offers(
+	ctx context.Context, wanted title, taken map[int]string,
+) ([]offer, error) {
 	episodes, err := s.Episodes(ctx, wanted.id, wanted.season)
 	if err != nil {
 		return nil, err
@@ -350,6 +355,13 @@ func (s shows) offers(ctx context.Context, wanted title) ([]offer, error) {
 	episodes = slices.DeleteFunc(episodes, func(e servarr.Episode) bool {
 		return len(wanted.episodes) > 0 && !slices.Contains(wanted.episodes, e.Number)
 	})
+	// A search takes long, and could only bring what is there.
+	if len(episodes) > 0 && !slices.ContainsFunc(episodes, func(e servarr.Episode) bool {
+		return taken[e.Number] == ""
+	}) {
+		return nil, problem("nothing was started: the whole season is there or on its way already, " +
+			"and mazu never replaces a video")
+	}
 	if err := checkAired(episodes); err != nil {
 		return nil, err
 	}

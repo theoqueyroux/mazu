@@ -72,7 +72,7 @@ func (s *server) list(
 	if err != nil {
 		return listing{}, failed(from.service(), "prepare the search", err)
 	}
-	offers, err := from.offers(ctx, opened)
+	offers, err := from.offers(ctx, opened, taken)
 	restoring := restore()
 	if err != nil {
 		return listing{}, failed(from.service(), "ask the indexers", err)
