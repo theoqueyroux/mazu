@@ -11,7 +11,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/config"
 )
 
-const minPasswordLength = 12
+const minPasswordLength = 6
 
 // plainName matches the user names that every service accepts.
 var plainName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
