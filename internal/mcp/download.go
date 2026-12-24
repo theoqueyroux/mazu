@@ -238,6 +238,7 @@ func (s *server) propose(
 	}
 	taken, err := from.taken(ctx, found.title)
 	if err != nil {
+		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, failed(from.service(), "check what the library has", err)
 	}
 	offers, beyond, err := choose(found.offers, taken)
