@@ -289,20 +289,29 @@ func (m *Manager) acceptPlace(ctx context.Context, place *media.Place, saved con
 	return nil
 }
 
-// createMedia creates path if it is missing. A path typed just now can be on the system disk by
-// mistake, so it asks; one given with --media is an answer already.
+// createMedia creates path if it is missing. Where its disk may not be mounted, it asks about a
+// path typed just now and refuses one given with --media, which must not ask.
 func (m *Manager) createMedia(ctx context.Context, path string, typed bool) error {
 	place, err := media.Find(path)
 	if err != nil {
 		return err
 	}
 	defer place.Close()
-	if !place.Missing() {
-		return nil
+	unmounted, err := place.LooksUnmounted()
+	if err != nil {
+		return err
 	}
-	if typed && place.Point == "/" {
-		err := m.confirmPlace(ctx, place, path, "does not exist. mazu can create it")
-		if err != nil {
+	if unmounted && !typed {
+		return fmt.Errorf("%s would be on the disk %s, mounted on %s, not on a disk of its own; "+
+			"mount that disk and run this again,\nor run the install without --media in a terminal "+
+			"to use this one", path, place.Source, place.Point)
+	}
+	if unmounted || typed && place.Missing() && place.Point == "/" {
+		situation := "is empty. mazu can use it"
+		if place.Missing() {
+			situation = "does not exist. mazu can create it"
+		}
+		if err := m.confirmPlace(ctx, place, path, situation); err != nil {
 			return err
 		}
 	}

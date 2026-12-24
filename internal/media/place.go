@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // Place is where a media directory is, or would be if it does not exist yet. It keeps the deepest
@@ -56,6 +57,32 @@ func (p *Place) Close() error { return p.root.Close() }
 
 // Missing reports whether the directory does not exist.
 func (p *Place) Missing() bool { return p.missing != "" }
+
+// diskFolders is where disks are mounted by custom.
+var diskFolders = []string{"/mnt", "/media", "/run/media"}
+
+// LooksUnmounted reports whether path is where disks are mounted, but on none of them, and has
+// nothing in it. fstab does not list a disk that is mounted by hand, so only this tells.
+func (p *Place) LooksUnmounted() (bool, error) {
+	onDisk := func(folder string) bool { return contains(folder, p.Point) }
+	belongs := func(folder string) bool { return contains(folder, p.path) }
+	if !slices.ContainsFunc(diskFolders, belongs) || slices.ContainsFunc(diskFolders, onDisk) {
+		return false, nil
+	}
+	if p.Missing() {
+		return true, nil
+	}
+	directory, err := p.root.Open(".")
+	if err != nil {
+		return false, err
+	}
+	defer directory.Close()
+	_, err = directory.Readdirnames(1)
+	if errors.Is(err, io.EOF) {
+		return true, nil
+	}
+	return false, err
+}
 
 // Create makes the directory if it is missing.
 func (p *Place) Create() error {

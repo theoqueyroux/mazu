@@ -39,8 +39,9 @@ and get the password mazu sends.
 
 ## 3. Install
 
-First make sure that the disk is mounted, even if the user gave the path: `--media` creates a
-missing folder without asking, on the system disk if the right one is absent. Then run one of
+First make sure that the disk is mounted, even if the user gave the path. Below `/mnt`, `/media` and
+`/run/media`, `--media` refuses a missing or empty folder that is on no disk there; elsewhere it
+creates a missing one without asking, on the system disk if the right one is absent. Then run one of
 these yourself, with the real path. It asks nothing, generates the password and can take several
 minutes, so allow for that. After an interruption, run it again.
 
