@@ -1,7 +1,7 @@
 {
   description = "Jellyfin and its companion services, installed and run as one thing";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/6303457f2fb12eb269851596f8f82b0a5997de1d";
 
   outputs =
     { self, nixpkgs }:
