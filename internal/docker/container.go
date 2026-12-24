@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 const composeHashLabel = "com.docker.compose.config-hash"
@@ -59,4 +60,45 @@ func (c *Client) WaitForExit(ctx context.Context, project, service string) (int,
 		return 0, fmt.Errorf("wait for the %s container: %w", service, err)
 	}
 	return exit.StatusCode, nil
+}
+
+const healthInterval = 50 * time.Millisecond
+
+// WaitUntilHealthy blocks until the health check of the container of a Compose service passes, or
+// fails for good. Compose can wait too, but it looks only twice a second.
+func (c *Client) WaitUntilHealthy(ctx context.Context, project, service string) error {
+	containers, err := c.Containers(ctx, project, service)
+	if err != nil {
+		return err
+	}
+	if len(containers) != 1 {
+		return fmt.Errorf("%w: found %d for %s", ErrNoContainer, len(containers), service)
+	}
+	for {
+		var container struct {
+			State struct {
+				Status   string
+				ExitCode int
+				Health   struct{ Status string }
+			}
+		}
+		path := "/containers/" + containers[0].ID + "/json"
+		if err := c.api.Get(ctx, path, &container); err != nil {
+			return fmt.Errorf("look at the %s container: %w", service, err)
+		}
+		state := container.State
+		switch {
+		case state.Status != "running":
+			return fmt.Errorf("%s is %s with code %d", service, state.Status, state.ExitCode)
+		case state.Health.Status == "healthy":
+			return nil
+		case state.Health.Status == "unhealthy":
+			return fmt.Errorf("%s started, but does not answer", service)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%s does not answer yet: %w", service, ctx.Err())
+		case <-time.After(healthInterval):
+		}
+	}
 }

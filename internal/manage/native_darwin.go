@@ -29,8 +29,6 @@ type native struct{ *Manager }
 const (
 	healthInterval = 100 * time.Millisecond
 	healthTimeout  = 3 * time.Minute
-	// patientTimeout is like startTimeout.
-	patientTimeout = 9 * time.Minute
 	exitInterval   = time.Second
 	// stopTimeout is what Docker gives a container.
 	stopTimeout = 10 * time.Second
@@ -91,7 +89,7 @@ func (n native) launch(ctx context.Context, patient bool) error {
 	}
 	timeout := healthTimeout
 	if patient {
-		timeout = patientTimeout
+		timeout = startTimeout
 	}
 	for deadline := time.Now().Add(timeout); !isHealthy(ctx); {
 		running, err := n.isRunning(ctx)

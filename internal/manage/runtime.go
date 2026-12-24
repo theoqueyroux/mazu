@@ -40,11 +40,15 @@ type container struct {
 }
 
 func (c container) start(ctx context.Context, patient bool) error {
-	up := []string{"up", "--detach", "--wait"}
-	if patient {
-		up = append(up, "--wait-timeout", startTimeout)
+	if err := c.compose(ctx, nil, "up", "--detach", "--no-deps", c.service.Name); err != nil {
+		return err
 	}
-	return c.compose(ctx, nil, append(up, "--no-deps", c.service.Name)...)
+	if patient {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, startTimeout)
+		defer cancel()
+	}
+	return docker.NewClient().WaitUntilHealthy(ctx, stack.Project, c.service.Name)
 }
 
 func (c container) stop(ctx context.Context) error {

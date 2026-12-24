@@ -19,9 +19,9 @@ import (
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
-// startTimeout is in seconds. A service that takes longer than the start period of its health
-// check, such as to migrate its database, is only checked again five minutes later.
-const startTimeout = "540"
+// startTimeout is for a patient start. A service that takes longer than the start period of its
+// health check, such as to migrate its database, is only checked again five minutes later.
+const startTimeout = 9 * time.Minute
 
 const (
 	// idleWait covers the first minute of Sonarr and Radarr, when they do not know yet
