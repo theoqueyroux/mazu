@@ -70,7 +70,7 @@ func (m *Manager) hasStaleContainer(ctx context.Context, service string) (bool, 
 // hasStaleSocket reports whether the socket has listened since before its file changed.
 func (m *Manager) hasStaleSocket(ctx context.Context, service stack.Service) (bool, error) {
 	units, err := systemd.Show(ctx, service.Socket())
-	if err != nil {
+	if err != nil || units[0].ActiveState != "active" {
 		return false, err
 	}
 	file, err := os.Stat(filepath.Join(m.paths.units, service.Socket()))
@@ -79,5 +79,5 @@ func (m *Manager) hasStaleSocket(ctx context.Context, service stack.Service) (bo
 	}
 	// systemd rounds down to the second as well.
 	changed := file.ModTime().Truncate(time.Second)
-	return units[0].ActiveState == "active" && changed.After(units[0].ActiveSince), nil
+	return changed.After(units[0].ActiveSince), nil
 }

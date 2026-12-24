@@ -83,7 +83,8 @@ func (m *Manager) closeAccess(ctx context.Context, plan access) (config.Config, 
 		return config.Config{}, err
 	}
 	if plan.lanAddress == "" {
-		if err := m.setLANAddress(ctx, ""); err != nil {
+		// If somebody is connected, refresh tries again later and tells the user.
+		if _, err := m.setLANAddress(ctx, "", false); err != nil {
 			return config.Config{}, err
 		}
 	}
@@ -169,7 +170,8 @@ func (m *Manager) checkExposure(ctx context.Context, plan access) error {
 	err = clients.jellyfin.CheckExposure(ctx, login.Username, login.Password)
 	if err != nil {
 		err = fmt.Errorf("keep Jellyfin closed to other machines: %w", err)
-		return errors.Join(err, m.withdraw(ctx), m.setLANAddress(ctx, ""))
+		_, closing := m.setLANAddress(ctx, "", true)
+		return errors.Join(err, m.withdraw(ctx), closing)
 	}
 	return nil
 }
@@ -177,10 +179,16 @@ func (m *Manager) checkExposure(ctx context.Context, plan access) error {
 // openAccess carries out a plan that checkExposure accepted.
 func (m *Manager) openAccess(ctx context.Context, plan access) error {
 	if plan.lanAddress != "" {
-		if err := m.setLANAddress(ctx, plan.lanAddress); err != nil {
+		waits, err := m.setLANAddress(ctx, plan.lanAddress, false)
+		if err != nil {
 			return fmt.Errorf("open Jellyfin on the local network: %w", err)
 		}
-		m.explainLAN()
+		if waits {
+			fmt.Fprintf(m.out, "\nJellyfin does not listen on %s yet, because somebody is connected "+
+				"to it.\nRun `mazu install` again later to finish this change.\n", plan.lanAddress)
+		} else {
+			m.explainLAN()
+		}
 		m.explainFirewall(stack.ByName("jellyfin").Port)
 	}
 	if !plan.isPrivate() {
@@ -265,23 +273,42 @@ func (m *Manager) withdraw(ctx context.Context) error {
 }
 
 // setLANAddress makes Jellyfin listen on address as well, or only on loopback when it is empty.
-func (m *Manager) setLANAddress(ctx context.Context, address string) error {
+// That ends every connection, so unless cutOff is set it waits for a later refresh while there are
+// any.
+func (m *Manager) setLANAddress(
+	ctx context.Context, address string, cutOff bool,
+) (waits bool, err error) {
 	configuration, err := m.store.Load()
-	if err != nil || configuration.LANAddress == address {
-		return err
+	if err != nil {
+		return false, err
+	}
+	jellyfin := stack.ByName("jellyfin")
+	if configuration.LANAddress == address && !cutOff {
+		// An earlier change may still wait.
+		if stale, err := m.hasStaleSocket(ctx, jellyfin); err != nil || !stale {
+			return false, err
+		}
 	}
 	configuration.LANAddress = address
 	if err := m.writeFiles(ctx, configuration); err != nil {
-		return err
+		return false, err
 	}
 	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
-		return err
+		return false, err
 	}
-	socket := stack.ByName("jellyfin").Socket()
-	if err := systemd.Run(ctx, "try-restart", socket); err != nil {
-		return err
+	if !cutOff {
+		state, err := proxyActivity(ctx, "jellyfin")
+		if err != nil {
+			return false, err
+		}
+		waits = !state.MayStop()
 	}
-	return m.store.Save(configuration)
+	if !waits {
+		if err := systemd.Run(ctx, "try-restart", jellyfin.Socket()); err != nil {
+			return false, err
+		}
+	}
+	return waits, m.store.Save(configuration)
 }
 
 // forgetAccess closes everything, so that a later install starts private again. Tailscale may
