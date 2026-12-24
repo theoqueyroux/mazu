@@ -9,8 +9,8 @@ server, connects them to each other, starts each one when it is used and stops i
 Asleep, all of it takes about 6 MiB of memory. An MCP server lets an AI assistant request films and
 series.
 
-I made this app so you can exercise your freedom to watch. You pay for four services to watch two or
-three films or series, and the other five you want are on a fifth one.
+I made this app so you can exercise your freedom to watch. You pay for three services to watch one
+or two films or series, and the other two you want are on a fourth one.
 
 It is one Go program. The services run in rootless Docker under systemd user units. No indexers are
 included: you add your own.
