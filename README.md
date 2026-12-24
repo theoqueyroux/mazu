@@ -10,12 +10,15 @@ all sleeps in about 6 MiB of memory.
 
 ## Requirements
 
+The recommended setup has both Docker and Tailscale. Docker is required; Tailscale is optional, and
+lets you watch away from home.
+
 ### Linux
 
 - systemd, on x86-64 or ARM64. Only x86-64 NixOS has been tested so far.
 - ext4, XFS or Btrfs for the videos
 - [Rootless Docker](https://docs.docker.com/engine/security/rootless/) with the Compose plugin
-- Recommended: [Tailscale](https://tailscale.com/download/linux), to watch away from home
+- Recommended: [Tailscale](https://tailscale.com/download/linux)
 
 On NixOS:
 
