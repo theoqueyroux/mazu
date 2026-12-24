@@ -5,8 +5,8 @@
 # mazu
 
 Ask Claude or Codex for a film, and it shows up in Jellyfin. mazu installs and connects Jellyfin,
-Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr on Linux. When nobody is watching, it
-all sleeps in about 6 MiB of memory.
+Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr on Linux and macOS. When nobody is
+watching, they all sleep: on Linux, in about 6 MiB of memory.
 
 ## Requirements
 
@@ -28,9 +28,28 @@ users.users.<you>.linger = true;
 services.tailscale.enable = true; # Recommended.
 ```
 
+### macOS
+
+- A Mac with Apple silicon and macOS 14 or newer
+- APFS or Mac OS Extended for the videos, as most disks of a Mac have
+- [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/). Open it once and
+  accept its terms.
+- Recommended: [Tailscale](https://tailscale.com/download/mac)
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask docker-desktop
+brew install --cask tailscale-app # Recommended.
+```
+
+mazu runs while you are logged in. It keeps the Mac awake during playback and downloads, unless you
+close the lid. To eject the disk of the videos, wait a few minutes after the last use, or quit
+Docker.
+
 ## Install
 
-Tell an AI agent on the server:
+Tell an AI agent on the machine that will hold the videos:
 
 > Follow https://github.com/theoqueyroux/mazu/blob/master/docs/agent-install.md to install mazu.
 
@@ -41,8 +60,8 @@ whether to use Tailscale, if you have it. Run it again to upgrade:
 curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh
 ```
 
-Or build it, with Nix or Go: clone this repository and run `./install.sh`. Both take the options of
-`mazu install`, such as `| sh -s -- --media /mnt/hdd/mazu`, which then asks nothing.
+Or build it, with Go or, on Linux, Nix: clone this repository and run `./install.sh`. Both take the
+options of `mazu install`, such as `| sh -s -- --media /mnt/hdd/mazu`, which then asks nothing.
 
 If you type no password, mazu generates one. To change it, run `mazu install --login`.
 

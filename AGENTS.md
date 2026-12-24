@@ -3,9 +3,10 @@
 Notes for coding agents and contributors. To install mazu for a user, follow
 [docs/agent-install.md](docs/agent-install.md) instead.
 
-mazu is a Go command line tool and MCP server for Linux. It installs Jellyfin, Sonarr, Radarr,
-Prowlarr, Bazarr, qBittorrent and FlareSolverr in rootless Docker under systemd user units, starts
-each when something connects to it and stops it when it is idle.
+mazu is a Go command line tool and MCP server for Linux and macOS. It installs Jellyfin, Sonarr,
+Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr, starts each when something connects to it
+and stops it when it is idle. On Linux they run in rootless Docker under systemd user units; on
+macOS, in Docker Desktop under an agent of mazu, with Jellyfin outside Docker.
 
 The rules below and the comments in the code say why things are as they are. Keep them right when
 you change behavior, the README when installing changes, and the usage text in `internal/cli` when
@@ -87,7 +88,8 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   qBittorrent never sees the library.
 
 **Docker and systemd**
-- Use only the user's rootless daemon, addressed explicitly, never the shell's Docker context.
+- Use only the user's own daemon, rootless on Linux, addressed explicitly, never the shell's
+  Docker context.
 - The named volumes hold the settings of the services. Never remove them outside `uninstall`.
 - Touch only units, containers and rules that mazu made.
 - A service lives while its proxy, hold or check unit needs it (`StopWhenUnneeded`). FlareSolverr
@@ -100,7 +102,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Commands that change the installation take `lockOperation`; whatever starts or replaces one
   container takes `lockService`.
 
-**macOS** (in progress: nothing for users says that it works until it does)
+**macOS**
 - Files that end in `_darwin.go` and `_linux.go` hold what differs; everything else is for both.
   `check.sh` compiles for both, and only a Mac can run the rest.
 - launchd starts one agent, `mazu agent`, which listens and starts services. Commands ask it through

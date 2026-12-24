@@ -23,15 +23,17 @@ df -hT -x tmpfs -x devtmpfs
 If the first line prints a folder, mazu is installed and keeps its videos there. Then skip step 2
 and run step 3 with that folder, which repairs or upgrades mazu and keeps every choice.
 
-That machine has to run Linux, the only system that mazu supports so far. Do not check the other
-requirements, because the install does so before it changes anything.
+That machine has to run Linux, or macOS on Apple silicon. On macOS, look at the disks with `df -h`
+instead. Do not check the other requirements, because the install does so before it changes
+anything. On macOS it may stop because Docker or Homebrew is missing: show the user the commands
+that it prints, complete.
 
 ## 2. Ask once
 
 Send one short message with only what is still open:
 
-- **Folder** for downloads and videos. Propose an absolute path on the ext4, XFS or Btrfs disk with
-  the most space, and name the disk. mazu never moves it later.
+- **Folder** for downloads and videos. Propose an absolute path on the ext4, XFS, Btrfs or
+  (macOS) APFS disk with the most space, and name the disk. mazu never moves it later.
 - **Indexer** to add. "Later" is an answer.
 
 Also say in it that you will connect mazu to their assistant, and that mazu has no VPN and does not
@@ -41,11 +43,11 @@ and get the password mazu sends.
 
 ## 3. Install
 
-First make sure that the disk is mounted, even if the user gave the path. Below `/mnt`, `/media` and
-`/run/media`, `--media` refuses a missing or empty folder that is on no disk there; elsewhere it
-creates a missing one without asking, on the system disk if the right one is absent. Then run one of
-these yourself, with the real path. It asks nothing, generates the password and can take several
-minutes, so allow for that. After an interruption, run it again.
+First make sure that the disk is mounted, even if the user gave the path. Below `/mnt`, `/media`,
+`/run/media` and `/Volumes`, `--media` refuses a missing or empty folder that is on no disk there;
+elsewhere it creates a missing one without asking, on the system disk if the right one is absent.
+Then run one of these yourself, with the real path. It asks nothing, generates the password and can
+take several minutes, so allow for that. After an interruption, run it again.
 
 ```sh
 # the newest release

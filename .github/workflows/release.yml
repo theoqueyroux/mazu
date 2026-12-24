@@ -27,9 +27,9 @@ jobs:
         # Outside the clone, as a new file in it would mark the version as changed.
         run: |
           mkdir "$RUNNER_TEMP/release"
-          for architecture in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH="$architecture" go build -trimpath -ldflags '-s -w' \
-              -o "$RUNNER_TEMP/release/mazu-linux-$architecture" .
+          for target in linux-amd64 linux-arm64 darwin-arm64; do
+            CGO_ENABLED=0 GOOS="${target%-*}" GOARCH="${target#*-}" \
+              go build -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/release/mazu-$target" .
           done
           cp install.sh "$RUNNER_TEMP/release/"
           # The binaries contain these modules and Go's own library, whose licences ask for a copy.
@@ -42,7 +42,7 @@ jobs:
             cat "$folder/LICENSE"
           done < "$RUNNER_TEMP/modules" > "$RUNNER_TEMP/release/LICENSES.txt"
           cd "$RUNNER_TEMP/release"
-          sha256sum mazu-linux-* > SHA256SUMS
+          sha256sum mazu-* > SHA256SUMS
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
