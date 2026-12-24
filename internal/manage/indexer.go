@@ -92,7 +92,10 @@ func (m *Manager) addIndexer(ctx context.Context, clients clients, name string) 
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "Adding %s, which can take a minute or two...\n", indexer.Name)
+	fmt.Fprintf(m.out, "testing %s\n", indexer.Name)
+	if indexer.NeedsSolver() {
+		fmt.Fprintln(m.out, "cloudflare protects the site, so this can take a minute")
+	}
 	id, err := clients.prowlarr.AddIndexer(ctx, indexer, account)
 	if err != nil {
 		return fmt.Errorf("%s was not added: %w", indexer.Name, err)
@@ -105,8 +108,8 @@ func (m *Manager) addIndexer(ctx context.Context, clients clients, name string) 
 		return fmt.Errorf("%s is in Prowlarr, but Sonarr and Radarr did not take it; "+
 			"it may have neither films nor series", indexer.Name)
 	}
-	_, err = fmt.Fprintf(m.out, "%s works, and %s will search it.\n",
-		indexer.Name, strings.Join(users, " and "))
+	_, err = fmt.Fprintf(m.out, "\n%s works\n\nsearched by   %s\n",
+		indexer.Name, strings.ToLower(strings.Join(users, ", ")))
 	return err
 }
 
