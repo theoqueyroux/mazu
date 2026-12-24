@@ -29,8 +29,8 @@ func (m *Manager) MCP(ctx context.Context) error {
 			return clients.qbittorrent, err
 		},
 		States: func(ctx context.Context) ([]mcp.Service, error) {
-			tailnet, _ := servedOnTailnet(ctx) // Without an answer, only its addresses are missing.
-			return serviceStates(ctx, configuration, tailnet)
+			seen, err := look(ctx, configuration)
+			return seen.services, err
 		},
 		CheckMedia: func() error {
 			return media.CheckMounted(configuration.Media, configuration.MediaID)

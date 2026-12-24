@@ -207,27 +207,40 @@ func (m *Manager) ReleaseDocker(ctx context.Context) error {
 	return systemd.Run(ctx, "stop", "--no-block", "docker.service")
 }
 
-// serviceStates asks systemd about every service without waking any of them. Tailnet has the
-// address there of each port that is published.
-func serviceStates(
-	ctx context.Context, configuration config.Config, tailnet map[int]string,
-) ([]mcp.Service, error) {
+// overview is every service and the address on the tailnet of each port that is published there.
+type overview struct {
+	services       []mcp.Service
+	tailnet        map[int]string
+	tailnetProblem error // Why the addresses there are unknown.
+}
+
+// look asks systemd and Tailscale at once about every service, without waking any of them.
+func look(ctx context.Context, configuration config.Config) (seen overview, err error) {
 	names := make([]string, 0, 2*len(stack.Services))
 	for _, s := range stack.Services {
 		names = append(names, s.Socket(), s.Unit())
 	}
-	units, err := systemd.Show(ctx, names...)
-	if err != nil {
-		return nil, err
+	var units []systemd.Unit
+	if err := parallel(
+		func() (err error) {
+			units, err = systemd.Show(ctx, names...)
+			return err
+		},
+		func() error {
+			seen.tailnet, seen.tailnetProblem = servedOnTailnet(ctx)
+			return nil
+		},
+	); err != nil {
+		return seen, err
 	}
-	services := make([]mcp.Service, len(stack.Services))
+	seen.services = make([]mcp.Service, len(stack.Services))
 	for i, s := range stack.Services {
-		services[i] = mcp.Service{
+		seen.services[i] = mcp.Service{
 			Name: s.Name, State: string(stateOf(units[2*i], units[2*i+1])),
-			Addresses: addresses(configuration, s, tailnet),
+			Addresses: addresses(configuration, s, seen.tailnet),
 		}
 	}
-	return services, nil
+	return seen, nil
 }
 
 // Status prints the state and address of every service without waking any of them.
@@ -236,16 +249,16 @@ func (m *Manager) Status(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	tailnet, tailnetProblem := servedOnTailnet(ctx)
-	services, err := serviceStates(ctx, configuration, tailnet)
+	seen, err := look(ctx, configuration)
 	if err != nil {
 		return err
 	}
-	if err := m.printServices(services, tailnet); err != nil {
+	if err := m.printServices(seen.services, seen.tailnet); err != nil {
 		return err
 	}
-	if tailnetProblem != nil && len(configuration.Tailnet.Ports) > 0 {
-		fmt.Fprintf(m.out, "\nThe addresses on the tailnet are unknown: %v\n", tailnetProblem)
+	if seen.tailnetProblem != nil && len(configuration.Tailnet.Ports) > 0 {
+		fmt.Fprintf(m.out, "\nThe addresses on the tailnet are unknown: %v\n",
+			seen.tailnetProblem)
 	}
 	m.reportMedia(configuration)
 	return m.checkLANAddress(configuration.LANAddress)
