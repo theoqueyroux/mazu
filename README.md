@@ -4,16 +4,12 @@
 
 # mazu
 
-mazu installs Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr on a Linux
-server, connects them to each other, starts each one when it is used and stops it when it is idle.
-Asleep, all of it takes about 6 MiB of memory. An MCP server lets an AI assistant request films and
-series.
+Ask Claude or Codex for a film, and it shows up in Jellyfin. mazu installs and connects Jellyfin,
+Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent and FlareSolverr on Linux. When nobody is watching, it
+all sleeps in about 6 MiB of memory.
 
 I made this app so you can exercise your freedom to watch. You pay for three services to watch one
 or two films or series, and the other two you want are on a fourth one.
-
-It is one Go program. The services run in rootless Docker under systemd user units. No indexers are
-included: you add your own.
 
 ## Requirements
 
@@ -42,8 +38,8 @@ curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install
 
 Or build it, with Nix or Go: clone this repository and run `./install.sh`.
 
-Then add an indexer with `mazu indexer search <text>` and `mazu indexer add <name>`. `mazu --help`
-has the rest.
+Before the first download, add an indexer, as mazu includes none: `mazu indexer search <text>` and
+`mazu indexer add <name>`. `mazu --help` has the rest.
 
 ## Use
 
