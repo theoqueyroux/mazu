@@ -220,6 +220,7 @@ func (s *server) askWhich(ctx context.Context, p pick) (downloadOutput, error) {
 		Audio:      cmp.Or(p.said.Audio, last.Audio, anyAudio),
 		Subtitles:  cmp.Or(p.said.Subtitles, namedSubtitles(last.Subtitles), usualSubtitles),
 		Source:     cmp.Or(p.said.Source, own.Source),
+		Codec:      cmp.Or(p.said.Codec, own.Codec),
 	}
 	if p.shown.Subtitles == usualSubtitles {
 		p.usualSubtitles = s.usualLanguages(ctx, p.titles[0].Kind, 0)
@@ -256,6 +257,7 @@ func (s *server) picked(ctx context.Context, in downloadInput, p pick) (download
 		Audio:     cmp.Or(in.Confirm.Audio, p.shown.Audio),
 		Subtitles: cmp.Or(in.Confirm.Subtitles, p.shown.Subtitles),
 		Source:    cmp.Or(in.Confirm.Source, p.shown.Source),
+		Codec:     cmp.Or(in.Confirm.Codec, p.shown.Codec),
 	}.said()
 	if err != nil {
 		return downloadOutput{}, err

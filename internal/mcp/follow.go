@@ -140,7 +140,7 @@ func (s *server) startFollowing(
 	if err != nil {
 		return show, err
 	}
-	kept.Resolution = resolution // What the user said about Blu-ray stays.
+	kept.Resolution = resolution // Blu-ray and the codec stay as the user said.
 	if err := s.Sonarr.SetQuality(ctx, show.ID, kept); err != nil {
 		return show, err
 	}

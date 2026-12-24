@@ -42,7 +42,7 @@ func (p proposal) question() question {
 	if len(p.more) > 0 {
 		about += ", " + part(p.wanted.season, nil)
 	}
-	rows = append(rows, row{"quality", p.sourced(first.Quality) + "  " + about},
+	rows = append(rows, row{"quality", p.limited(first.Quality) + "  " + about},
 		row{"audio", first.Audio}, row{"subtitles", p.shownSubtitles(first.Subtitles)})
 	if seeders < fewSeeders {
 		rows = append(rows, row{"seeders", fmt.Sprintf(
@@ -52,7 +52,12 @@ func (p proposal) question() question {
 		rows = append(rows, row{"drawback", fmt.Sprintf("%q", strings.Join(p.reasons(), "; "))})
 	}
 	if p.missing() {
-		rows = append(rows, row{"missing", "not all that you asked for exists"})
+		text := "not all that you asked for exists"
+		if wanted := servarr.ResolutionName(p.said.Resolution); p.said.Resolution != 0 &&
+			p.named(wanted, "").name == "" {
+			text = "there is no " + p.limited(wanted)
+		}
+		rows = append(rows, row{"missing", text})
 	}
 	return question{
 		Question: card(heading(p.title.name, p.title.year), rows, askDownload), Header: "Download",
@@ -60,12 +65,9 @@ func (p proposal) question() question {
 	}
 }
 
-// sourced adds to a quality where its releases must not come from.
-func (p proposal) sourced(name string) string {
-	if p.first.Source == servarr.NoBluray {
-		return name + ", no Blu-ray"
-	}
-	return name
+// limited adds to a quality what else its releases are, because the user wants it so.
+func (p proposal) limited(name string) string {
+	return strings.Join(append([]string{name}, p.first.Limits()...), ", ")
 }
 
 const askDownload = "Download? To change something, type it."
@@ -149,9 +151,17 @@ func (in downloadInput) said() (servarr.Choice, error) {
 		source, ok := servarr.ParseSource(in.Source)
 		if !ok {
 			return said, problem("source can be \"" + servarr.NoBluray + "\" or " +
-				servarr.AnySource + "; leave it out if the user did not mention it")
+				servarr.Any + "; leave it out if the user did not mention it")
 		}
 		said.Source = source
+	}
+	if in.Codec != "" {
+		codec, ok := servarr.ParseCodec(in.Codec)
+		if !ok {
+			return said, problem("codec can be x265, x264 or Any; leave it out if the user did not " +
+				"mention it")
+		}
+		said.Codec = codec
 	}
 	if in.Subtitles != "" && said.Subtitles == "" {
 		return said, unknownSubtitles(usualSubtitles + ", or ")
@@ -172,7 +182,7 @@ func (p proposal) taken(answer choice) servarr.Choice {
 	return servarr.Choice{
 		Resolution: p.named(answer.Quality, "").resolution,
 		Audio:      answer.Audio, Subtitles: answer.Subtitles,
-		Source: p.first.Source,
+		Source: p.first.Source, Codec: p.first.Codec,
 	}
 }
 
@@ -264,7 +274,7 @@ func (p proposal) qualities(audio string) []quality {
 
 func (p proposal) label(name string, offers []offer) string {
 	size, seeders := total(offers)
-	name = p.sourced(name)
+	name = p.limited(name)
 	if count := countEpisodes(offers); p.wanted.kind == series && count == 1 {
 		name += ", 1 episode"
 	} else if p.wanted.kind == series {

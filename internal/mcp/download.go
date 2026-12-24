@@ -32,6 +32,7 @@ type downloadInput struct {
 	Audio     string        `json:"audio,omitempty" jsonschema:"English name of a language, or Any"`
 	Subtitles string        `json:"subtitles,omitempty" jsonschema:"languages, or As set in Bazarr"`
 	Source    string        `json:"source,omitempty" jsonschema:"No Blu-ray, if they said it; or Any"`
+	Codec     string        `json:"codec,omitempty" jsonschema:"x265 or x264, if they said it; or Any"`
 	Confirm   *confirmation `json:"confirm,omitempty" jsonschema:"only after the user answered"`
 }
 
@@ -46,6 +47,7 @@ type confirmation struct {
 	Audio     string `json:"audio,omitempty" jsonschema:"only if they asked for another"`
 	Subtitles string `json:"subtitles,omitempty" jsonschema:"all, only if they asked for others"`
 	Source    string `json:"source,omitempty" jsonschema:"No Blu-ray or Any, only if they asked"`
+	Codec     string `json:"codec,omitempty" jsonschema:"x265, x264 or Any, only if they asked"`
 }
 
 type downloadState string
@@ -83,7 +85,7 @@ type proposal struct {
 	offers []offer        // Any of them may be downloaded; best first.
 	said   servarr.Choice // By the user, with the request.
 	first  servarr.Choice // To offer first: said, or taken last; the title has its quality.
-	listed []offer        // All that the indexers have, for another source.
+	listed []offer        // All that the indexers have, for other limits.
 	there  map[int]string // Episodes that no release may bring, with the reason.
 	beyond bool           // The offers are outside the limits, because nothing is within them.
 
@@ -133,7 +135,8 @@ func (s *server) download(ctx context.Context, in downloadInput) (downloadOutput
 	changed := said.Resolution != 0 && said.Resolution != took.Resolution ||
 		said.Audio != "" && said.Audio != took.Audio ||
 		said.Subtitles != "" && said.Subtitles != took.Subtitles ||
-		said.Source != "" && said.Source != took.Source
+		said.Source != "" && said.Source != took.Source ||
+		said.Codec != "" && said.Codec != took.Codec
 	if ok && !changed {
 		return s.downloadChosen(ctx, in, wanted, took, true)
 	}
@@ -190,12 +193,12 @@ func (s *server) downloadConfirmed(
 		s.withdraw(ctx, proposed)
 		return proposed.output(declined, noDownload), nil
 	}
-	if confirm.Source != "" {
-		said, err := downloadInput{Source: confirm.Source}.said()
+	if confirm.Source != "" || confirm.Codec != "" {
+		said, err := downloadInput{Source: confirm.Source, Codec: confirm.Codec}.said()
 		if err != nil {
 			return downloadOutput{}, err
 		}
-		if proposed, err = proposed.from(said.Source); err != nil {
+		if proposed, err = proposed.within(said); err != nil {
 			return downloadOutput{}, err
 		}
 	}
@@ -249,8 +252,10 @@ func (s *server) propose(
 		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, failed(from.service(), "look up the quality of the title", err)
 	}
-	source := cmp.Or(said.Source, own.Source)
-	offers, beyond, err := chooseFrom(source, found.offers, taken)
+	limits := servarr.Choice{
+		Source: cmp.Or(said.Source, own.Source), Codec: cmp.Or(said.Codec, own.Codec),
+	}
+	offers, beyond, err := chooseWithin(limits, found.offers, taken)
 	if err != nil {
 		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, err
@@ -263,46 +268,59 @@ func (s *server) propose(
 			Resolution: cmp.Or(said.Resolution, own.Resolution), // Never that of another title.
 			Audio:      cmp.Or(said.Audio, last.Audio),
 			Subtitles:  cmp.Or(said.Subtitles, namedSubtitles(last.Subtitles)),
-			Source:     source,
+			Source:     limits.Source, Codec: limits.Codec,
 		},
 	}
 	s.proposals.Store(proposed.id, proposed)
 	return proposed, nil
 }
 
-// chooseFrom is choose without Blu-ray, if the user wants none. It never offers one instead.
-func chooseFrom(
-	source string, offers []offer, taken map[int]string,
+// chooseWithin is choose for what the user wants besides the resolution. It never offers anything
+// else instead.
+func chooseWithin(
+	limits servarr.Choice, offers []offer, taken map[int]string,
 ) (chosen []offer, beyond bool, err error) {
-	if source != servarr.NoBluray {
-		return choose(offers, taken)
+	within := func(limits servarr.Choice) ([]offer, bool, error) {
+		return choose(slices.DeleteFunc(slices.Clone(offers), func(o offer) bool {
+			return !limits.Allows(o.Release)
+		}), taken)
 	}
-	others := slices.DeleteFunc(slices.Clone(offers), func(o offer) bool {
-		return o.Quality.IsBluray()
-	})
-	if chosen, beyond, err = choose(others, taken); err == nil {
+	if chosen, beyond, err = within(limits); err == nil {
 		return chosen, beyond, nil
 	}
 	if _, _, err := choose(offers, taken); err != nil {
 		return nil, false, err
 	}
-	return nil, false, problem("only Blu-ray releases of this can be downloaded now, and the user " +
-		"wants none, so nothing was started. The source Any, or --no-bluray=false for mazu get, " +
-		"allows them again")
+	var missing []string
+	for _, one := range []servarr.Choice{{Source: limits.Source}, {Codec: limits.Codec}} {
+		if _, _, err := within(one); err != nil {
+			missing = append(missing, one.Limits()...)
+		}
+	}
+	text := strings.Join(missing, " and none with ")
+	if len(missing) == 0 {
+		text = strings.Join(limits.Limits(), " and ") + " together"
+	}
+	return nil, false, problem("there are releases, but none with " + text + ", which the user " +
+		"wants, so nothing was started. Source or codec Any allows the others; for mazu get, " +
+		"--no-bluray=false or --codec any")
 }
 
-// from is the same proposal after the user typed another source as the answer.
-func (p proposal) from(source string) (proposal, error) {
-	offers, beyond, err := chooseFrom(source, p.listed, p.there)
+// within is the same proposal after the user typed another source or codec as the answer.
+func (p proposal) within(said servarr.Choice) (proposal, error) {
+	limits := p.first
+	limits.Source = cmp.Or(said.Source, limits.Source)
+	limits.Codec = cmp.Or(said.Codec, limits.Codec)
+	offers, beyond, err := chooseWithin(limits, p.listed, p.there)
 	if err != nil {
 		return p, err
 	}
 	if beyond && !p.beyond {
-		return p, problem("what there is from that source has a drawback that the user does not " +
-			"know, so nothing was started; call download without confirm and with this source, for " +
+		return p, problem("what there is like that has a drawback that the user does not know, so " +
+			"nothing was started; call download without confirm and with this source and codec, for " +
 			"a new question")
 	}
-	p.offers, p.beyond, p.first.Source = offers, beyond, source
+	p.offers, p.beyond, p.first = offers, beyond, limits
 	return p, nil
 }
 

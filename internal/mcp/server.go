@@ -26,7 +26,7 @@ To download, call download at once with what the user said: the title and, if yo
 year and the seasons. It finds the title itself, so do not call search first; search is for what the
 user has or for an id that follow takes. Leave out what they did not say about quality, audio and
 subtitles. Several seasons are one call, with all of them in seasons. If they want no Blu-ray, say
-so in source; otherwise do not mention it.
+so in source, and x265 or HEVC in codec; otherwise mention neither.
 Before it starts, download answers with one short question that is ready to show, even if the user
 said everything. Ask exactly that, once, with your own question tool, then call download again with
 the answer. Ask nothing before or after it, and never choose or confirm for the user.

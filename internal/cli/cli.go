@@ -32,9 +32,15 @@ const usage = `Usage: mazu <command>
   up         listen for connections and start services on demand
   down       stop every service and stop listening
   status     show each service, its state and its address
-  get        download a film or series: get "His Girl Friday" [--quality 1080p]
-             [--no-bluray] [--audio <language>] [--subtitles <languages>], and for a
-             series [--season 1] [--episodes 1,2]. Asks before it starts.
+  get        download a film or series, by title. Asks before it starts.
+             --quality    720p, 1080p or 4K
+             --codec      x265, which is smaller, or x264
+             --no-bluray  take no copy of a Blu-ray disc
+             --audio      a language, such as English
+             --subtitles  one or several, such as "English, French"
+             --season     of a series
+             --episodes   only these, such as 1,2
+             get "The Beverly Hillbillies" --season 1 --quality 1080p --codec x265 --no-bluray
   indexer    manage where to look for releases:
              search <text>, add <name>, list, test <name>, remove <name>
   mcp        let an AI assistant search and download, over standard input and output
@@ -116,12 +122,13 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 	flags.StringVar(&order.Quality, "quality", "", "720p, 1080p or 4K")
 	flags.BoolFunc("no-bluray", "take no copy of a Blu-ray disc", func(text string) error {
 		no, err := strconv.ParseBool(text)
-		order.Source = servarr.AnySource
+		order.Source = servarr.Any
 		if no {
 			order.Source = servarr.NoBluray
 		}
 		return err
 	})
+	flags.StringVar(&order.Codec, "codec", "", "x265, x264 or Any")
 	flags.StringVar(&order.Audio, "audio", "", "English name of a language, or Any")
 	flags.StringVar(&order.Subtitles, "subtitles", "",
 		"such as \"English, French\", or \"As set in Bazarr\"")

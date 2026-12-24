@@ -320,39 +320,50 @@ func TestStrangersCannotSpeakForTheServer(t *testing.T) {
 	}
 }
 
-// A series in the library keeps to no Blu-ray until the user allows it again, and no other title
-// does. If there is nothing else, nothing may start.
-func TestNoBlurayIsNeverReplacedByOne(t *testing.T) {
+// If nothing is as the user wants it, nothing may start, and they learn what was missing.
+func TestNothingElseReplacesWhatTheUserWants(t *testing.T) {
 	add := func(guid, source string, rejected bool) offer {
 		o := newOffer(guid, rejected, 1)
 		o.Quality.Source = source
 		return o
 	}
-	disc, remux := add("disc", "bluray", false), add("remux", "blurayRaw", true)
-	web, slow := add("web", "web", false), add("slow", "webRip", true)
+	disc, remux := add("disc.x265", "bluray", false), add("remux", "blurayRaw", true)
+	web, slow := add("web.H.264", "web", false), add("slow", "webRip", true)
+	small := add("web.HEVC", "web", false)
+	noBluray, both := servarr.Choice{Source: servarr.NoBluray},
+		servarr.Choice{Source: servarr.NoBluray, Codec: servarr.X265}
 	tests := []struct {
 		name   string
+		said   servarr.Choice
 		offers []offer
-		want   string // Nothing when it has to refuse.
+		want   string
+		err    string // What it says when it has to refuse.
 	}{
-		{"both", []offer{disc, web}, "web"},
-		{"only discs", []offer{disc, remux}, ""},
-		{"only with a drawback that the user did not see", []offer{disc, slow}, ""},
+		{"no disc", noBluray, []offer{disc, web}, "web.H.264", ""},
+		{"only discs", noBluray, []offer{disc, remux}, "", "none with no Blu-ray,"},
+		{"unseen drawback", noBluray, []offer{disc, slow}, "", "drawback"},
+		{"both", both, []offer{disc, web, small}, "web.HEVC", ""},
+		{"never together", both, []offer{disc, web}, "", "no Blu-ray and x265 together"},
+		{"another codec", both, []offer{web}, "", "none with x265,"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			p, err := proposal{listed: test.offers, offers: test.offers}.from(servarr.NoBluray)
+			p, err := proposal{listed: test.offers, offers: test.offers}.within(test.said)
 			if refused := err != nil; refused != (test.want == "") {
 				t.Fatalf("got error %v, want %q", err, test.want)
 			}
 			if err != nil {
+				if !strings.Contains(err.Error(), test.err) {
+					t.Errorf("got %q, want %q", err, test.err)
+				}
 				return
 			}
 			chosen, _, err := p.pick(choice{})
 			if err != nil || len(chosen) != 1 || chosen[0].GUID != test.want {
 				t.Errorf("got %v and error %v, want %s", chosen, err, test.want)
 			}
-			if took := p.taken(choice{}); took.Source != servarr.NoBluray {
+			if took := p.taken(choice{}); took.Source != test.said.Source ||
+				took.Codec != test.said.Codec {
 				t.Errorf("the title would not keep it: %+v", took)
 			}
 		})
