@@ -85,21 +85,28 @@ func (m *Manager) checkIdle(ctx context.Context, clients clients, service string
 	return nil
 }
 
-// stop tries again when a new connection asks for the service, which cancels its stop. Once
-// it has stopped, whatever starts it waits for the lock.
+// stop tries again when a new connection asks for the service. Once it has stopped, whatever starts
+// it waits for the lock.
 func (m *Manager) stop(ctx context.Context, service string) error {
-	err := stopUnits(ctx, stack.ByName(service))
-	for range stopRetries {
-		if err == nil {
-			break
-		}
-		err = stopUnits(ctx, stack.ByName(service))
-	}
+	err := untilStopped(func() error { return stopUnits(ctx, stack.ByName(service)) })
 	if err != nil {
 		return err
 	}
 	// Only does something for a container that an interrupted update left running.
 	return m.compose(ctx, nil, "stop", service)
+}
+
+// untilStopped repeats a stop that systemd canceled, because a start asked for the same units. A
+// proxy and a check do so as they end, for the hold unit that OnSuccess= and OnFailure= name.
+func untilStopped(stop func() error) error {
+	err := stop()
+	for range stopRetries {
+		if err == nil {
+			break
+		}
+		err = stop()
+	}
+	return err
 }
 
 // stopUnits ends the proxy first: as it ends it asks for the service again, which would

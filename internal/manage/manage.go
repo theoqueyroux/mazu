@@ -120,24 +120,26 @@ func (m *Manager) down(ctx context.Context) error {
 	if !m.hasUnit(stack.DockerUnit) {
 		return nil // Nothing is installed that could run.
 	}
+	err := m.stopListening(ctx)
+	err = errors.Join(err, untilStopped(func() error {
+		return systemd.Run(ctx, "stop", stack.DockerUnit)
+	}))
+	// What asked for a service meanwhile started a socket again, and one that was about to sleep
+	// may have made a timer.
+	return errors.Join(err, m.stopListening(ctx))
+}
+
+func (m *Manager) stopListening(ctx context.Context) error {
 	wakers, err := m.wakers()
 	if err != nil {
 		return err
 	}
 	// An interrupted install wrote only some.
 	units := slices.DeleteFunc(wakers, func(unit string) bool { return !m.hasUnit(unit) })
-	if len(units) > 0 {
-		err = systemd.Run(ctx, append([]string{"disable", "--now"}, units...)...)
+	if len(units) == 0 {
+		return nil
 	}
-	if err := errors.Join(err, systemd.Run(ctx, "stop", stack.DockerUnit)); err != nil {
-		return err
-	}
-	// A service that was about to sleep may have made a timer since.
-	timers, err := m.timers()
-	if err != nil || len(timers) == 0 {
-		return err
-	}
-	return systemd.Run(ctx, append([]string{"disable", "--now"}, timers...)...)
+	return systemd.Run(ctx, append([]string{"disable", "--now"}, units...)...)
 }
 
 // wakers lists every unit that can wake a service, now or at boot.
