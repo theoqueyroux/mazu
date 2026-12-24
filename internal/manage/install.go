@@ -101,7 +101,7 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	}
 	remaining := m.openTailnet(ctx, plan) + m.stillPublished(ctx) + result.solverProblem +
 		m.explainPath()
-	return m.finish(ctx, result.hasIndexer, remaining)
+	return m.finish(ctx, plan, result.hasIndexer, remaining)
 }
 
 func (m *Manager) saveAsked() error {
@@ -114,7 +114,9 @@ func (m *Manager) saveAsked() error {
 }
 
 // finish says where to watch and how to go on, and last what the user still has to do.
-func (m *Manager) finish(ctx context.Context, hasIndexer bool, remaining string) error {
+func (m *Manager) finish(
+	ctx context.Context, plan access, hasIndexer bool, remaining string,
+) error {
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
@@ -125,29 +127,41 @@ func (m *Manager) finish(ctx context.Context, hasIndexer bool, remaining string)
 	binary := underHome(m.paths.binary)
 	m.printFact("connect", "claude mcp add --scope user mazu -- "+binary+" mcp")
 	m.printFact("", "codex mcp add mazu -- "+binary+" mcp")
-	m.printNext(configuration, hasIndexer)
+	m.printNext(configuration, plan, hasIndexer)
 	_, err = fmt.Fprint(m.out, remaining)
 	return err
 }
 
 // printNext lists the commands that the user may want now. Those that they need no more are left
 // out: whoever chose a login or opened the tailnet knows how.
-func (m *Manager) printNext(configuration config.Config, hasIndexer bool) {
+func (m *Manager) printNext(configuration config.Config, plan access, hasIndexer bool) {
+	mazu := underHome(m.command())
 	var steps [][2]string
 	if configuration.Login.Generated() {
-		steps = append(steps, [2]string{"install --login", "choose your own password"})
+		steps = append(steps, [2]string{mazu + " install --login", "choose your own password"})
 	}
-	if !configuration.UsesTailnet() && tailscale.Installed() {
-		steps = append(steps, [2]string{"install --tailscale", "optional: jellyfin on your tailnet"})
+	if !plan.usesTailnet() {
+		about := "optional: jellyfin on your tailnet"
+		if !tailscale.Installed() {
+			steps = append(steps, [2]string{
+				tailscale.DownloadPage, "recommended: tailscale, to watch away from home",
+			})
+			about = "after that: jellyfin on your tailnet"
+		}
+		steps = append(steps, [2]string{mazu + " install --tailscale", about})
 	}
 	if hasIndexer {
-		steps = append(steps, [2]string{"get <title>", "download a film or series"})
+		steps = append(steps, [2]string{mazu + " get <title>", "download a film or series"})
 	} else {
-		steps = append(steps, [2]string{"indexer add <name>", "where to look for releases"})
+		steps = append(steps, [2]string{mazu + " indexer add <name>", "where to look for releases"})
+	}
+	width := 0
+	for _, step := range steps {
+		width = max(width, len(step[0]))
 	}
 	label := "next"
 	for _, step := range steps {
-		m.printFact(label, fmt.Sprintf("%s %-21s%s", underHome(m.command()), step[0], step[1]))
+		m.printFact(label, fmt.Sprintf("%-*s  %s", width, step[0], step[1]))
 		label = ""
 	}
 }

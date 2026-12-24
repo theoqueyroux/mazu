@@ -13,15 +13,19 @@ or two films or series, and the other two you want are on a fourth one.
 
 ## Requirements
 
-- Linux with systemd, on x86-64 or ARM64. Only x86-64 NixOS has been tested so far.
-- [Rootless Docker](https://docs.docker.com/engine/security/rootless/) with the Compose plugin
+### Linux
+
+- systemd, on x86-64 or ARM64. Only x86-64 NixOS has been tested so far.
 - ext4, XFS or Btrfs for the videos
+- [Rootless Docker](https://docs.docker.com/engine/security/rootless/) with the Compose plugin
+- Recommended: [Tailscale](https://tailscale.com/download/linux), to watch away from home
 
 On NixOS:
 
 ```nix
 virtualisation.docker.rootless.enable = true;
 users.users.<you>.linger = true;
+services.tailscale.enable = true; # Recommended.
 ```
 
 ## Install

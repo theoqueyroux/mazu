@@ -21,6 +21,9 @@ type Published struct {
 	Renaming string `json:",omitempty"`
 }
 
+// DownloadPage says how to install Tailscale.
+const DownloadPage = "https://tailscale.com/download/linux"
+
 // Installed reports whether this machine has Tailscale, on a tailnet or not.
 func Installed() bool {
 	_, err := exec.LookPath("tailscale")
@@ -211,8 +214,8 @@ func checkState(state string) error {
 func run(ctx context.Context, args ...string) ([]byte, error) {
 	output, err := exec.CommandContext(ctx, "tailscale", args...).Output()
 	if errors.Is(err, exec.ErrNotFound) {
-		return nil, errors.New("missing Tailscale; follow " +
-			"https://tailscale.com/download/linux and run:\n  sudo tailscale up")
+		return nil, errors.New("missing Tailscale; follow " + DownloadPage +
+			" and run:\n  sudo tailscale up")
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
