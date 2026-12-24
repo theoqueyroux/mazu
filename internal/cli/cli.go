@@ -31,7 +31,7 @@ const usage = `Usage: mazu <command>
   up         listen for connections and start services on demand
   down       stop every service and stop listening
   status     show each service, its state and its address
-  get        download a film or series: get "Arrival" [--quality 1080p]
+  get        download a film or series: get "His Girl Friday" [--quality 1080p]
              [--audio <language>] [--subtitles <languages>], and for a series
              [--season 1] [--episodes 1,2]. Asks before it starts.
   indexer    manage where to look for releases:
@@ -154,7 +154,8 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 	}
 	order.Text = strings.TrimSpace(strings.Join(words, " "))
 	if order.Text == "" {
-		return errors.New(`get: name a film or series, such as: mazu get "Arrival" --quality 1080p`)
+		return errors.New("get: name a film or series, such as: " +
+			`mazu get "His Girl Friday" --quality 1080p`)
 	}
 	return manager.Get(ctx, order)
 }
