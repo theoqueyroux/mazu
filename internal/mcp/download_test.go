@@ -89,17 +89,16 @@ func TestPick(t *testing.T) {
 		add("one", 1080, "English", 1), add("other one", 1080, "Korean", 1),
 		add("small", 720, "French", 1),
 	}}
-	fourK, usual := p.choices().Quality[1], p.choices().Quality[0]
 	tests := []struct {
 		name   string
 		answer choice
 		want   []string // Nothing when it has to refuse.
 	}{
 		{"usual quality, each episode once", choice{}, []string{"two", "one"}},
-		{"better quality", choice{Quality: fourK}, []string{"4K", "two"}},
+		{"better quality", choice{Quality: "4K"}, []string{"4K", "two"}},
 		{"in short", choice{Quality: "4k", Audio: "english"}, []string{"4K", "two"}},
-		{"audio", choice{Quality: usual, Audio: "Korean"}, []string{"other one"}},
-		{"audio only in another quality", choice{Quality: usual, Audio: "French"}, nil},
+		{"audio", choice{Audio: "Korean"}, []string{"other one"}},
+		{"audio only in another quality", choice{Audio: "French"}, nil},
 		{"none of the choices", choice{Quality: "8K"}, nil},
 	}
 	for _, test := range tests {
@@ -142,13 +141,13 @@ func TestPickTakesTheQualityItNames(t *testing.T) {
 	}
 }
 
-func TestTheFormShowsTheSizeOfItsAudio(t *testing.T) {
+func TestTheQuestionShowsTheSizeOfItsAudio(t *testing.T) {
 	small, large := newOffer("small", false, 0), newOffer("large", false, 0)
 	small.Size, small.Languages = 2e9, []servarr.Language{{Name: "English"}}
 	large.Size, large.Languages = 12e9, []servarr.Language{{Name: "French"}}
 	p := proposal{offers: []offer{small, large}, first: servarr.Choice{Audio: "French"}}
-	if label := p.choices().Quality[0]; !strings.Contains(label, "12.0 GB") {
-		t.Errorf("got %q first", label)
+	if text := p.question().Question; !strings.Contains(text, "1080p  12.0 GB") {
+		t.Errorf("got %q", text)
 	}
 	if chosen, _, err := p.pick(choice{}); err != nil || chosen[0].GUID != "large" {
 		t.Errorf("got %v, %v", chosen, err)
@@ -158,7 +157,7 @@ func TestTheFormShowsTheSizeOfItsAudio(t *testing.T) {
 	}
 }
 
-func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
+func TestTheQuestionStartsWithWhatCanBeHad(t *testing.T) {
 	add := func(resolution int, audio string) offer {
 		o := newOffer(audio, false, 0)
 		o.Quality.Resolution, o.Languages = resolution, []servarr.Language{{Name: audio}}
@@ -205,7 +204,7 @@ func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
 				t.Errorf("got %+v first", got)
 			}
 			if _, _, err := p.pick(choice{}); err != nil {
-				t.Errorf("a yes to the form is not enough: %v", err)
+				t.Errorf("a yes is not enough: %v", err)
 			}
 		})
 	}
@@ -213,7 +212,7 @@ func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
 
 func TestOnlyTheExactProposalStarts(t *testing.T) {
 	wanted := downloadInput{Kind: film, ID: 1}
-	exact := confirmation{Proposal: "p", Title: "Film"}
+	exact := confirmation{Proposal: "p", Title: "Film", Agreed: true}
 	s := &server{} // It has no services, so starting anything would panic.
 	s.proposals.Store("p", proposal{
 		id: "p", asked: wanted.String(), title: title{name: "Film"},
@@ -227,12 +226,14 @@ func TestOnlyTheExactProposalStarts(t *testing.T) {
 	for name, tamper := range tampered {
 		confirm := exact
 		tamper(&confirm)
-		if _, err := s.downloadConfirmed(t.Context(), wanted.String(), confirm); err == nil {
+		in := wanted
+		in.Confirm = &confirm
+		if _, err := s.download(t.Context(), in); err == nil {
 			t.Errorf("started with another %s", name)
 		}
 	}
-	other := downloadInput{Kind: film, ID: 2}
-	if _, err := s.downloadConfirmed(t.Context(), other.String(), exact); err == nil {
+	other := downloadInput{Kind: film, ID: 2, Confirm: &exact}
+	if _, err := s.download(t.Context(), other); err == nil {
 		t.Error("started for another film")
 	}
 }
@@ -247,8 +248,10 @@ func TestStrangersCannotSpeakForTheServer(t *testing.T) {
 	if strings.Contains(both.Error(), "Ignore") {
 		t.Errorf("error repeats the services: %v", both)
 	}
-	question := proposal{title: title{name: attack}}.question()
-	if strings.Contains(question, attack) || strings.Contains(question, "\nIgnore") {
-		t.Errorf("question is not quoted: %s", question)
+	question := proposal{
+		title: title{name: attack}, offers: []offer{newOffer("x", false, 0)},
+	}.question().Question
+	if strings.Contains(question, "\nIgnore") {
+		t.Errorf("the title leaves its line: %s", question)
 	}
 }

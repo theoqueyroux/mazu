@@ -7,20 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
-// maxFitting keeps the form short. Radarr and Sonarr list the likeliest title first.
-const maxFitting = 5
-
-// pick is a request that several titles or seasons fit. The user chooses in the same form as the
-// audio and the subtitles, before anything is searched for.
+// pick is a request that several titles or seasons fit. The user chooses together with the
+// quality, before anything is searched for.
 type pick struct {
 	asked    string // The request, in the words of the client.
 	titles   []match
@@ -28,6 +21,7 @@ type pick struct {
 	episodes string
 	more     []int
 	said     servarr.Choice
+	shown    servarr.Choice // What the question names.
 }
 
 // String tells one request from another, whatever the answer in it.
@@ -93,7 +87,8 @@ func (s *server) candidates(
 	return p, nil
 }
 
-// fitting returns the only title that the request can mean, or those to choose from.
+// fitting returns the only title that the request can mean, or those to choose from. Radarr and
+// Sonarr list the likeliest first.
 func fitting(found []match, title string, year int) []match {
 	ofYear := slices.DeleteFunc(slices.Clone(found), func(m match) bool { return m.Year != year })
 	if year != 0 && len(ofYear) > 0 {
@@ -103,7 +98,7 @@ func fitting(found []match, title string, year int) []match {
 	if clear {
 		return ranked[:1]
 	}
-	return ranked[:min(len(ranked), maxFitting)]
+	return ranked[:min(len(ranked), maxOptions)]
 }
 
 // openSeasons starts with those that the user has nothing of. It leaves out the specials.
@@ -153,99 +148,109 @@ func (p pick) target(label string, season *int) (target, error) {
 	return target{kind: title.Kind, id: title.ID, season: number, episodes: p.episodes}, nil
 }
 
-func (p pick) question() string {
-	question := "Download this?"
+// questions lets a choice of title or season be the yes. They cannot tell yet what the indexers
+// have, so the quality shows no size.
+func (p pick) questions() []question {
+	var all []question
+	name := ""
 	if len(p.titles) == 1 {
-		question = "Download " + titled(fmt.Sprintf("%q", p.titles[0].Title), p.titles[0].Year) + "?"
+		name = heading(p.titles[0].Title, p.titles[0].Year)
 	}
+	rows := []row{{"season", ""}, {"episodes", p.episodes}}
 	if len(p.seasons) == 1 && p.titles[0].Kind == series {
-		all := append(slices.Clone(p.seasons), p.more...)
-		question = strings.TrimSuffix(question, "?") + ", " + seasonList(all) + "?"
+		rows[0].value = joinEpisodes(append(slices.Clone(p.seasons), p.more...))
 	}
-	return question
-}
-
-// choices cannot know yet what the indexers have, so the qualities show no size.
-func (p pick) choices(last servarr.Choice) choices {
-	own := 0
-	if len(p.titles) == 1 {
-		own = p.titles[0].resolution
-	}
-	all := choices{
-		Quality: qualityNames(cmp.Or(p.said.Resolution, own, servarr.DefaultResolution)),
-		Audio:   []string{anyAudio}, Subtitles: subtitles(),
-	}
-	for _, language := range bazarr.Languages {
-		all.Audio = append(all.Audio, language.Name)
-	}
-	putFirst(all.Audio, cmp.Or(as(all.Audio, p.said.Audio), last.Audio))
-	putFirst(all.Subtitles, cmp.Or(p.said.Subtitles, last.Subtitles))
+	rows = append(rows,
+		row{"quality", servarr.ResolutionName(p.shown.Resolution)},
+		row{"audio", p.shown.Audio}, row{"subtitles", p.shown.Subtitles})
 	if len(p.titles) > 1 {
-		all.Titles = p.labels()
+		which := question{
+			Question: card(name, rows, "Download which one? To change something, type it."),
+			Header:   "Title",
+		}
+		for i, label := range p.labels() {
+			details := string(p.titles[i].Kind)
+			if p.titles[i].Kind == series {
+				details = fmt.Sprintf("seasons: %d", len(p.titles[i].Seasons))
+			}
+			which.Options = append(which.Options, option{label, details})
+		}
+		all, rows = append(all, which), nil
 	}
 	if len(p.seasons) > 1 {
-		all.Seasons = p.seasons
+		ask := "Download which season?"
+		if len(p.seasons) > maxOptions {
+			ask = "Download which season, of " + joinEpisodes(p.seasons) + "?"
+		}
+		which := question{Question: card(name, rows, ask), Header: "Season"}
+		for _, number := range p.seasons[:min(len(p.seasons), maxOptions)] {
+			which.Options = append(which.Options, option{part(number, nil), p.present(number)})
+		}
+		all = append(all, which)
 	}
 	return all
 }
 
-func (s *server) askWhich(
-	request *mcp.CallToolRequest, p pick,
-) (*mcp.CallToolResult, downloadOutput, error) {
+// present tells what the library has of a season.
+func (p pick) present(number int) string {
+	for _, title := range p.titles {
+		for _, s := range title.Present {
+			if s.Number == number {
+				return fmt.Sprintf("%d of %d episodes in the library", s.Videos, s.Episodes)
+			}
+		}
+	}
+	return "not in the library"
+}
+
+func (s *server) askWhich(p pick) (downloadOutput, error) {
 	last, err := s.LastChoice()
 	if err != nil {
-		return nil, downloadOutput{}, err
+		return downloadOutput{}, err
 	}
-	id, all := rand.Text(), p.choices(last)
+	own := 0
+	if len(p.titles) == 1 {
+		own = p.titles[0].resolution
+	}
+	p.shown = servarr.Choice{
+		Resolution: cmp.Or(p.said.Resolution, own, servarr.DefaultResolution),
+		Audio:      cmp.Or(p.said.Audio, last.Audio, anyAudio),
+		Subtitles:  cmp.Or(p.said.Subtitles, last.Subtitles, usualSubtitles),
+	}
+	id := rand.Text()
 	s.picks.Store(id, p)
-	if canAsk(request) {
-		return ask(id, p.question(), all.form()), downloadOutput{}, nil
+	out := downloadOutput{
+		State: needsChoice, Proposal: id, Questions: p.questions(), Next: askOnce,
 	}
-	out := downloadOutput{State: needsChoice, Proposal: id, Choices: &all, Next: askInOneGo}
 	if len(p.titles) == 1 {
 		out.Title, out.Year = servarr.Untrusted(p.labels()[0]), p.titles[0].Year
 	}
-	return nil, out, nil
+	return out, nil
 }
 
-// picked goes on with what the user chose in a form, or with what the client says they did. It
-// starts the download without another question unless what they want does not exist.
-func (s *server) picked(
-	ctx context.Context, request *mcp.CallToolRequest, in downloadInput, p pick,
-	answer *mcp.ElicitResult,
-) (*mcp.CallToolResult, downloadOutput, error) {
+// picked goes on with what the client says that the user chose. It starts the download without
+// another question unless what they want does not exist.
+func (s *server) picked(ctx context.Context, in downloadInput, p pick) (downloadOutput, error) {
 	if p.asked != in.String() {
-		return nil, downloadOutput{}, problem("the answer belongs to another request, so nothing " +
+		return downloadOutput{}, problem("the answer belongs to another request, so nothing " +
 			"was started; call download again")
 	}
-	label, season, chose := p.labels()[0], (*int)(nil), choice{}
-	if in.Confirm != nil {
-		label, season, chose = string(in.Confirm.Title), in.Confirm.Season, in.Confirm.choice
-	} else {
-		if answer.Action != "accept" {
-			s.picks.Delete(request.Params.RequestState)
-			return nil, downloadOutput{State: declined, Next: noAnswer}, nil
-		}
-		label = cmp.Or(text(answer.Content["title"]), label)
-		if number, err := strconv.Atoi(text(answer.Content["season"])); err == nil {
-			season = &number
-		}
-		chose = choice{
-			Quality:   text(answer.Content["quality"]),
-			Audio:     text(answer.Content["audio"]),
-			Subtitles: text(answer.Content["subtitles"]),
-		}
+	if !in.Confirm.Agreed {
+		s.picks.Delete(in.Confirm.Proposal)
+		return downloadOutput{State: declined, Next: noDownload}, nil
 	}
-	wanted, err := p.target(label, season)
+	wanted, err := p.target(string(in.Confirm.Title), in.Confirm.Season)
 	if err != nil {
-		return nil, downloadOutput{}, err
+		return downloadOutput{}, err
 	}
+	// What the question named counts as said: the user agreed to it.
 	said, err := downloadInput{
-		Quality: cmp.Or(chose.Quality, in.Quality), Audio: cmp.Or(chose.Audio, in.Audio),
-		Subtitles: cmp.Or(chose.Subtitles, in.Subtitles),
+		Quality:   cmp.Or(in.Confirm.Quality, servarr.ResolutionName(p.shown.Resolution)),
+		Audio:     cmp.Or(in.Confirm.Audio, p.shown.Audio),
+		Subtitles: cmp.Or(in.Confirm.Subtitles, p.shown.Subtitles),
 	}.said()
 	if err != nil {
-		return nil, downloadOutput{}, err
+		return downloadOutput{}, err
 	}
-	return s.downloadChosen(ctx, request, in, wanted, said, true)
+	return s.downloadChosen(ctx, in, wanted, said, true)
 }

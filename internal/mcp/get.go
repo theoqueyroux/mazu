@@ -199,8 +199,8 @@ func (p proposal) confirm(ctx context.Context, out io.Writer, choose Chooser) (c
 	if p.beyond {
 		fmt.Fprintf(out, "Every release has a drawback: %q.\n", p.reasons())
 	}
-	all, answer := p.choices(), p.complete(choice{})
-	wanted := p.named(answer.Quality)
+	audio, answer := p.audio(), p.complete(choice{})
+	wanted := p.named(answer.Quality, "")
 	for {
 		// Only what exists with the audio.
 		qualities := p.qualities(audioName(answer.Audio))
@@ -233,12 +233,12 @@ func (p proposal) confirm(ctx context.Context, out io.Writer, choose Chooser) (c
 				wanted = qualities[picked]
 			}
 		case 2:
-			picked, err = choose(ctx, "Audio, guessed from the names of the releases:", all.Audio)
-			answer.Audio = all.Audio[picked]
+			picked, err = choose(ctx, "Audio, guessed from the names of the releases:", audio)
+			answer.Audio = audio[picked]
 		case 3:
 			picked, err = choose(ctx, "Subtitles, looked for once the video is in the library:",
-				all.Subtitles)
-			answer.Subtitles = all.Subtitles[picked]
+				subtitles())
+			answer.Subtitles = subtitles()[picked]
 		default:
 			err = problem("nothing was started")
 		}

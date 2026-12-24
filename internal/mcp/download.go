@@ -6,12 +6,9 @@ import (
 	"crypto/rand"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
@@ -35,7 +32,7 @@ type downloadInput struct {
 	Quality   string        `json:"quality,omitempty" jsonschema:"720p, 1080p or 4K, if they said it"`
 	Audio     string        `json:"audio,omitempty" jsonschema:"English name of a language, or Any"`
 	Subtitles string        `json:"subtitles,omitempty" jsonschema:"the same, or As set in Bazarr"`
-	Confirm   *confirmation `json:"confirm,omitempty" jsonschema:"only after the user chose"`
+	Confirm   *confirmation `json:"confirm,omitempty" jsonschema:"only after the user answered"`
 }
 
 // confirmation names what the user agreed to. Only one from a proposal can match it.
@@ -43,7 +40,11 @@ type confirmation struct {
 	Proposal string            `json:"proposal_id"`
 	Title    servarr.Untrusted `json:"untrusted_title"`
 	Season   *int              `json:"season,omitempty" jsonschema:"if there were seasons to choose"`
-	choice
+	Agreed   bool              `json:"agreed" jsonschema:"false if they said no"`
+
+	Quality   string `json:"quality,omitempty" jsonschema:"only if they asked for another"`
+	Audio     string `json:"audio,omitempty" jsonschema:"only if they asked for another"`
+	Subtitles string `json:"subtitles,omitempty" jsonschema:"only if they asked for others"`
 }
 
 type downloadState string
@@ -52,7 +53,6 @@ const (
 	needsChoice       downloadState = "choice_required"
 	needsConfirmation downloadState = "confirmation_required"
 	declined          downloadState = "declined"
-	chosen            downloadState = "chosen"
 	started           downloadState = "started"
 	changed           downloadState = "changed"
 )
@@ -62,14 +62,14 @@ type downloadOutput struct {
 	Title    servarr.Untrusted `json:"untrusted_title"`
 	Year     int               `json:"year,omitempty"`
 	Proposal string            `json:"proposal_id,omitempty"`
-	Reasons  []string          `json:"untrusted_reasons,omitempty" jsonschema:"against them all"`
 	Season   *int              `json:"season,omitempty"`
 	Episodes []int             `json:"episodes,omitempty"`
 	More     []int             `json:"more_seasons,omitempty"`
-	Choices  *choices          `json:"choices,omitempty"`
 	Releases []release         `json:"releases,omitempty" jsonschema:"what was started"`
 	Next     string            `json:"next"`
 	Problems []string          `json:"problems,omitempty"`
+
+	Questions []question `json:"untrusted_questions,omitempty" jsonschema:"ask them as they are"`
 }
 
 // proposal is a download that waits for the user's answer.
@@ -93,39 +93,27 @@ func (p proposal) output(state downloadState, next string) downloadOutput {
 	return out
 }
 
-func (s *server) download(
-	ctx context.Context, request *mcp.CallToolRequest, in downloadInput,
-) (*mcp.CallToolResult, downloadOutput, error) {
+func (s *server) download(ctx context.Context, in downloadInput) (downloadOutput, error) {
 	said, err := in.said()
 	if err != nil {
-		return nil, downloadOutput{}, err
-	}
-	answer, answered := request.Params.InputResponses[question].(*mcp.ElicitResult)
-	id := request.Params.RequestState
-	if in.Confirm != nil {
-		id = in.Confirm.Proposal
-	}
-	if pick, ok := s.picks.get(id); ok && (in.Confirm != nil || answered) {
-		return s.picked(ctx, request, in, pick, answer)
+		return downloadOutput{}, err
 	}
 	if in.Confirm != nil {
-		out, err := s.downloadConfirmed(ctx, in.String(), *in.Confirm)
-		return nil, out, err
-	}
-	if answered {
-		out, err := s.downloadAnswered(ctx, id, in.String(), answer)
-		return nil, out, err
+		if pick, ok := s.picks.get(in.Confirm.Proposal); ok {
+			return s.picked(ctx, in, pick)
+		}
+		return s.downloadConfirmed(ctx, in.String(), *in.Confirm)
 	}
 	pick, err := s.candidates(ctx, in, said)
 	if err != nil {
-		return nil, downloadOutput{}, err
+		return downloadOutput{}, err
 	}
 	if len(pick.titles) > 1 || len(pick.seasons) > 1 {
-		return s.askWhich(request, pick)
+		return s.askWhich(pick)
 	}
 	wanted, err := pick.target(pick.labels()[0], nil)
 	if err != nil {
-		return nil, downloadOutput{}, err
+		return downloadOutput{}, err
 	}
 	// The user agreed to this season together with an earlier one.
 	took, ok := s.agreed.get(wanted)
@@ -140,52 +128,39 @@ func (s *server) download(
 		said.Audio != "" && said.Audio != took.Audio ||
 		said.Subtitles != "" && said.Subtitles != took.Subtitles
 	if ok && !changed {
-		return s.downloadChosen(ctx, request, in, wanted, took, true)
+		return s.downloadChosen(ctx, in, wanted, took, true)
 	}
-	return s.downloadChosen(ctx, request, in, wanted, said, false)
+	return s.downloadChosen(ctx, in, wanted, said, false)
 }
 
 // downloadChosen asks about the title, or starts it if the user agreed to all of it and it is
 // there as they want it.
 func (s *server) downloadChosen(
-	ctx context.Context, request *mcp.CallToolRequest, in downloadInput, wanted target,
-	said servarr.Choice, agreed bool,
-) (*mcp.CallToolResult, downloadOutput, error) {
+	ctx context.Context, in downloadInput, wanted target, said servarr.Choice, agreed bool,
+) (downloadOutput, error) {
 	s.warmSubtitles(ctx, said)
 	proposed, err := s.propose(ctx, in, wanted, said)
 	if err != nil {
-		return nil, downloadOutput{}, err
+		return downloadOutput{}, err
 	}
 	if agreed && !proposed.beyond && !proposed.missing() {
-		out, err := s.start(ctx, proposed, choice{})
-		return nil, out, err
+		return s.start(ctx, proposed, choice{})
 	}
-	all := proposed.choices()
-	if canAsk(request) {
-		return ask(proposed.id, proposed.question(), all.form()), downloadOutput{}, nil
-	}
-	next := askInOneGo
-	if proposed.beyond {
-		next = "Every release has a drawback; tell the user so, with the reasons. " + next
-	}
-	if proposed.missing() {
-		next = "Not everything that the user asked for is available; tell them so. " + next
-	}
-	out := proposed.output(needsChoice, next)
-	out.Proposal, out.Choices, out.Reasons = proposed.id, &all, proposed.reasons()
-	return nil, out, nil
+	out := proposed.output(needsChoice, askOnce)
+	out.Proposal, out.Questions = proposed.id, []question{proposed.question()}
+	return out, nil
 }
 
-const noAnswer = "The user did not agree or did not answer. Nothing was started."
+const noDownload = "The user said no. Nothing was started."
 
-const askInOneGo = "Nothing was started. Ask the user to confirm the title, with its year and " +
-	"season, and to pick from each of the choices. The first ones are what they said or usually " +
-	"take, so preselect them and add nothing else. " + askYourself + " Then call download again " +
-	"with the same arguments and confirm: this proposal_id, the untrusted_title and what they " +
-	"picked, as it is written there. Of a quality, the part before the comma or colon is enough."
+const askOnce = "Nothing was started. Ask the user the untrusted_questions, all at once and " +
+	"nothing else, even if they said everything. " + askYourself + " Then call download again with " +
+	"the same arguments and confirm: this proposal_id, the untrusted_title and season that they " +
+	"mean, and whether they agreed. If they typed a change, that is a yes to the rest: give it in " +
+	"confirm and do not ask again. Confirm a no too, which tidies up."
 
-// warmSubtitles wakes Bazarr while the user reads the form, if they will probably choose subtitles.
-// start waits for it, and tells if it fails.
+// warmSubtitles wakes Bazarr while the user reads the question, if they will probably choose
+// subtitles. start waits for it, and tells if it fails.
 func (s *server) warmSubtitles(ctx context.Context, said servarr.Choice) {
 	last, _ := s.LastChoice()
 	if wanted := cmp.Or(said.Subtitles, last.Subtitles, usualSubtitles); wanted == usualSubtitles {
@@ -206,48 +181,11 @@ func (s *server) downloadConfirmed(
 		return downloadOutput{}, problem("confirm matches no proposal, so nothing was started; " +
 			"call download without confirm and ask the user about what it proposes")
 	}
-	return s.start(ctx, proposed, confirm.choice)
-}
-
-// hidesForms reports whether this is Claude Code without a terminal, such as under Remote Control.
-// It says that it can show forms, but nobody sees them and the call hangs.
-func hidesForms() bool {
-	entry := os.Getenv("CLAUDE_CODE_ENTRYPOINT")
-	return strings.HasPrefix(entry, "sdk-") || entry == "remote-control" ||
-		os.Getenv("CLAUDE_CODE_ENVIRONMENT_KIND") == "bridge"
-}
-
-// canAsk reports whether the client can put a question to the user. One that names no mode
-// supports forms.
-func canAsk(request *mcp.CallToolRequest) bool {
-	if hidesForms() {
-		return false
-	}
-	capabilities := request.ClientCapabilities()
-	if capabilities == nil || capabilities.Elicitation == nil {
-		return false
-	}
-	return capabilities.Elicitation.Form != nil || capabilities.Elicitation.URL == nil
-}
-
-// downloadAnswered takes the form that the first call showed, as the client calls again with it.
-func (s *server) downloadAnswered(
-	ctx context.Context, id, asked string, answer *mcp.ElicitResult,
-) (downloadOutput, error) {
-	proposed, ok := s.proposals.get(id)
-	if !ok || proposed.asked != asked {
-		return downloadOutput{}, problem("the user's answer belongs to no proposal, so " +
-			"nothing was started; call download again")
-	}
-	if answer.Action != "accept" {
+	if !confirm.Agreed {
 		s.withdraw(ctx, proposed)
-		return proposed.output(declined, noAnswer), nil
+		return proposed.output(declined, noDownload), nil
 	}
-	return s.start(ctx, proposed, choice{
-		Quality:   text(answer.Content["quality"]),
-		Audio:     text(answer.Content["audio"]),
-		Subtitles: text(answer.Content["subtitles"]),
-	})
+	return s.start(ctx, proposed, choice{confirm.Quality, confirm.Audio, confirm.Subtitles})
 }
 
 // name quotes the title, so that it cannot pass for a part of the text around it.
@@ -255,21 +193,6 @@ func (p proposal) name() string {
 	name := titled(fmt.Sprintf("%q", p.title.name), p.title.year)
 	if p.wanted.kind == series {
 		name += ", " + part(p.wanted.season, p.title.episodes)
-	}
-	return name
-}
-
-func (p proposal) question() string {
-	name := "Download " + p.name()
-	if len(p.more) > 0 {
-		name += " and also " + seasonList(p.more)
-	}
-	name += "?"
-	if p.beyond {
-		name += fmt.Sprintf(" Every release has a drawback: %q.", p.reasons())
-	}
-	if p.missing() {
-		name += " Not everything that you asked for is available."
 	}
 	return name
 }
@@ -510,7 +433,7 @@ func (s *server) start(
 	}
 	took := agreed.taken(answer)
 	if len(problems) == 0 {
-		s.SaveChoice(took) // Without it, the next form only starts elsewhere.
+		s.SaveChoice(took) // Without it, the next question only starts elsewhere.
 	}
 	if err := s.keepQuality(ctx, from, agreed, took.Resolution); err != nil {
 		problems = append(problems, "the download runs, but the quality was not saved for later "+

@@ -111,8 +111,12 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - `--tailscale` publishes only Jellyfin; `--requests` adds Radarr and Sonarr.
 
 **MCP**
-- One short form before every download, even if the user said everything: title, quality, audio
-  and subtitles. None after it if that exists, and one for several seasons together.
+- One short question before every download, even if the user said everything: title, quality, audio
+  and subtitles, filled in so that a yes is enough. A typed change is a yes to the rest. None after
+  it if that exists, and one for several seasons together.
+- The assistant asks, with the text from mazu, for every client. Use no elicitation forms: some
+  clients accept them but show nothing, and the call hangs.
+- One fact per line in what users read, in aligned columns. No decoration and no filler.
 - Never show a list of releases, and offer nothing that deletes media.
 - Add titles unmonitored, or Radarr and Sonarr download more without asking. Only `follow`, when the
   user asks for it, monitors a series, and only what airs from then on.

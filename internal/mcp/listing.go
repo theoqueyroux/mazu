@@ -17,14 +17,6 @@ const (
 	listingAge = 30 * time.Minute
 )
 
-type titleInput struct {
-	Kind   kind `json:"kind"`
-	ID     int  `json:"id" jsonschema:"id from search"`
-	Season *int `json:"season,omitempty" jsonschema:"for a series that has several"`
-
-	Episodes []int `json:"episodes,omitempty" jsonschema:"their numbers; omit for the whole season"`
-}
-
 type release struct {
 	Quality    string   `json:"quality"`
 	SizeBytes  int64    `json:"size_bytes"`

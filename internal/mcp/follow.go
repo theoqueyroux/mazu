@@ -3,10 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
@@ -23,27 +20,18 @@ type followOutput struct {
 	Year     int               `json:"year,omitempty"`
 	Followed bool              `json:"followed"`
 	Quality  string            `json:"quality,omitempty" jsonschema:"best one for new episodes"`
-	Choices  []string          `json:"quality_choices,omitempty"`
 	Airs     string            `json:"next_episode_airs,omitempty" jsonschema:"date of the server"`
 	Next     string            `json:"next"`
+
+	Questions []question `json:"untrusted_questions,omitempty" jsonschema:"ask them as they are"`
 }
 
 // follow hands the series to Sonarr, which looks for new episodes whenever mazu wakes it. It only
 // asks for the quality, of a series that has none yet.
-func (s *server) follow(
-	ctx context.Context, request *mcp.CallToolRequest, in followInput,
-) (*mcp.CallToolResult, followOutput, error) {
-	if answer, ok := request.Params.InputResponses[question].(*mcp.ElicitResult); ok {
-		if answer.Action != "accept" {
-			return nil, followOutput{
-				State: declined, Next: "The user did not agree or did not answer. Nothing was changed.",
-			}, nil
-		}
-		in.Quality = text(answer.Content["quality"])
-	}
+func (s *server) follow(ctx context.Context, in followInput) (followOutput, error) {
 	resolution, ok := servarr.ParseResolution(in.Quality)
 	if in.Quality != "" && !ok {
-		return nil, followOutput{}, problem("quality can be 720p, 1080p or 4K")
+		return followOutput{}, problem("quality can be 720p, 1080p or 4K")
 	}
 	s.starting.Add(1)
 	defer s.starting.Done()
@@ -51,41 +39,34 @@ func (s *server) follow(
 	defer cancel()
 	done, err := s.wake(ctx, "sonarr")
 	if err != nil {
-		return nil, followOutput{}, err
+		return followOutput{}, err
 	}
 	defer done()
 	if !in.Stop && !ok {
 		_, err := s.Sonarr.FindSeries(ctx, in.ID)
 		if errors.Is(err, servarr.ErrNoTitle) {
-			result, out := s.askFollowQuality(request, in.ID)
-			return result, out, nil
+			return s.askFollowQuality(in.ID), nil
 		}
 		if err != nil {
-			return nil, followOutput{}, failed("sonarr", "look for the series", err)
+			return followOutput{}, failed("sonarr", "look for the series", err)
 		}
 	}
-	out, err := s.changeFollowing(ctx, in, resolution)
-	return nil, out, err
+	return s.changeFollowing(ctx, in, resolution)
 }
 
-func (s *server) askFollowQuality(
-	request *mcp.CallToolRequest, id int,
-) (*mcp.CallToolResult, followOutput) {
+func (s *server) askFollowQuality(id int) followOutput {
 	found, _ := s.matches.get(target{kind: series, id: id})
-	all := qualityNames(servarr.DefaultResolution)
-	if canAsk(request) {
-		name := "this series"
-		if found.Title != "" {
-			name = fmt.Sprintf("%q", found.Title)
-		}
-		return ask("", "Which quality for new episodes of "+name+"?", object(map[string]any{
-			"quality": field("Quality", all, all[0]),
-		})), followOutput{}
-	}
-	return nil, followOutput{
-		State: needsChoice, Title: found.Title, Year: found.Year, Choices: all,
-		Next: "Nothing was changed. Ask the user for the quality of new episodes, with the first one " +
-			"preselected. " + askYourself + " Then call follow again with it.",
+	quality := servarr.ResolutionName(servarr.DefaultResolution)
+	return followOutput{
+		State: needsChoice, Title: found.Title, Year: found.Year,
+		Questions: []question{{
+			Question: card(heading(found.Title, found.Year), []row{{"quality", quality}},
+				"Download new episodes as they air? To change something, type it."),
+			Header: "Follow", Options: yesOrNo("follow the series"),
+		}},
+		Next: "Nothing was changed. Ask the user the untrusted_questions and nothing else. " +
+			askYourself + " If they agree, call follow again with the quality " + quality +
+			" or the one that they typed.",
 	}
 }
 

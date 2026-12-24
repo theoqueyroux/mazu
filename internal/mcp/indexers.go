@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/theoqueyroux/mazu/internal/api"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
@@ -95,9 +93,7 @@ func (s *server) testIndexer(ctx context.Context, in indexerInput) (testOutput, 
 	return testOutput{Works: true}, nil
 }
 
-func (s *server) addIndexer(
-	ctx context.Context, request *mcp.CallToolRequest, in addIndexerInput,
-) (*mcp.CallToolResult, changeOutput, error) {
+func (s *server) addIndexer(ctx context.Context, in addIndexerInput) (changeOutput, error) {
 	// Adding finishes even if the client leaves: it can take longer than clients wait.
 	s.starting.Add(1)
 	defer s.starting.Done()
@@ -105,44 +101,44 @@ func (s *server) addIndexer(
 	defer cancel()
 	done, err := s.wakeEach(ctx, "prowlarr", "radarr", "sonarr")
 	if err != nil {
-		return nil, changeOutput{}, err
+		return changeOutput{}, err
 	}
 	defer done()
 	found, err := findIndexer(ctx, s.Prowlarr.AvailableIndexers, in.ID)
 	if err != nil {
-		return nil, changeOutput{}, err
+		return changeOutput{}, err
 	}
 	if !found.Public() {
-		return nil, changeOutput{}, problem(fmt.Sprintf("this indexer needs the user's account. "+
+		return changeOutput{}, problem(fmt.Sprintf("this indexer needs the user's account. "+
 			"Never ask for it here; the user runs this in a terminal on the server: "+
 			"mazu indexer add %q", found.Definition))
 	}
 	text := fmt.Sprintf(
 		"Add the indexer %q, so that Radarr and Sonarr search it?", found.Definition)
-	if result, out, err := s.agree(request, text, map[string]any{}, in.Confirm); err != nil {
-		return result, out, unsettled(err)
+	if out, err := s.agree(text, in.Confirm); err != nil {
+		return out, unsettled(err)
 	}
 	id, err := s.Prowlarr.AddIndexer(ctx, found, nil)
 	if errors.Is(err, servarr.ErrAlreadyAdded) {
-		return nil, changeOutput{}, problem("the user has this indexer already")
+		return changeOutput{}, problem("the user has this indexer already")
 	}
 	if refused(err) {
-		return nil, changeOutput{}, problem("the site did not pass Prowlarr's test, so it was not " +
+		return changeOutput{}, problem("the site did not pass Prowlarr's test, so it was not " +
 			"added; it may be down or blocked here. To see why, the user can run on the server: " +
 			"mazu indexer add " + found.Definition)
 	}
 	if err != nil {
-		return nil, changeOutput{}, failed("prowlarr", "add the indexer", err)
+		return changeOutput{}, failed("prowlarr", "add the indexer", err)
 	}
 	users, err := servarr.ShareIndexer(ctx, s.Prowlarr, s.Sonarr, s.Radarr, id)
 	if err != nil {
-		return nil, changeOutput{}, failed("prowlarr", "share the new indexer", err)
+		return changeOutput{}, failed("prowlarr", "share the new indexer", err)
 	}
 	if len(users) == 0 {
-		return nil, changeOutput{}, problem("Prowlarr has the indexer now, but neither Radarr nor " +
+		return changeOutput{}, problem("Prowlarr has the indexer now, but neither Radarr nor " +
 			"Sonarr took it; it may have neither films nor series")
 	}
-	return nil, changeOutput{
+	return changeOutput{
 		State:  changed,
 		Result: "The indexer works. These search it now: " + strings.Join(users, ", ") + ".",
 	}, nil

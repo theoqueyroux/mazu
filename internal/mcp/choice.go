@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
@@ -16,20 +15,9 @@ const (
 	usualSubtitles = "As set in Bazarr"
 )
 
-// choices are the answers that the user can pick. The first of each is the usual one.
-type choices struct {
-	Titles    []string `json:"untrusted_titles,omitempty"`
-	Seasons   []int    `json:"seasons,omitempty"`
-	Quality   []string `json:"quality" jsonschema:"any sizes are for the first audio"`
-	Audio     []string `json:"audio" jsonschema:"a guess from the names of the releases"`
-	Subtitles []string `json:"subtitles" jsonschema:"looked for after the import; may not exist"`
-}
-
-// choice has one entry of each of the choices, or nothing for the usual one.
+// choice is what the user picked, with nothing for the usual one.
 type choice struct {
-	Quality   string `json:"quality,omitempty"`
-	Audio     string `json:"audio,omitempty"`
-	Subtitles string `json:"subtitles,omitempty"`
+	Quality, Audio, Subtitles string
 }
 
 // audioName is empty if every language will do.
@@ -40,36 +28,47 @@ func audioName(answer string) string {
 	return answer
 }
 
-func (p proposal) choices() choices {
-	all := choices{Audio: []string{anyAudio}, Subtitles: subtitles()}
-	shown, audio := p.shown()
-	for _, quality := range shown {
-		all.Quality = append(all.Quality, quality.label)
+// question tells what a yes downloads.
+func (p proposal) question() question {
+	first := p.complete(choice{})
+	offers := p.named(first.Quality, audioName(first.Audio)).offers
+	size, seeders := total(offers)
+	rows := []row{{"season", ""}, {"episodes", joinEpisodes(p.title.episodes)}}
+	about := formatSize(size)
+	if p.wanted.kind == series {
+		rows[0].value = joinEpisodes(append([]int{p.wanted.season}, p.more...))
+		about = fmt.Sprintf("%s, episodes: %d", about, countEpisodes(offers))
 	}
-	all.Audio = append(all.Audio, spoken(p.offers)...)
-	putFirst(all.Audio, audio)
-	putFirst(all.Subtitles, p.first.Subtitles)
-	return all
+	if len(p.more) > 0 {
+		about += ", " + part(p.wanted.season, nil)
+	}
+	rows = append(rows, row{"quality", first.Quality + "  " + about},
+		row{"audio", first.Audio}, row{"subtitles", first.Subtitles})
+	if seeders < fewSeeders {
+		rows = append(rows, row{"seeders", fmt.Sprintf(
+			"%d, so it can be slow or never finish", seeders)})
+	}
+	if p.beyond {
+		rows = append(rows, row{"drawback", fmt.Sprintf("%q", strings.Join(p.reasons(), "; "))})
+	}
+	if p.missing() {
+		rows = append(rows, row{"missing", "not all that you asked for exists"})
+	}
+	return question{
+		Question: card(heading(p.title.name, p.title.year), rows, askDownload), Header: "Download",
+		Options: yesOrNo("start the download"),
+	}
 }
 
-func (c choices) form() map[string]any {
-	seasons := make([]string, len(c.Seasons))
-	for i, season := range c.Seasons {
-		seasons[i] = strconv.Itoa(season)
+const askDownload = "Download? To change something, type it."
+
+func total(offers []offer) (size int64, seeders int) {
+	seeders = offers[0].Seeders
+	for _, o := range offers {
+		size += o.Size
+		seeders = min(seeders, o.Seeders)
 	}
-	fields := map[string]any{}
-	for _, f := range []struct {
-		name, title string
-		values      []string
-	}{
-		{"title", "Title", c.Titles}, {"season", "Season", seasons}, {"quality", "Quality", c.Quality},
-		{"audio", "Audio", c.Audio}, {"subtitles", "Subtitles", c.Subtitles},
-	} {
-		if len(f.values) > 0 {
-			fields[f.name] = field(f.title, f.values, f.values[0])
-		}
-	}
-	return object(fields)
+	return size, seeders
 }
 
 func spoken(offers []offer) []string {
@@ -93,33 +92,15 @@ func as(list []string, value string) string {
 	return value
 }
 
-// shown has every quality, described by the releases with the usual audio where there are any, and
-// that audio. The first of both have to exist together, so that a yes to the form is enough: if
-// the user said the audio, the quality follows, and otherwise any audio will do.
-func (p proposal) shown() ([]quality, string) {
-	all := p.qualities("")
-	audio := p.first.Audio
-	spoken := p.qualities(audioName(audio))
-	if len(spoken) == 0 {
-		return all, anyAudio
+// usual returns the quality and the audio to offer. They have to exist together, so that a yes is
+// enough: if the user said the audio, the quality follows, and otherwise any audio will do.
+func (p proposal) usual() (quality, string) {
+	all, spoken := p.qualities(""), p.qualities(audioName(p.first.Audio))
+	if p.first.Audio == "" || len(spoken) == 0 ||
+		p.said.Audio == "" && spoken[0].resolution != all[0].resolution {
+		return all[0], anyAudio
 	}
-	first := slices.IndexFunc(all, func(q quality) bool {
-		return q.resolution == spoken[0].resolution
-	})
-	if first > 0 {
-		if p.said.Audio == "" {
-			return all, anyAudio
-		}
-		copy(all[1:first+1], all[:first])
-		all[0] = spoken[0]
-	}
-	for i, q := range all {
-		at := slices.IndexFunc(spoken, func(s quality) bool { return s.resolution == q.resolution })
-		if at >= 0 {
-			all[i] = spoken[at]
-		}
-	}
-	return all, audio
+	return spoken[0], p.first.Audio
 }
 
 func subtitles() []string {
@@ -128,14 +109,6 @@ func subtitles() []string {
 		all = append(all, language.Name)
 	}
 	return all
-}
-
-// putFirst leaves list alone if value is not in it.
-func putFirst(list []string, value string) {
-	if at := slices.Index(list, value); at > 0 {
-		copy(list[1:at+1], list[:at])
-		list[0] = value
-	}
 }
 
 // said refuses what no title could have, so that the client corrects it without the user.
@@ -168,20 +141,24 @@ func (p proposal) missing() bool {
 func (p proposal) taken(answer choice) servarr.Choice {
 	answer = p.complete(answer)
 	return servarr.Choice{
-		Resolution: p.named(answer.Quality).resolution,
+		Resolution: p.named(answer.Quality, "").resolution,
 		Audio:      answer.Audio, Subtitles: answer.Subtitles,
 	}
 }
 
-// complete has the first of the choices for what the answer leaves out, and the others in the
-// words of the choices.
+// complete has the usual for what the answer leaves out, and the others in the words of mazu.
 func (p proposal) complete(answer choice) choice {
-	all := p.choices()
+	quality, audio := p.usual()
 	return choice{
-		Quality:   cmp.Or(p.named(answer.Quality).label, answer.Quality, all.Quality[0]),
-		Audio:     cmp.Or(as(all.Audio, answer.Audio), all.Audio[0]),
-		Subtitles: cmp.Or(as(all.Subtitles, answer.Subtitles), all.Subtitles[0]),
+		Quality:   cmp.Or(p.named(answer.Quality, "").name, answer.Quality, quality.name),
+		Audio:     cmp.Or(as(p.audio(), answer.Audio), audio),
+		Subtitles: cmp.Or(as(subtitles(), answer.Subtitles), p.first.Subtitles, usualSubtitles),
 	}
+}
+
+// audio lists what the user can pick, guessed from the names of the releases.
+func (p proposal) audio() []string {
+	return append([]string{anyAudio}, spoken(p.offers)...)
 }
 
 const maxReasons = 4
@@ -210,14 +187,11 @@ type quality struct {
 	offers     []offer
 }
 
-// named finds one of the choices, or nothing. The name is enough, since assistants shorten the
-// label for their own question.
-func (p proposal) named(answer string) quality {
+// named finds a quality that is offered with this audio, or nothing.
+func (p proposal) named(answer, audio string) quality {
 	resolution, _ := servarr.ParseResolution(answer)
-	shown, _ := p.shown()
-	for _, q := range shown {
-		if answer == q.label || strings.EqualFold(answer, q.name) ||
-			resolution > 0 && resolution == q.resolution {
+	for _, q := range p.qualities(audio) {
+		if strings.EqualFold(answer, q.name) || resolution > 0 && resolution == q.resolution {
 			return q
 		}
 	}
@@ -258,11 +232,7 @@ func (p proposal) qualities(audio string) []quality {
 }
 
 func (p proposal) label(name string, offers []offer) string {
-	size, seeders := int64(0), offers[0].Seeders
-	for _, o := range offers {
-		size += o.Size
-		seeders = min(seeders, o.Seeders)
-	}
+	size, seeders := total(offers)
 	if count := countEpisodes(offers); p.wanted.kind == series && count == 1 {
 		name += ", 1 episode"
 	} else if p.wanted.kind == series {
@@ -334,14 +304,23 @@ func (o offer) speaks(audio string) bool {
 
 // pick returns what the user chose to download, and the subtitles for it, if any.
 func (p proposal) pick(c choice) ([]offer, *bazarr.Language, error) {
-	all := p.choices()
 	c = p.complete(c)
-	if !slices.Contains(all.Quality, c.Quality) || !slices.Contains(all.Audio, c.Audio) ||
-		!slices.Contains(all.Subtitles, c.Subtitles) {
-		return nil, nil, problem("the answer is none of the choices, so nothing was started; " +
-			"copy the text of a choice exactly")
+	wanted := p.named(c.Quality, "")
+	if wanted.name == "" {
+		text := "no release has this quality, so nothing was started. There is:"
+		for _, quality := range p.qualities("") {
+			text += "\n" + quality.label
+		}
+		return nil, nil, problem(text + "\nAsk the user, then call download again.")
 	}
-	chosen, err := p.pickOffers(p.named(c.Quality), audioName(c.Audio))
+	if known := p.audio(); !slices.Contains(known, c.Audio) {
+		return nil, nil, problem("no release has this audio, so nothing was started. There is: " +
+			strings.Join(known, ", ") + ". Ask the user, then call download again.")
+	}
+	if known := subtitles(); !slices.Contains(known, c.Subtitles) {
+		return nil, nil, problem("nothing was started; subtitles can be: " + strings.Join(known, ", "))
+	}
+	chosen, err := p.pickOffers(wanted, audioName(c.Audio))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -367,8 +346,3 @@ func (p proposal) pickOffers(wanted quality, audio string) ([]offer, error) {
 }
 
 // qualityNames has all that the user can ask for, with first at the top.
-func qualityNames(first int) []string {
-	names := []string{"1080p", "720p", "4K"}
-	putFirst(names, servarr.ResolutionName(first))
-	return names
-}
