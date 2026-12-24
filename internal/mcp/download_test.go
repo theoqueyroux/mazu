@@ -134,6 +134,14 @@ func TestPickCoversTheSeason(t *testing.T) {
 	}
 }
 
+func TestPickTakesTheQualityItNames(t *testing.T) {
+	low, high := newOffer("low", false, 0), newOffer("high", false, 0)
+	low.Quality.Resolution = 720
+	if got := best([]offer{low, high}, 1080, ""); len(got) != 1 || got[0].GUID != "high" {
+		t.Errorf("got %v for 1080p", got)
+	}
+}
+
 func TestTheFormShowsTheSizeOfItsAudio(t *testing.T) {
 	small, large := newOffer("small", false, 0), newOffer("large", false, 0)
 	small.Size, small.Languages = 2e9, []servarr.Language{{Name: "English"}}

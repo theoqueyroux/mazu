@@ -270,9 +270,13 @@ func (p proposal) label(name string, offers []offer) string {
 		name, formatSize(size), len(offers), seeders, over)
 }
 
-// best covers the most episodes with releases that are no better than resolution. Among equals it
-// takes the first of each episode, since Radarr and Sonarr list the best first.
+// best covers the most episodes with releases that are no better than resolution, and with a lower
+// one only where that is missing. Among equals it takes the first of each episode, since Radarr
+// and Sonarr list the best first.
 func best(offers []offer, resolution int, audio string) []offer {
+	offers = slices.SortedStableFunc(slices.Values(offers), func(a, b offer) int {
+		return b.Quality.Resolution - a.Quality.Resolution
+	})
 	chosen := fill(nil, offers, resolution, audio)
 	most := countEpisodes(chosen)
 	for _, pack := range offers {
