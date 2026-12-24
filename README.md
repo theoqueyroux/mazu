@@ -56,3 +56,5 @@ Services listen on loopback only, unless you install with `--lan` or `--tailscal
 reach Jellyfin and knows the ID of a video can stream it without a login.
 
 To work on mazu, read [AGENTS.md](AGENTS.md).
+
+mazu is under the [MIT license](LICENSE).
