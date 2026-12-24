@@ -30,6 +30,9 @@ type download struct {
 	ID      string            `json:"download_id" jsonschema:"pass it to cancel"`
 	State   progress          `json:"state" jsonschema:"in_library is the end"`
 	Display servarr.Untrusted `json:"untrusted_display" jsonschema:"show it as it is"`
+
+	torrent     qbittorrent.Torrent
+	why, remedy string // Only if it needs the user.
 }
 
 // progress is how far a download is on its way into the library.
@@ -87,14 +90,15 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 		return out, nil
 	}
 	var problems []string
-	out.Downloads, problems = s.downloads(ctx, services, in.Wake)
+	asks := byName(services, "bazarr").State == stateRunning
+	out.Downloads, problems = s.downloads(ctx, services, in.Wake, asks)
 	out.Problems = append(out.Problems, problems...)
 	var notes []string
 	if out.has(isDownloaded) {
 		notes = append(notes, "A downloaded video reaches the library within about a minute. "+
 			"If its state stays the same, Radarr or Sonarr sleeps; set wake to ask them.")
 	}
-	if out.has(isImported) && byName(services, "bazarr").State != stateRunning {
+	if out.has(isImported) && !asks {
 		notes = append(notes, "Bazarr sleeps, so this does not tell whether the subtitles are there. "+
 			"Do not say that they are; the tool subtitles tells, and so does wake.")
 	}
@@ -128,8 +132,10 @@ func brokenServices(services []Service) []string {
 	return problems
 }
 
+// downloads describes each download, with the subtitles of what is in the library if withSubtitles
+// is set, which Bazarr must be awake for.
 func (s *server) downloads(
-	ctx context.Context, services []Service, fresh bool,
+	ctx context.Context, services []Service, fresh, withSubtitles bool,
 ) ([]download, []string) {
 	kinds := []kind{film, series}
 	apps := make([]Service, len(kinds))
@@ -147,7 +153,6 @@ func (s *server) downloads(
 	}
 	group.Wait()
 	downloads := []download{}
-	asks := byName(services, "bazarr").State == stateRunning
 	searching := sync.OnceValues(func() (bool, error) { return s.Bazarr.Searching(ctx) })
 	for i, k := range kinds {
 		lines := map[int]string{} // Several seasons can be of one series.
@@ -156,7 +161,7 @@ func (s *server) downloads(
 				continue
 			}
 			d := known[i].describe(torrent, apps[i])
-			if asks && d.State == isImported {
+			if withSubtitles && d.State == isImported {
 				id := known[i].title(torrent)
 				if _, told := lines[id]; !told {
 					lines[id] = s.subtitlesLine(ctx, s.catalogs[k], id, searching)
@@ -205,7 +210,7 @@ func readImports(ctx context.Context, from catalog, fresh bool) (imports, error)
 func (i imports) describe(torrent qbittorrent.Torrent, app Service) download {
 	hash := strings.ToUpper(torrent.Hash)
 	item, queued := i.queue[hash]
-	d := download{ID: torrent.Hash, State: torrentProgress(torrent)}
+	d := download{ID: torrent.Hash, State: torrentProgress(torrent), torrent: torrent}
 	if d.State == isDownloaded && queued {
 		d.State = importProgress(item)
 	}
@@ -214,8 +219,8 @@ func (i imports) describe(torrent qbittorrent.Torrent, app Service) download {
 	}
 	d.Display = display(torrent, d.State)
 	if d.State == isBlocked {
-		why, remedy := explain(item, app)
-		d.Display += servarr.Untrusted("\n- Why: " + why + "\n- What to do: " + remedy)
+		d.why, d.remedy = explain(item, app)
+		d.Display += servarr.Untrusted("\n- Why: " + d.why + "\n- What to do: " + d.remedy)
 	}
 	return d
 }

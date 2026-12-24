@@ -6,6 +6,7 @@ const usage = `usage: mazu <command> [options]
 
   install    set up or repair every service
   get        download a film or series
+  ls         show the library and what is downloading
   indexer    manage where to look for releases
   status     show each service and its address
   up         start services on demand
@@ -55,6 +56,16 @@ mazu remembers the codec and --no-bluray for the title.
 examples    mazu get His Girl Friday
             mazu get His Girl Friday --quality 1080p --subtitles "English, French"
             mazu get The Beverly Hillbillies --season 1 --codec x265 --no-bluray
+`,
+	"ls": `usage: mazu ls [<text>]
+
+Show the films and series in the library, then each download and its state.
+With a text, show only the names that contain it.
+
+It reads the files, so services only wake for a download that is paused or waits.
+
+examples    mazu ls
+            mazu ls friday
 `,
 	"indexer": `usage: mazu indexer <command>
 

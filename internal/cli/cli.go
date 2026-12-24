@@ -54,6 +54,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if args[0] == "get" {
 		return withAnswer(get(ctx, manager, args[1:]))
 	}
+	if args[0] == "ls" {
+		return withAnswer(list(ctx, manager, args[1:]))
+	}
 	if args[0] == "indexer" {
 		return withAnswer(manager.Indexer(ctx, args[1:]))
 	}
@@ -120,23 +123,23 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 		}
 		return nil
 	})
-	// The title can stand before the options, where flag stops, and does not need quotes.
-	var words []string
-	for {
-		if err := parse(flags, args); err != nil {
-			return err
-		}
-		if flags.NArg() == 0 {
-			break
-		}
-		words, args = append(words, flags.Arg(0)), flags.Args()[1:]
+	var err error
+	if order.Text, err = parseTitle(flags, args); err != nil {
+		return err
 	}
-	order.Text = strings.TrimSpace(strings.Join(words, " "))
 	if order.Text == "" {
 		return errors.New("get: name a film or series, such as: " +
 			`mazu get "His Girl Friday" --quality 1080p`)
 	}
 	return manager.Get(ctx, order)
+}
+
+func list(ctx context.Context, manager *manage.Manager, args []string) error {
+	text, err := parseTitle(flag.NewFlagSet("ls", flag.ContinueOnError), args)
+	if err != nil {
+		return err
+	}
+	return manager.List(ctx, text)
 }
 
 func uninstall(ctx context.Context, manager *manage.Manager, args []string) error {
@@ -149,6 +152,21 @@ func uninstall(ctx context.Context, manager *manage.Manager, args []string) erro
 		return wrong(flags.Name(), fmt.Sprintf("unexpected argument %q", flags.Arg(0)))
 	}
 	return manager.Uninstall(ctx, *all)
+}
+
+// parseTitle also returns the words that are no options. A title can stand before the options,
+// where flag stops, and does not need quotes.
+func parseTitle(flags *flag.FlagSet, args []string) (string, error) {
+	var words []string
+	for {
+		if err := parse(flags, args); err != nil {
+			return "", err
+		}
+		if flags.NArg() == 0 {
+			return strings.TrimSpace(strings.Join(words, " ")), nil
+		}
+		words, args = append(words, flags.Arg(0)), flags.Args()[1:]
+	}
 }
 
 // parse reads the options of a command, which help describes, and names a wrong one just once.

@@ -27,6 +27,26 @@ func (m *Manager) Get(ctx context.Context, order mcp.Order) error {
 	return mcp.Get(ctx, services, order, m.out, newPrompt(m.out).choose)
 }
 
+// List shows the library and what is on its way there, or only what has text in its name.
+func (m *Manager) List(ctx context.Context, text string) error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	if err := media.CheckMounted(configuration.Media, configuration.MediaID); err != nil {
+		return err
+	}
+	contents, err := media.Read(configuration.Media)
+	if err != nil {
+		return err
+	}
+	services, err := m.requests()
+	if err != nil {
+		return err
+	}
+	return mcp.List(ctx, services, contents, text, m.out)
+}
+
 // requests is what it takes to find and download titles.
 func (m *Manager) requests() (mcp.Services, error) {
 	configuration, err := m.store.Load()

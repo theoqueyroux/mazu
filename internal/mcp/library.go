@@ -1,0 +1,176 @@
+package mcp
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/theoqueyroux/mazu/internal/media"
+)
+
+// List shows what the library has and what is on its way there. With text, it shows only the names
+// that contain it. The files tell what is there; services only wake for a download that waits.
+func List(
+	ctx context.Context, services Services, contents media.Contents, text string, out io.Writer,
+) error {
+	downloads, problems, err := underWay(ctx, services, contents)
+	if err != nil {
+		return err
+	}
+	has := func(name string) bool {
+		return strings.Contains(strings.ToLower(name), strings.ToLower(text))
+	}
+	films, series := named(contents.Films, has), named(contents.Series, has)
+	downloads = slices.DeleteFunc(downloads, func(d download) bool {
+		return !has(readable(d.torrent.Name))
+	})
+	var parts []string
+	if len(films) > 0 {
+		parts = append(parts, filmTable(films))
+	}
+	if len(series) > 0 {
+		parts = append(parts, seriesTable(series))
+	}
+	if text == "" && len(parts) == 0 {
+		parts = append(parts, "the library is empty\n")
+	}
+	// The downloads come last, where they stay in view below a large library.
+	if len(downloads) > 0 {
+		parts = append(parts, downloadTable(downloads))
+	} else if text == "" && len(problems) == 0 {
+		parts = append(parts, "nothing is downloading\n")
+	}
+	for _, d := range downloads {
+		if d.State == isBlocked {
+			parts = append(parts, fmt.Sprintf("%-12s%s\n%-12s%s\n%-12s%s\n",
+				"needs you", readable(d.torrent.Name), "why", d.why, "what to do", d.remedy))
+		}
+	}
+	if len(parts) == 0 {
+		parts = append(parts, fmt.Sprintf("nothing in the library or on its way is called %q\n", text))
+	}
+	if len(problems) > 0 {
+		parts = append(parts, "not every download can be shown\n"+strings.Join(problems, "\n")+"\n")
+	}
+	_, err = io.WriteString(out, strings.Join(parts, "\n"))
+	return err
+}
+
+func named(titles []media.Title, has func(name string) bool) []media.Title {
+	return slices.DeleteFunc(slices.Clone(titles), func(t media.Title) bool { return !has(t.Name) })
+}
+
+// underWay returns the downloads that are not in the library.
+func underWay(
+	ctx context.Context, services Services, contents media.Contents,
+) (downloads []download, problems []string, err error) {
+	s := newServer(services)
+	defer s.close()
+	states, err := s.States(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	sleeps := func(service string) bool { return byName(states, service).State != stateRunning }
+	var needed []string
+	for _, service := range []string{"radarr", "sonarr"} {
+		if contents.Waiting[service] && sleeps(service) {
+			needed = append(needed, service)
+		}
+	}
+	// Radarr and Sonarr wake it too.
+	if len(needed) == 0 && contents.Unfinished && sleeps("qbittorrent") {
+		needed = []string{"qbittorrent"}
+	}
+	if len(needed) > 0 {
+		done, err := s.wakeEach(ctx, needed...)
+		if err != nil {
+			problems = append(problems, err.Error())
+		} else {
+			defer done()
+		}
+		if states, err = s.States(ctx); err != nil {
+			return nil, nil, err
+		}
+	}
+	if sleeps("qbittorrent") {
+		return nil, problems, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
+	defer cancel()
+	all, failures := s.downloads(ctx, states, len(needed) > 0, false)
+	for _, d := range all {
+		// While Radarr or Sonarr sleeps, only the files tell that an import is done.
+		app := d.torrent.Category
+		imported := d.State == isDownloaded && sleeps(app) && !contents.Waiting[app]
+		if d.State != isImported && !imported {
+			downloads = append(downloads, d)
+		}
+	}
+	return downloads, append(problems, failures...), nil
+}
+
+func filmTable(films []media.Title) string {
+	return table("FILM\tSIZE", films, func(t media.Title) []string {
+		return []string{string(clean(t.Name)), formatSize(t.Bytes)}
+	})
+}
+
+func seriesTable(series []media.Title) string {
+	return table("SERIES\tSEASONS\tVIDEOS\tSIZE", series, func(t media.Title) []string {
+		return []string{
+			string(clean(t.Name)), joinSeasons(t.Seasons), strconv.Itoa(t.Videos), formatSize(t.Bytes),
+		}
+	})
+}
+
+func downloadTable(downloads []download) string {
+	return table("DOWNLOAD\tDONE\tSTATE", downloads, func(d download) []string {
+		state := inWords[d.State]
+		if d.torrent.Size > 0 && d.torrent.Progress < 1 {
+			state += ", " + amount(d.torrent, d.State)
+		}
+		return []string{
+			readable(d.torrent.Name), fmt.Sprintf("%d%%", int(d.torrent.Progress*100)), state,
+		}
+	})
+}
+
+// table aligns one line for each row below the heading.
+func table[T any](heading string, rows []T, cells func(T) []string) string {
+	var text strings.Builder
+	lines := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(lines, heading)
+	for _, row := range rows {
+		fmt.Fprintln(lines, strings.Join(cells(row), "\t"))
+	}
+	lines.Flush() // A Builder takes everything.
+	return text.String()
+}
+
+// joinSeasons writes sorted numbers such as "1-3, 5, specials".
+func joinSeasons(numbers []int) string {
+	var parts []string
+	for i := 0; i < len(numbers); i++ {
+		first := i
+		for i+1 < len(numbers) && numbers[first] > 0 && numbers[i+1] == numbers[i]+1 {
+			i++
+		}
+		switch {
+		case numbers[first] == 0:
+			continue
+		case first == i:
+			parts = append(parts, strconv.Itoa(numbers[i]))
+		default:
+			parts = append(parts, fmt.Sprintf("%d-%d", numbers[first], numbers[i]))
+		}
+	}
+	if slices.Contains(numbers, 0) {
+		parts = append(parts, "specials")
+	}
+	return cmp.Or(strings.Join(parts, ", "), "-")
+}
