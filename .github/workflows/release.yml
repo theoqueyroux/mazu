@@ -32,6 +32,15 @@ jobs:
               -o "$RUNNER_TEMP/release/mazu-linux-$architecture" .
           done
           cp install.sh "$RUNNER_TEMP/release/"
+          # The binaries contain these modules and Go's own library, whose licences ask for a copy.
+          {
+            go list -deps -f '{{with .Module}}{{.Path}} {{.Dir}}{{end}}' . | sort -u
+            echo "go $(go env GOROOT)"
+          } > "$RUNNER_TEMP/modules"
+          while read -r module folder; do
+            printf '\n== %s\n\n' "$module"
+            cat "$folder/LICENSE"
+          done < "$RUNNER_TEMP/modules" > "$RUNNER_TEMP/release/LICENSES.txt"
           cd "$RUNNER_TEMP/release"
           sha256sum mazu-linux-* > SHA256SUMS
       - name: Publish
