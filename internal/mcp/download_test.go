@@ -1,6 +1,10 @@
 package mcp
 
 import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -235,6 +239,81 @@ func TestOnlyTheExactProposalStarts(t *testing.T) {
 	other := downloadInput{Kind: film, ID: 2, Confirm: &exact}
 	if _, err := s.download(t.Context(), other); err == nil {
 		t.Error("started for another film")
+	}
+}
+
+func TestANoStartsNothing(t *testing.T) {
+	in := downloadInput{Kind: film, ID: 1}
+	s := &server{} // It has no services, so starting anything would panic.
+	s.proposals.Store("p", proposal{
+		id: "p", asked: in.String(), title: title{name: "Film"},
+		offers: []offer{newOffer("Film.1080p", false, 0)},
+	})
+	s.picks.Store("q", pick{
+		asked: in.String(), titles: []match{{Kind: film, ID: 1, Title: "Film"}}, seasons: []int{0},
+	})
+	for _, id := range []string{"p", "q"} {
+		in.Confirm = &confirmation{Proposal: id, Title: "Film"}
+		if out, err := s.download(t.Context(), in); err != nil || out.State != declined {
+			t.Errorf("%s: got %q, %v", id, out.State, err)
+		}
+		in.Confirm.Agreed = true
+		if _, err := s.download(t.Context(), in); err == nil {
+			t.Errorf("%s: a yes after the no started it", id)
+		}
+	}
+}
+
+// Radarr forgot the release here, so that it is searched for again before it starts.
+func TestOnlyWhatTheUserAgreedToStarts(t *testing.T) {
+	const offered = `[{"guid":"g","title":"Film.1080p","size":5,"mappedMovieId":7}]`
+	const missing, idle = `{"id":7}`, `{}`
+	tests := map[string]struct {
+		movie, queue, releases string
+		starts                 bool
+	}{
+		"still the same":    {missing, idle, offered, true},
+		"arrived meanwhile": {`{"id":7,"hasFile":true}`, idle, offered, false},
+		"on its way meanwhile": {
+			missing, `{"totalRecords":1,"records":[{"movieId":7}]}`, offered, false,
+		},
+		"another size":      {missing, idle, strings.Replace(offered, "5", "6", 1), false},
+		"another name":      {missing, idle, strings.Replace(offered, "1080p", "CAM", 1), false},
+		"no longer offered": {missing, idle, `[]`, false},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			searched, grabbed := false, false
+			answer := func(text string) http.HandlerFunc {
+				return func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }
+			}
+			mux := http.NewServeMux()
+			mux.HandleFunc("POST /api/v3/command", answer(`{"id":1,"status":"completed"}`))
+			mux.HandleFunc("GET /api/v3/queue", answer(test.queue))
+			mux.HandleFunc("GET /api/v3/movie/7", answer(test.movie))
+			mux.HandleFunc("GET /api/v3/release", func(w http.ResponseWriter, _ *http.Request) {
+				searched = true
+				io.WriteString(w, test.releases)
+			})
+			mux.HandleFunc("POST /api/v3/release", func(w http.ResponseWriter, _ *http.Request) {
+				if !searched {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				grabbed = true
+			})
+			radarr := httptest.NewServer(mux)
+			defer radarr.Close()
+			var agreed []servarr.Release
+			if err := json.Unmarshal([]byte(offered), &agreed); err != nil {
+				t.Fatal(err)
+			}
+			running, problems := grabAll(t.Context(), films{servarr.NewRadarr(radarr.URL, "key")},
+				title{id: 7}, []offer{{agreed[0], []int{0}}})
+			if grabbed != test.starts || (len(running) == 1) != test.starts {
+				t.Errorf("got grabbed %v, running %v, problems %q", grabbed, running, problems)
+			}
+		})
 	}
 }
 
