@@ -8,7 +8,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 type subtitlesInput struct {
@@ -75,7 +75,7 @@ func (s *server) changeSubtitles(ctx context.Context, in subtitlesInput) (subtit
 	if imported {
 		out.Next = "Tell the user all the languages. Bazarr looks for the missing ones now, which " +
 			"takes some minutes, and again every 12 hours. Files that are there stay."
-		if err := systemd.Run(ctx, "start", "--no-block", "mazu-bazarr-check.service"); err != nil {
+		if err := supervisor.Check(ctx, "bazarr"); err != nil {
 			out.Next = "Tell the user all the languages. They are saved, but Bazarr did not start to " +
 				"look for them; it does with the next download."
 		}

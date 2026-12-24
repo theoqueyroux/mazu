@@ -60,6 +60,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 | `internal/manage` | every operation: install, update, uninstall, access, hold, run, indexer, get |
 | `internal/mcp` | the MCP server, and `mazu get`, which makes the same requests |
 | `internal/stack` | the services; `files/` has the Compose file, images and unit templates |
+| `internal/supervisor` | starts, holds, schedules and stops services; the rest of mazu asks here |
 | `internal/systemd`, `docker`, `host` | the machine: units, the rootless daemon, requirements |
 | `internal/servarr` | Sonarr, Radarr and Prowlarr |
 | `internal/jellyfin`, `qbittorrent`, `bazarr` | the other services |

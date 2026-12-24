@@ -1,4 +1,4 @@
-package manage
+package supervisor
 
 import (
 	"os"
@@ -12,7 +12,12 @@ import (
 // A check that runs asks for its service again as it ends, which cancels the first stop and starts
 // a socket. The systemctl here is a fake, so that no unit of whoever runs the test changes.
 func TestDownStopsWhatAsksForItsServiceAgain(t *testing.T) {
-	units, programs := t.TempDir(), t.TempDir()
+	home, programs := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	units := filepath.Join(home, ".config/systemd/user")
+	if err := os.MkdirAll(units, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	socket := stack.ByName("flaresolverr").Socket()
 	for _, unit := range []string{stack.DockerUnit, socket} {
 		if err := os.WriteFile(filepath.Join(units, unit), nil, 0o600); err != nil {
@@ -27,8 +32,7 @@ func TestDownStopsWhatAsksForItsServiceAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", programs+":"+os.Getenv("PATH"))
-	m := &Manager{paths: paths{units: units}}
-	if err := m.down(t.Context()); err != nil {
+	if err := Down(t.Context()); err != nil {
 		t.Error(err)
 	}
 	calls, err := os.ReadFile(log)

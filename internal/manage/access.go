@@ -8,7 +8,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/config"
 	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
 
@@ -282,10 +282,10 @@ func (m *Manager) setLANAddress(
 	if err != nil {
 		return false, err
 	}
-	jellyfin := stack.ByName("jellyfin")
+	const jellyfin = "jellyfin"
 	if configuration.LANAddress == address && !cutOff {
 		// An earlier change may still wait.
-		if stale, err := m.hasStaleSocket(ctx, jellyfin); err != nil || !stale {
+		if stale, err := supervisor.StaleListener(ctx, jellyfin); err != nil || !stale {
 			return false, err
 		}
 	}
@@ -293,18 +293,15 @@ func (m *Manager) setLANAddress(
 	if err := m.writeFiles(ctx, configuration); err != nil {
 		return false, err
 	}
-	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
-		return false, err
-	}
 	if !cutOff {
-		state, err := proxyActivity(ctx, "jellyfin")
+		state, err := proxyActivity(ctx, jellyfin)
 		if err != nil {
 			return false, err
 		}
 		waits = !state.MayStop()
 	}
 	if !waits {
-		if err := systemd.Run(ctx, "try-restart", jellyfin.Socket()); err != nil {
+		if err := supervisor.Relisten(ctx, jellyfin); err != nil {
 			return false, err
 		}
 	}

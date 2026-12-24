@@ -4,14 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/theoqueyroux/mazu/internal/docker"
 	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 // refresh stops the services that still run or listen as an earlier version of the files
@@ -26,22 +23,22 @@ func (m *Manager) refresh(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		staleSocket, err := m.hasStaleSocket(ctx, s)
+		staleListener, err := supervisor.StaleListener(ctx, s.Name)
 		if err != nil {
 			return err
 		}
-		if !staleContainer && !staleSocket {
+		if !staleContainer && !staleListener {
 			continue
 		}
 		err = m.whileStopped(ctx, clients, s.Name, func() error {
-			if !staleSocket {
+			if !staleListener {
 				return nil
 			}
-			return systemd.Run(ctx, "restart", s.Socket())
+			return supervisor.Relisten(ctx, s.Name)
 		})
 		if errors.Is(err, errBusy) {
 			fmt.Fprintf(m.out, "%s keeps running as it was: %v\n", s.Name, err)
-			if staleSocket {
+			if staleListener {
 				fmt.Fprintln(m.out, "Run `mazu install` again later to finish its change.")
 			}
 			continue
@@ -65,19 +62,4 @@ func (m *Manager) hasStaleContainer(ctx context.Context, service string) (bool, 
 		return false, err
 	}
 	return strings.TrimSpace(output) != service+" "+containers[0].ConfigHash(), nil
-}
-
-// hasStaleSocket reports whether the socket has listened since before its file changed.
-func (m *Manager) hasStaleSocket(ctx context.Context, service stack.Service) (bool, error) {
-	units, err := systemd.Show(ctx, service.Socket())
-	if err != nil || units[0].ActiveState != "active" {
-		return false, err
-	}
-	file, err := os.Stat(filepath.Join(m.paths.units, service.Socket()))
-	if err != nil {
-		return false, err
-	}
-	// systemd rounds down to the second as well.
-	changed := file.ModTime().Truncate(time.Second)
-	return changed.After(units[0].ActiveSince), nil
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 // Manager runs mazu's operations for the current user.
@@ -88,22 +88,11 @@ func (m *Manager) up(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// A failed socket would stay closed.
-	if err := clearFailures(ctx); err != nil {
+	// A failed listener would stay closed.
+	if err := supervisor.ClearFailures(ctx); err != nil {
 		return err
 	}
-	units, err := m.wakers()
-	if err != nil {
-		return err
-	}
-	if err := systemd.Run(ctx, append([]string{"enable"}, units...)...); err != nil {
-		return err
-	}
-	if !m.reportMedia(configuration) {
-		// The sockets left out cannot start now; systemd opens them with the media disk.
-		units = slices.DeleteFunc(units, isMediaSocket)
-	}
-	return systemd.Run(ctx, append([]string{"start"}, units...)...)
+	return supervisor.Up(ctx, m.reportMedia(configuration))
 }
 
 // Down stops every service and stops listening, also after a reboot.
@@ -113,45 +102,7 @@ func (m *Manager) Down(ctx context.Context) error {
 		return err
 	}
 	defer lock.Close()
-	return m.down(ctx)
-}
-
-func (m *Manager) down(ctx context.Context) error {
-	if !m.hasUnit(stack.DockerUnit) {
-		return nil // Nothing is installed that could run.
-	}
-	err := m.stopListening(ctx)
-	err = errors.Join(err, untilStopped(func() error {
-		return systemd.Run(ctx, "stop", stack.DockerUnit)
-	}))
-	// What asked for a service meanwhile started a socket again, and one that was about to sleep
-	// may have made a timer.
-	return errors.Join(err, m.stopListening(ctx))
-}
-
-func (m *Manager) stopListening(ctx context.Context) error {
-	wakers, err := m.wakers()
-	if err != nil {
-		return err
-	}
-	// An interrupted install wrote only some.
-	units := slices.DeleteFunc(wakers, func(unit string) bool { return !m.hasUnit(unit) })
-	if len(units) == 0 {
-		return nil
-	}
-	return systemd.Run(ctx, append([]string{"disable", "--now"}, units...)...)
-}
-
-// wakers lists every unit that can wake a service, now or at boot.
-func (m *Manager) wakers() ([]string, error) {
-	timers, err := m.timers()
-	return slices.Concat([]string{stack.SettleUnit}, stack.Sockets(), timers), err
-}
-
-func isMediaSocket(unit string) bool {
-	return slices.ContainsFunc(stack.Services, func(s stack.Service) bool {
-		return s.NeedsMedia && s.Socket() == unit
-	})
+	return supervisor.Down(ctx)
 }
 
 // reportMedia tells the user when the media disk is missing and returns whether it is there.
@@ -163,60 +114,21 @@ func (m *Manager) reportMedia(configuration config.Config) bool {
 	return err == nil
 }
 
-// clearFailures also resets how often the units started lately.
-func clearFailures(ctx context.Context) error {
-	return systemd.Run(ctx, "reset-failed", "mazu-*")
-}
-
-// whileHolding runs step while units are kept active. A command of the user starts them even
-// after failures or many starts, which systemd would refuse.
-func (m *Manager) whileHolding(ctx context.Context, step func() error, units ...string) error {
-	if err := clearFailures(ctx); err != nil {
-		return err
-	}
-	release, err := systemd.Hold(ctx, units...)
-	if err != nil {
-		return err
-	}
-	return errors.Join(step(), release())
-}
-
 // whileAwake runs step while services are up, and lets each sleep once it is idle: a download from
-// before may go on as they wake.
+// before may go on as they wake. A command of the user starts them even after failures.
 func (m *Manager) whileAwake(ctx context.Context, step func() error, services ...string) error {
-	units := make([]string, len(services))
-	for i, service := range services {
-		units[i] = stack.ByName(service).Unit()
+	if err := supervisor.ClearFailures(ctx); err != nil {
+		return err
 	}
-	return m.whileHolding(ctx, func() error {
-		failures := []error{step()}
-		for i, service := range services {
-			failures = append(failures, systemd.HandOver(
-				context.WithoutCancel(ctx), units[i], stack.ByName(service).HoldUnit()))
-		}
-		return errors.Join(failures...)
-	}, units...)
-}
-
-// ReleaseDocker stops the daemon unless it runs containers mazu did not create.
-// It leaves the daemon alone when that cannot be determined.
-func (m *Manager) ReleaseDocker(ctx context.Context) error {
-	foreign, err := docker.NewClient().ForeignContainers(ctx, stack.Project)
+	release, err := supervisor.Hold(ctx, services...)
 	if err != nil {
-		return fmt.Errorf("leave Docker running: %w", err)
-	}
-	if len(foreign) > 0 {
-		names := strings.Join(foreign, " ")
-		_, err := fmt.Fprintln(m.out, "Docker keeps running for other containers:", names)
 		return err
 	}
-	// Docker's unit allows few starts per minute, which on-demand use would exhaust.
-	if err := systemd.Run(ctx, "reset-failed", "docker.service"); err != nil {
-		return err
+	failures := []error{step()}
+	for _, service := range services {
+		failures = append(failures, supervisor.HandOver(context.WithoutCancel(ctx), service))
 	}
-	// Waiting here would deadlock: systemd stops docker.service after the caller's unit.
-	// It fails if a service asked for the daemon meanwhile, whose start it would cancel.
-	return systemd.Run(ctx, "stop", "--no-block", "--job-mode=fail", "docker.service")
+	return errors.Join(errors.Join(failures...), release())
 }
 
 // overview is every service and the address on the tailnet of each port that is published there.
@@ -226,16 +138,16 @@ type overview struct {
 	tailnetProblem error // Why the addresses there are unknown.
 }
 
-// look asks systemd and Tailscale at once about every service, without waking any of them.
+// look asks the supervisor and Tailscale at once about every service, without waking any of them.
 func look(ctx context.Context, configuration config.Config) (seen overview, err error) {
-	names := make([]string, 0, 2*len(stack.Services))
-	for _, s := range stack.Services {
-		names = append(names, s.Socket(), s.Unit())
+	names := make([]string, len(stack.Services))
+	for i, s := range stack.Services {
+		names[i] = s.Name
 	}
-	var units []systemd.Unit
+	var states []supervisor.State
 	if err := parallel(
 		func() (err error) {
-			units, err = systemd.Show(ctx, names...)
+			states, err = supervisor.Show(ctx, names...)
 			return err
 		},
 		func() error {
@@ -248,7 +160,7 @@ func look(ctx context.Context, configuration config.Config) (seen overview, err 
 	seen.services = make([]mcp.Service, len(stack.Services))
 	for i, s := range stack.Services {
 		seen.services[i] = mcp.Service{
-			Name: s.Name, State: stateOf(units[2*i], units[2*i+1]),
+			Name: s.Name, State: string(states[i]),
 			Addresses: addresses(configuration, s, seen.tailnet),
 		}
 	}

@@ -7,8 +7,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/activity"
 	"github.com/theoqueyroux/mazu/internal/solver"
-	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 const tagInterval = 10 * time.Second
@@ -46,15 +45,14 @@ func (m *Manager) tagIndexers(ctx context.Context) {
 	}
 }
 
-// proxyActivity tells whether a service has connections, or had some minutes ago. For FlareSolverr
-// that is its gate, which runs exactly while it is in use.
+// proxyActivity tells whether a service has connections, or had some minutes ago.
 func proxyActivity(ctx context.Context, service string) (activity.State, error) {
-	units, err := systemd.Show(ctx, stack.ByName(service).Proxy())
+	used, err := supervisor.InUse(ctx, service)
 	if err != nil {
 		return activity.Unknown, err
 	}
-	if units[0].ActiveState == "inactive" || units[0].ActiveState == "failed" {
-		return activity.Idle, nil
+	if used {
+		return activity.Busy, nil
 	}
-	return activity.Busy, nil
+	return activity.Idle, nil
 }

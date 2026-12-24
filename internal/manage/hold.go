@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 const holdInterval = 5 * time.Second
 
-// Hold returns once service is idle, which lets systemd stop it. Anything else, including
+// Hold returns once service is idle, which lets the supervisor stop it. Anything else, including
 // a failed check, counts as busy.
 func (m *Manager) Hold(ctx context.Context, service string) error {
 	for {
@@ -80,8 +80,7 @@ func (c clients) holdBusyNeeds(ctx context.Context, service string) error {
 		if state, err := c.activity(ctx, need); err == nil && state.MayStop() {
 			continue
 		}
-		hold := stack.ByName(need).HoldUnit()
-		if err := systemd.Run(ctx, "start", "--no-block", hold); err != nil {
+		if err := supervisor.KeepWhileBusy(ctx, need); err != nil {
 			return err
 		}
 	}

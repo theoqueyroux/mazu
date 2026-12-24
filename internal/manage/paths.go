@@ -5,16 +5,13 @@ import (
 	"path/filepath"
 )
 
-// paths locates everything mazu writes. The systemd user manager does not see the
+// paths locates what mazu writes. Neither systemd nor launchd sees the
 // XDG variables of a login shell, so these are the defaults rather than their values.
 type paths struct {
 	binary string
 	data   string
-	units  string
 	// mounts is the file that describes the downloads mount to Docker.
 	mounts string
-	// stamps is where systemd notes when a persistent timer last ran.
-	stamps string
 }
 
 func newPaths() (paths, error) {
@@ -25,9 +22,7 @@ func newPaths() (paths, error) {
 	return paths{
 		binary: filepath.Join(home, ".local/bin/mazu"),
 		data:   filepath.Join(home, ".local/share/mazu"),
-		units:  filepath.Join(home, ".config/systemd/user"),
 		mounts: filepath.Join(home, ".config/cdi/mazu.json"),
-		stamps: filepath.Join(home, ".local/share/systemd/timers"),
 	}, nil
 }
 

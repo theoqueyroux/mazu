@@ -17,6 +17,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/docker"
 	"github.com/theoqueyroux/mazu/internal/files"
 	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 const (
@@ -126,7 +127,7 @@ func archiveConfig(ctx context.Context, service stack.Service, path string) erro
 	}
 	if err := checkComplete(archive); err != nil {
 		return fmt.Errorf("copy from Docker: %w; to see why, run:\n"+
-			"  journalctl --user --unit docker.service", err)
+			"  %s", err, supervisor.DockerLogCommand)
 	}
 	return archive.Sync()
 }

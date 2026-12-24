@@ -15,7 +15,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/image"
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 // startTimeout is in seconds. A service that takes longer than the start period of its health
@@ -81,7 +81,7 @@ func (m *Manager) undoInterrupted(ctx context.Context) error {
 		return err
 	}
 	// Failed starts of the unproven version count against the next ones.
-	if err := clearFailures(ctx); err != nil {
+	if err := supervisor.ClearFailures(ctx); err != nil {
 		return err
 	}
 	return m.whileHoldingDocker(ctx, func() error {
@@ -115,11 +115,7 @@ func (m *Manager) undo(ctx context.Context) error {
 // it, because undoing an update takes the daemon.
 func (m *Manager) whileHoldingDocker(ctx context.Context, step func() error) error {
 	ctx = context.WithoutCancel(ctx)
-	release, err := systemd.Hold(ctx, stack.DockerUnit)
-	if err != nil {
-		// A daemon that is about to stop can take the hold with it.
-		release, err = systemd.Hold(ctx, stack.DockerUnit)
-	}
+	release, err := supervisor.HoldDocker(ctx)
 	if err != nil {
 		return err
 	}

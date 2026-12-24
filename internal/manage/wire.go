@@ -14,7 +14,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 // startServices gives qBittorrent and Jellyfin their login before anyone can reach them, and keeps
@@ -23,7 +23,7 @@ import (
 func (m *Manager) startServices(
 	ctx context.Context, configuration config.Config,
 ) (release func() error, err error) {
-	if err := clearFailures(ctx); err != nil {
+	if err := supervisor.ClearFailures(ctx); err != nil {
 		return nil, err
 	}
 	none := func() error { return nil }
@@ -34,7 +34,7 @@ func (m *Manager) startServices(
 			if err := m.setUpJellyfin(ctx, configuration); err != nil {
 				return err
 			}
-			held, err := systemd.Hold(ctx, stack.ByName("jellyfin").Unit())
+			held, err := supervisor.Hold(ctx, "jellyfin")
 			if err == nil {
 				releaseJellyfin = held
 			}
@@ -44,7 +44,7 @@ func (m *Manager) startServices(
 			if err := m.seedQBittorrent(ctx, configuration); err != nil {
 				return err
 			}
-			held, err := systemd.Hold(ctx, otherUnits()...)
+			held, err := supervisor.Hold(ctx, otherServices()...)
 			if err == nil {
 				releaseOthers = held
 			}

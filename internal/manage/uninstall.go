@@ -4,11 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"maps"
 	"os"
-	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/theoqueyroux/mazu/internal/config"
@@ -16,7 +12,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/files"
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 // Uninstall removes everything mazu made and, only with videos, every download and video. The
@@ -101,55 +97,21 @@ func (m *Manager) confirmUninstall(
 }
 
 func (m *Manager) removeServices(ctx context.Context) error {
-	units, err := m.ownUnits()
-	if err != nil {
+	if err := supervisor.Down(ctx); err != nil {
 		return err
 	}
-	// An interrupted install or uninstall can leave Docker's data without the units.
-	holder := "docker.service"
-	if slices.Contains(units, stack.DockerUnit) {
-		holder = stack.DockerUnit
-		if err := m.down(ctx); err != nil {
-			return err
-		}
+	if err := supervisor.ClearFailures(ctx); err != nil {
+		return err
 	}
-	if err := m.whileHolding(ctx, func() error {
+	if err := m.whileHoldingDocker(ctx, func() error {
 		return m.removeDockerData(ctx)
-	}, holder); err != nil {
+	}); err != nil {
 		return err
 	}
-	// Its stop runs the binary, so that must not be gone yet.
-	if holder == stack.DockerUnit {
-		if err := systemd.Run(ctx, "stop", holder); err != nil {
-			return err
-		}
-	}
-	owned := []string{m.paths.mounts, m.paths.binary}
-	for _, unit := range units {
-		owned = append(owned, filepath.Join(m.paths.units, unit))
-	}
-	for _, service := range stack.Services {
-		owned = append(owned, filepath.Join(m.paths.stamps, "stamp-"+checkTimer(service.Name)))
-	}
-	if err := files.Remove(owned...); err != nil {
+	if err := supervisor.Uninstall(ctx); err != nil {
 		return err
 	}
-	return systemd.Run(ctx, "daemon-reload")
-}
-
-// ownUnits lists the units mazu made that exist, and no other with a similar name.
-func (m *Manager) ownUnits() ([]string, error) {
-	units, err := stack.Units(stack.Host{})
-	if err != nil {
-		return nil, err
-	}
-	timers, err := m.timers()
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(slices.AppendSeq(timers, maps.Keys(units)), func(unit string) bool {
-		return !m.hasUnit(unit)
-	}), nil
+	return files.Remove(m.paths.mounts, m.paths.binary)
 }
 
 // removeDockerData finds what Compose made by its label, which needs no Compose file.
@@ -189,9 +151,4 @@ func (m *Manager) removeImages(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-func (m *Manager) hasUnit(unit string) bool {
-	_, err := os.Lstat(filepath.Join(m.paths.units, unit))
-	return !errors.Is(err, fs.ErrNotExist)
 }

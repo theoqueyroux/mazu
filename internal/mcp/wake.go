@@ -6,8 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 const stateRunning = "running"
@@ -56,8 +55,7 @@ func (k *keeper) close() {
 func sleepWhenIdle(service string, release func() error) {
 	ctx, cancel := context.WithTimeout(context.Background(), handoverTimeout)
 	defer cancel()
-	awake := stack.ByName(service)
-	systemd.HandOver(ctx, awake.Unit(), awake.HoldUnit()) // If it fails, there is nobody to tell.
+	supervisor.HandOver(ctx, service) // If it fails, there is nobody to tell.
 	release()
 }
 
@@ -69,11 +67,11 @@ func (s *server) wake(ctx context.Context, service string) (done func(), err err
 	// The hold outlives the call, but ends with it as long as the service is not up.
 	lifetime, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	keep := context.AfterFunc(ctx, cancel)
-	release, err := systemd.Hold(lifetime, stack.ByName(service).Unit())
+	release, err := supervisor.Hold(lifetime, service)
 	if err != nil {
 		cancel()
 		return nil, problem(fmt.Sprintf("%s did not start; to see why, run on the server: "+
-			"journalctl --user --since -5min", service))
+			"%s", service, supervisor.LogCommand))
 	}
 	keep()
 	letGo := func() error {
@@ -113,22 +111,20 @@ func (s *server) checkListening(ctx context.Context, service string) error {
 		return problem("the media disk is not mounted, so nothing can be downloaded; mount it " +
 			"on the server, where `mazu status` shows the command")
 	}
-	awake := stack.ByName(service)
-	units, err := systemd.Show(ctx, awake.Socket(), awake.Unit())
+	states, err := supervisor.Show(ctx, service)
 	if err != nil {
 		return err
 	}
-	if units[0].ActiveState == "inactive" && units[1].ActiveState == "inactive" {
+	if states[0] == supervisor.Off {
 		return problem(service + " is turned off; run `mazu up` on the server")
 	}
 	return nil
 }
 
-// keepUntilImported hands the service to its hold unit, which outlives this process. It
-// restarts the unit, because a running one may have just decided to stop.
+// keepUntilImported lets the service sleep only once it is idle, also when this process has ended.
 // It has its own time limit, because starting the download may have used up all of ctx.
 func keepUntilImported(ctx context.Context, service string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handoverTimeout)
 	defer cancel()
-	return systemd.Run(ctx, "restart", stack.ByName(service).HoldUnit())
+	return supervisor.KeepAgain(ctx, service)
 }

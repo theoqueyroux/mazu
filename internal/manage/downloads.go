@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/theoqueyroux/mazu/internal/activity"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 // importer is Sonarr or Radarr, which find downloads and move them into the library.
@@ -68,5 +68,5 @@ func (c clients) startSubtitleSearch(ctx context.Context, service string) error 
 	if imported, err := importer.HasImported(ctx); err != nil || !imported {
 		return err
 	}
-	return systemd.Run(ctx, "start", "--no-block", "mazu-bazarr-check.service")
+	return supervisor.Check(ctx, "bazarr")
 }

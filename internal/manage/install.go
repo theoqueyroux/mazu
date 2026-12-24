@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -15,7 +14,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/stack"
-	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
 
@@ -72,9 +71,6 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	if err := m.writeFiles(ctx, configuration); err != nil {
-		return err
-	}
-	if err := systemd.Run(ctx, "daemon-reload"); err != nil {
 		return err
 	}
 	if err := m.undoInterrupted(ctx); err != nil {
@@ -271,15 +267,15 @@ func (m *Manager) applyChanges(ctx context.Context) error {
 	return m.refresh(ctx)
 }
 
-// otherUnits leaves out Jellyfin and what wakes for another service only.
-func otherUnits() []string {
-	var units []string
+// otherServices leaves out Jellyfin and what wakes for another service only.
+func otherServices() []string {
+	var services []string
 	for _, s := range stack.Services {
 		if s.Client == "" && s.Name != "jellyfin" {
-			units = append(units, s.Unit())
+			services = append(services, s.Name)
 		}
 	}
-	return units
+	return services
 }
 
 // configure saves the configuration, which it creates on the first install. Later it returns the
@@ -347,7 +343,7 @@ func (m *Manager) checkDisk(
 		return "", err
 	}
 	// Running containers still have the directories that are gone.
-	if err := m.down(ctx); err != nil {
+	if err := supervisor.Down(ctx); err != nil {
 		return "", err
 	}
 	return place.Location, media.CheckDisk(saved.Media, saved.MediaID)
@@ -530,16 +526,13 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 	if err := files.Write(m.paths.mounts, mounts, 0o644); err != nil {
 		return err
 	}
-	units, err := m.units(ctx, configuration)
-	if err != nil {
-		return err
-	}
-	for name, content := range units {
-		if err := files.Write(filepath.Join(m.paths.units, name), content, 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
+	return supervisor.Install(ctx, supervisor.Setup{
+		Binary:        m.paths.binary,
+		Compose:       m.composeArgs(),
+		Media:         configuration.Media,
+		WakeDirectory: m.paths.wake(),
+		LANAddress:    configuration.LANAddress,
+	})
 }
 
 // createWakeDirectory lets the users of containers in, whatever the umask of the shell is.
@@ -560,34 +553,4 @@ func (m *Manager) installBinary() error {
 		return err
 	}
 	return files.Write(m.paths.binary, content, 0o755)
-}
-
-func (m *Manager) units(
-	ctx context.Context, configuration config.Config,
-) (map[string][]byte, error) {
-	proxy, err := host.SocketProxy()
-	if err != nil {
-		return nil, err
-	}
-	dockerCommand, err := exec.LookPath("docker")
-	if err != nil {
-		return nil, err
-	}
-	point, err := media.MountPoint(configuration.Media)
-	if err != nil {
-		return nil, err
-	}
-	mount, err := systemd.MountUnit(ctx, point)
-	if err != nil {
-		return nil, err
-	}
-	compose := append([]string{dockerCommand}, m.composeArgs()...)
-	return stack.Units(stack.Host{
-		Binary:        m.paths.binary,
-		Compose:       strings.Join(compose, " "),
-		SocketProxy:   proxy,
-		MediaMount:    mount,
-		WakeDirectory: m.paths.wake(),
-		LANAddress:    configuration.LANAddress,
-	})
 }
