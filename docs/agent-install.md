@@ -1,6 +1,6 @@
 # Installing mazu with an AI agent
 
-You are the agent. The goal is a working mazu on the Linux machine that will hold the videos,
+You are the agent. The goal is a working mazu on the machine that will hold the videos,
 connected to the user's assistant over MCP. Run the commands there, as the user's own account.
 
 ## Rules
@@ -23,7 +23,8 @@ df -hT -x tmpfs -x devtmpfs
 If the first line prints a folder, mazu is installed and keeps its videos there. Then skip step 2
 and run step 3 with that folder, which repairs or upgrades mazu and keeps every choice.
 
-Do not check the other requirements, because the install does so before it changes anything.
+That machine has to run Linux, the only system that mazu supports so far. Do not check the other
+requirements, because the install does so before it changes anything.
 
 ## 2. Ask once
 
