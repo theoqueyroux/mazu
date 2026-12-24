@@ -29,6 +29,24 @@ func (a *app) tag(ctx context.Context, label string) (int, error) {
 	return created.ID, err
 }
 
+// Tag returns the tag of a title that starts with prefix, or nothing.
+func (l *library) Tag(ctx context.Context, titleID int, prefix string) (string, error) {
+	var tags []tag
+	if err := l.api.Get(ctx, "/tag", &tags); err != nil {
+		return "", err
+	}
+	var title struct{ Tags []int }
+	if err := l.api.Get(ctx, l.titles+"/"+strconv.Itoa(titleID), &title); err != nil {
+		return "", err
+	}
+	for _, candidate := range tags {
+		if strings.HasPrefix(candidate.Label, prefix) && slices.Contains(title.Tags, candidate.ID) {
+			return candidate.Label, nil
+		}
+	}
+	return "", nil
+}
+
 // SetTag gives a title the tag in place of any other that starts with prefix.
 func (l *library) SetTag(ctx context.Context, titleID int, prefix, label string) error {
 	id, err := l.tag(ctx, label)

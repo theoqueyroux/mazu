@@ -103,18 +103,32 @@ func (p proposal) usual() (quality, string) {
 	return spoken[0], p.first.Audio
 }
 
-func subtitles() []string {
-	all := []string{usualSubtitles}
-	for _, language := range bazarr.Languages {
-		all = append(all, language.Name)
+func languageNames(languages bazarr.Set) []string {
+	names := make([]string, len(languages))
+	for i, language := range languages {
+		names[i] = language.Name
 	}
-	return all
+	return names
+}
+
+// namedSubtitles writes one or several languages in the words of mazu, or returns nothing if it
+// does not know one.
+func namedSubtitles(text string) string {
+	if strings.EqualFold(text, usualSubtitles) {
+		return usualSubtitles
+	}
+	return bazarr.Parse(text).String()
+}
+
+func unknownSubtitles(before string) error {
+	return problem("subtitles can be " + before + "one or several of these, such as \"English, " +
+		"French\": " + strings.Join(languageNames(bazarr.Languages), ", "))
 }
 
 // said refuses what no title could have, so that the client corrects it without the user.
 func (in downloadInput) said() (servarr.Choice, error) {
 	said := servarr.Choice{
-		Audio: as([]string{anyAudio}, in.Audio), Subtitles: as(subtitles(), in.Subtitles),
+		Audio: as([]string{anyAudio}, in.Audio), Subtitles: namedSubtitles(in.Subtitles),
 	}
 	if in.Quality != "" {
 		resolution, ok := servarr.ParseResolution(in.Quality)
@@ -123,9 +137,8 @@ func (in downloadInput) said() (servarr.Choice, error) {
 		}
 		said.Resolution = resolution
 	}
-	if known := subtitles(); in.Subtitles != "" && !slices.Contains(known, said.Subtitles) {
-		return said, problem("subtitles can be: " + strings.Join(known, ", ") +
-			"; leave it out to be asked")
+	if in.Subtitles != "" && said.Subtitles == "" {
+		return said, unknownSubtitles(usualSubtitles + ", or ")
 	}
 	return said, nil
 }
@@ -150,9 +163,10 @@ func (p proposal) taken(answer choice) servarr.Choice {
 func (p proposal) complete(answer choice) choice {
 	quality, audio := p.usual()
 	return choice{
-		Quality:   cmp.Or(p.named(answer.Quality, "").name, answer.Quality, quality.name),
-		Audio:     cmp.Or(as(p.audio(), answer.Audio), audio),
-		Subtitles: cmp.Or(as(subtitles(), answer.Subtitles), p.first.Subtitles, usualSubtitles),
+		Quality: cmp.Or(p.named(answer.Quality, "").name, answer.Quality, quality.name),
+		Audio:   cmp.Or(as(p.audio(), answer.Audio), audio),
+		Subtitles: cmp.Or(namedSubtitles(answer.Subtitles), answer.Subtitles, p.first.Subtitles,
+			usualSubtitles),
 	}
 }
 
@@ -303,7 +317,7 @@ func (o offer) speaks(audio string) bool {
 }
 
 // pick returns what the user chose to download, and the subtitles for it, if any.
-func (p proposal) pick(c choice) ([]offer, *bazarr.Language, error) {
+func (p proposal) pick(c choice) ([]offer, bazarr.Set, error) {
 	c = p.complete(c)
 	wanted := p.named(c.Quality, "")
 	if wanted.name == "" {
@@ -317,19 +331,11 @@ func (p proposal) pick(c choice) ([]offer, *bazarr.Language, error) {
 		return nil, nil, problem("no release has this audio, so nothing was started. There is: " +
 			strings.Join(known, ", ") + ". Ask the user, then call download again.")
 	}
-	if known := subtitles(); !slices.Contains(known, c.Subtitles) {
-		return nil, nil, problem("nothing was started; subtitles can be: " + strings.Join(known, ", "))
+	if namedSubtitles(c.Subtitles) == "" {
+		return nil, nil, unknownSubtitles(usualSubtitles + ", or ")
 	}
 	chosen, err := p.pickOffers(wanted, audioName(c.Audio))
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, language := range bazarr.Languages {
-		if language.Name == c.Subtitles {
-			return chosen, &language, nil
-		}
-	}
-	return chosen, nil, nil
+	return chosen, bazarr.Parse(c.Subtitles), err
 }
 
 // pickOffers does not replace the quality that the user chose with another to get the audio.

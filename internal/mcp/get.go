@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/theoqueyroux/mazu/internal/bazarr"
 )
 
 // Order is a request from the terminal. What the user did not say is empty.
@@ -236,15 +238,32 @@ func (p proposal) confirm(ctx context.Context, out io.Writer, choose Chooser) (c
 			picked, err = choose(ctx, "Audio, guessed from the names of the releases:", audio)
 			answer.Audio = audio[picked]
 		case 3:
-			picked, err = choose(ctx, "Subtitles, looked for once the video is in the library:",
-				subtitles())
-			answer.Subtitles = subtitles()[picked]
+			answer.Subtitles, err = chooseSubtitles(ctx, choose)
 		default:
 			err = problem("nothing was started")
 		}
 		if err != nil {
 			return choice{}, err
 		}
+	}
+}
+
+// chooseSubtitles takes one language after the other, until the user wants no more.
+func chooseSubtitles(ctx context.Context, choose Chooser) (string, error) {
+	picked, err := choose(ctx, "Subtitles, looked for once the video is in the library:",
+		append([]string{usualSubtitles}, languageNames(bazarr.Languages)...))
+	if err != nil || picked == 0 {
+		return usualSubtitles, err
+	}
+	chosen := bazarr.Set(bazarr.Languages[picked-1 : picked])
+	for {
+		others := bazarr.Set(bazarr.Languages).Without(chosen)
+		picked, err := choose(ctx, "Subtitles: "+chosen.String()+". Another language too?",
+			append([]string{"No"}, languageNames(others)...))
+		if err != nil || picked == 0 {
+			return chosen.String(), err
+		}
+		chosen = chosen.With(others[picked-1 : picked])
 	}
 }
 

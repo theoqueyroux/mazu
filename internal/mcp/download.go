@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
@@ -31,7 +30,7 @@ type downloadInput struct {
 
 	Quality   string        `json:"quality,omitempty" jsonschema:"720p, 1080p or 4K, if they said it"`
 	Audio     string        `json:"audio,omitempty" jsonschema:"English name of a language, or Any"`
-	Subtitles string        `json:"subtitles,omitempty" jsonschema:"the same, or As set in Bazarr"`
+	Subtitles string        `json:"subtitles,omitempty" jsonschema:"languages, or As set in Bazarr"`
 	Confirm   *confirmation `json:"confirm,omitempty" jsonschema:"only after the user answered"`
 }
 
@@ -44,7 +43,7 @@ type confirmation struct {
 
 	Quality   string `json:"quality,omitempty" jsonschema:"only if they asked for another"`
 	Audio     string `json:"audio,omitempty" jsonschema:"only if they asked for another"`
-	Subtitles string `json:"subtitles,omitempty" jsonschema:"only if they asked for others"`
+	Subtitles string `json:"subtitles,omitempty" jsonschema:"all, only if they asked for others"`
 }
 
 type downloadState string
@@ -247,7 +246,7 @@ func (s *server) propose(
 		beyond: beyond, said: said, first: servarr.Choice{
 			Resolution: cmp.Or(said.Resolution, own), // Never that of another title.
 			Audio:      cmp.Or(said.Audio, last.Audio),
-			Subtitles:  cmp.Or(said.Subtitles, last.Subtitles),
+			Subtitles:  cmp.Or(said.Subtitles, namedSubtitles(last.Subtitles)),
 		},
 	}
 	s.proposals.Store(proposed.id, proposed)
@@ -440,8 +439,8 @@ func (s *server) start(
 			"episodes: "+err.Error())
 	}
 	if subtitles != nil {
-		if err := s.wantSubtitles(ctx, from, agreed, *subtitles); err != nil {
-			problems = append(problems, "the download runs, but the subtitle language was not "+
+		if err := s.wantSubtitles(ctx, from, agreed, subtitles); err != nil {
+			problems = append(problems, "the download runs, but the subtitle languages were not "+
 				"saved: "+err.Error())
 		}
 	}
@@ -473,35 +472,6 @@ func (s *server) keepQuality(
 	defer unlock()
 	if err := from.SetResolution(ctx, agreed.title.id, resolution); err != nil {
 		return failed(from.service(), "save the quality of the title", err)
-	}
-	return nil
-}
-
-// wantSubtitles marks the title with a tag that Bazarr follows once it is in the library.
-func (s *server) wantSubtitles(
-	ctx context.Context, from catalog, agreed proposal, language bazarr.Language,
-) error {
-	done, err := s.wake(ctx, "bazarr")
-	if err != nil {
-		return err
-	}
-	defer done()
-	unlockLanguages, err := s.Lock(ctx, "languages") // Offer rewrites the whole list.
-	if err != nil {
-		return failed("bazarr", "prepare the language", err)
-	}
-	err = s.Bazarr.Offer(ctx, language)
-	unlockLanguages()
-	if err != nil {
-		return failed("bazarr", "prepare the language", err)
-	}
-	unlock, err := s.lock(ctx, "title", agreed.wanted)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if err := from.SetTag(ctx, agreed.title.id, bazarr.TagPrefix, language.Tag()); err != nil {
-		return failed(from.service(), "mark the title", err)
 	}
 	return nil
 }

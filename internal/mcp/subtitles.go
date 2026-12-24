@@ -1,0 +1,141 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+
+	"github.com/theoqueyroux/mazu/internal/bazarr"
+	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/systemd"
+)
+
+type subtitlesInput struct {
+	Kind   kind   `json:"kind"`
+	ID     int    `json:"id" jsonschema:"id from search"`
+	Add    string `json:"add,omitempty" jsonschema:"languages, such as English, French"`
+	Remove string `json:"remove,omitempty" jsonschema:"the same"`
+}
+
+type subtitlesOutput struct {
+	Title     servarr.Untrusted `json:"untrusted_title"`
+	Year      int               `json:"year,omitempty"`
+	Languages string            `json:"languages" jsonschema:"all that the title has now"`
+	Next      string            `json:"next"`
+}
+
+// changeSubtitles adds languages to a title of the library or removes some. It asks nothing, as it
+// can be undone: no file is deleted. With neither, it only tells what the title has.
+func (s *server) changeSubtitles(ctx context.Context, in subtitlesInput) (subtitlesOutput, error) {
+	added, removed := bazarr.Parse(in.Add), bazarr.Parse(in.Remove)
+	if in.Add != "" && added == nil || in.Remove != "" && removed == nil {
+		return subtitlesOutput{}, unknownSubtitles("")
+	}
+	from := s.catalogs[in.Kind]
+	done, err := s.wakeEach(ctx, from.service(), "bazarr")
+	if err != nil {
+		return subtitlesOutput{}, err
+	}
+	defer done()
+	// A download in another conversation may set the languages of the same title.
+	unlock, err := s.lock(ctx, "title", target{kind: in.Kind, id: in.ID})
+	if err != nil {
+		return subtitlesOutput{}, err
+	}
+	defer unlock()
+	found, err := from.known(ctx, in.ID)
+	if errors.Is(err, servarr.ErrNoTitle) {
+		return subtitlesOutput{}, problem("this title is not in the library; search gives the id of " +
+			"what is, and download takes the subtitles for something new")
+	}
+	if err != nil {
+		return subtitlesOutput{}, failed(from.service(), "look for the title", err)
+	}
+	languages, imported, err := s.languages(ctx, from, found.id)
+	if err != nil {
+		return subtitlesOutput{}, err
+	}
+	out := subtitlesOutput{Title: found.name, Year: found.year}
+	if added == nil && removed == nil {
+		out.Languages, out.Next = languages.String(), "Tell the user. Nothing was changed."
+		return out, nil
+	}
+	languages = languages.With(added).Without(removed)
+	if len(languages) == 0 {
+		return subtitlesOutput{}, problem("nothing was changed, as no language would be left; add " +
+			"another one in the same call")
+	}
+	if err := s.setLanguages(ctx, from, found.id, languages); err != nil {
+		return subtitlesOutput{}, err
+	}
+	out.Languages = languages.String()
+	out.Next = "Tell the user all the languages. Bazarr looks for them once the video is in the " +
+		"library."
+	if imported {
+		out.Next = "Tell the user all the languages. Bazarr looks for the missing ones now, which " +
+			"takes some minutes, and again every 12 hours. Files that are there stay."
+		if err := systemd.Run(ctx, "start", "--no-block", "mazu-bazarr-check.service"); err != nil {
+			out.Next = "Tell the user all the languages. They are saved, but Bazarr did not start to " +
+				"look for them; it does with the next download."
+		}
+	}
+	return out, nil
+}
+
+// languages prefers the tag, which Bazarr only follows once it knows the title. It also tells
+// whether Bazarr does. Both services must be awake.
+func (s *server) languages(
+	ctx context.Context, from catalog, titleID int,
+) (languages bazarr.Set, known bool, err error) {
+	languages, known, err = s.Bazarr.Languages(ctx, from.subtitles(), titleID)
+	if err != nil {
+		return nil, false, failed("bazarr", "tell the languages of the title", err)
+	}
+	tag, err := from.Tag(ctx, titleID, bazarr.TagPrefix)
+	if err != nil {
+		return nil, false, failed(from.service(), "tell the languages of the title", err)
+	}
+	if tag != "" {
+		languages = bazarr.ParseTag(tag)
+	}
+	return languages, known, nil
+}
+
+// wantSubtitles sets the languages of a title that was just started.
+func (s *server) wantSubtitles(
+	ctx context.Context, from catalog, agreed proposal, languages bazarr.Set,
+) error {
+	done, err := s.wake(ctx, "bazarr")
+	if err != nil {
+		return err
+	}
+	defer done()
+	unlock, err := s.lock(ctx, "title", agreed.wanted)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return s.setLanguages(ctx, from, agreed.title.id, languages)
+}
+
+// setLanguages marks the title with a tag, which Bazarr follows once the title is in the library,
+// and tells Bazarr directly in case it is. The caller holds the lock of the title.
+func (s *server) setLanguages(
+	ctx context.Context, from catalog, titleID int, languages bazarr.Set,
+) error {
+	unlock, err := s.Lock(ctx, "languages") // Offer rewrites the whole list.
+	if err != nil {
+		return failed("bazarr", "prepare the languages", err)
+	}
+	profileID, err := s.Bazarr.Offer(ctx, languages)
+	unlock()
+	if err != nil {
+		return failed("bazarr", "prepare the languages", err)
+	}
+	if err := from.SetTag(ctx, titleID, bazarr.TagPrefix, languages.Tag()); err != nil {
+		return failed(from.service(), "mark the title", err)
+	}
+	if err := s.Bazarr.Assign(ctx, from.subtitles(), titleID, profileID); err != nil {
+		return failed("bazarr", "change the title", err)
+	}
+	return nil
+}

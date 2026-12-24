@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
@@ -61,8 +62,12 @@ type offer struct {
 // catalog is what the tools need from Radarr for films and from Sonarr for series.
 type catalog interface {
 	service() string
+	// subtitles is where Bazarr has these titles.
+	subtitles() bazarr.Library
 	// find returns up to maxMatches titles.
 	find(ctx context.Context, text string) ([]match, error)
+	// known returns a title of the library by the ID that search gives, or servarr.ErrNoTitle.
+	known(ctx context.Context, id int) (title, error)
 	// open adds the title to the library unless it is there.
 	open(ctx context.Context, wanted target) (title, error)
 	// offers lists what the indexers have for this title and no other, best first.
@@ -80,6 +85,8 @@ type catalog interface {
 	SetResolution(ctx context.Context, titleID, resolution int) error
 	// Forget takes a title out of the library and deletes no file.
 	Forget(ctx context.Context, titleID int) error
+	// Tag returns the tag that starts with prefix, or nothing.
+	Tag(ctx context.Context, titleID int, prefix string) (string, error)
 	SetTag(ctx context.Context, titleID int, prefix, label string) error
 	Indexers(ctx context.Context) (int, error)
 	Queue(ctx context.Context) ([]servarr.QueueItem, error)
@@ -95,6 +102,13 @@ const (
 type films struct{ *servarr.Radarr }
 
 func (films) service() string { return "radarr" }
+
+func (films) subtitles() bazarr.Library { return bazarr.Films }
+
+func (f films) known(ctx context.Context, id int) (title, error) {
+	movie, err := f.FindMovie(ctx, id)
+	return title{id: movie.ID, name: movie.Title, year: movie.Year}, err
+}
 
 func (f films) find(ctx context.Context, text string) ([]match, error) {
 	movies, err := f.Lookup(ctx, text)
@@ -194,6 +208,13 @@ func (f films) grab(ctx context.Context, wanted title, chosen offer) error {
 type shows struct{ *servarr.Sonarr }
 
 func (shows) service() string { return "sonarr" }
+
+func (shows) subtitles() bazarr.Library { return bazarr.Shows }
+
+func (s shows) known(ctx context.Context, id int) (title, error) {
+	show, err := s.FindSeries(ctx, id)
+	return title{id: show.ID, name: show.Title, year: show.Year}, err
+}
 
 func (s shows) find(ctx context.Context, text string) ([]match, error) {
 	found, err := s.Lookup(ctx, text)

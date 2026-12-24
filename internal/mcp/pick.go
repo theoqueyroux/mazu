@@ -215,7 +215,7 @@ func (s *server) askWhich(p pick) (downloadOutput, error) {
 	p.shown = servarr.Choice{
 		Resolution: cmp.Or(p.said.Resolution, own, servarr.DefaultResolution),
 		Audio:      cmp.Or(p.said.Audio, last.Audio, anyAudio),
-		Subtitles:  cmp.Or(p.said.Subtitles, last.Subtitles, usualSubtitles),
+		Subtitles:  cmp.Or(p.said.Subtitles, namedSubtitles(last.Subtitles), usualSubtitles),
 	}
 	id := rand.Text()
 	s.picks.Store(id, p)

@@ -30,7 +30,7 @@ const usage = `Usage: mazu <command>
   down       stop every service and stop listening
   status     show each service, its state and its address
   get        download a film or series: get "Arrival" [--quality 1080p]
-             [--audio <language>] [--subtitles <language>], and for a series
+             [--audio <language>] [--subtitles <languages>], and for a series
              [--season 1] [--episodes 1,2]. Asks before it starts.
   indexer    manage where to look for releases:
              search <text>, add <name>, list, test <name>, remove <name>
@@ -121,7 +121,8 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 	flags := flag.NewFlagSet("get", flag.ContinueOnError)
 	flags.StringVar(&order.Quality, "quality", "", "720p, 1080p or 4K")
 	flags.StringVar(&order.Audio, "audio", "", "English name of a language, or Any")
-	flags.StringVar(&order.Subtitles, "subtitles", "", "the same, or \"As set in Bazarr\"")
+	flags.StringVar(&order.Subtitles, "subtitles", "",
+		"such as \"English, French\", or \"As set in Bazarr\"")
 	flags.Func("season", "number of a season; 0 has the specials", func(text string) error {
 		number, err := strconv.Atoi(text)
 		order.Season = &number

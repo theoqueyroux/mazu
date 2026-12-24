@@ -50,7 +50,7 @@ codex mcp add mazu -- ~/.local/bin/mazu mcp
 
 Ask for "Arrival in 1080p". The assistant asks once, with the title, quality, audio and subtitles
 filled in: say yes, or type what to change, such as "4K". Watch it in Jellyfin, at the address that
-`mazu status` shows.
+`mazu status` shows. "Add French subtitles to Arrival" works later too, also during the download.
 
 Without an AI, `mazu get "Arrival"` does the same in the terminal. It shows the title, quality,
 audio and subtitles, and Enter starts the download.
