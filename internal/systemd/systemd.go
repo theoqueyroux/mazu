@@ -72,6 +72,8 @@ func parseUnit(block string) Unit {
 func output(ctx context.Context, args ...string) (string, error) {
 	command := exec.CommandContext(ctx, "systemctl", append([]string{"--user"}, args...)...)
 	command.Env = environment()
+	// Ctrl-C must not cut off what the caller still finishes. It ends the others through ctx.
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
 	if err := command.Run(); err != nil {
