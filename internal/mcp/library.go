@@ -104,10 +104,7 @@ func underWay(
 	defer cancel()
 	all, failures := s.downloads(ctx, states, len(needed) > 0, false)
 	for _, d := range all {
-		// While Radarr or Sonarr sleeps, only the files tell that an import is done.
-		app := d.torrent.Category
-		imported := d.State == isDownloaded && sleeps(app) && !contents.Waiting[app]
-		if d.State != isImported && !imported {
+		if d.State != isImported {
 			downloads = append(downloads, d)
 		}
 	}

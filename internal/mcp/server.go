@@ -55,6 +55,9 @@ type Services struct {
 	States func(context.Context) ([]Service, error)
 	// CheckMedia fails when the media disk is not mounted.
 	CheckMedia func() error
+	// Waiting returns the services with a complete download that is not in the library, as the files
+	// tell, and wakes none.
+	Waiting func() (map[string]bool, error)
 	// LastChoice is what the user took for the title before, which SaveChoice keeps.
 	LastChoice func() (servarr.Choice, error)
 	SaveChoice func(servarr.Choice) error

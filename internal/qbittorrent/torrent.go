@@ -45,6 +45,9 @@ func (s State) Activity() activity.State {
 	}
 }
 
+// IsShared reports whether the torrent is complete and other people get their copy now.
+func (s State) IsShared() bool { return s == Uploading || s == ForcedUploading }
+
 // Forever is what qBittorrent answers for a download without an end in sight.
 const Forever = 8640000
 

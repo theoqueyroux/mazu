@@ -154,6 +154,7 @@ func (s *server) downloads(
 	group.Wait()
 	downloads := []download{}
 	searching := sync.OnceValues(func() (bool, error) { return s.Bazarr.Searching(ctx) })
+	waiting := sync.OnceValues(s.Waiting)
 	for i, k := range kinds {
 		lines := map[int]string{} // Several seasons can be of one series.
 		for _, torrent := range torrents {
@@ -161,8 +162,13 @@ func (s *server) downloads(
 				continue
 			}
 			d := known[i].describe(torrent, apps[i])
-			if withSubtitles && d.State == isImported {
-				id := known[i].title(torrent)
+			// While Radarr or Sonarr sleeps, only the files tell that an import is done.
+			if d.State == isDownloaded && apps[i].State != stateRunning {
+				if left, err := waiting(); err == nil && !left[apps[i].Name] {
+					d.State, d.Display = isImported, display(torrent, isImported)
+				}
+			}
+			if id := known[i].title(torrent); withSubtitles && d.State == isImported && id > 0 {
 				if _, told := lines[id]; !told {
 					lines[id] = s.subtitlesLine(ctx, s.catalogs[k], id, searching)
 				}

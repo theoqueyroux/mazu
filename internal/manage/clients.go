@@ -3,6 +3,7 @@ package manage
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/theoqueyroux/mazu/internal/activity"
 	"github.com/theoqueyroux/mazu/internal/bazarr"
@@ -59,12 +60,34 @@ func address(service string) string {
 // activity returns the most cautious answer of the service and of those that finish its work.
 func (c clients) activity(ctx context.Context, service string) (activity.State, error) {
 	if _, ok := c.importer(service); ok {
-		// It learns of a download with a delay, and has to stay up to import it.
-		if state, err := c.qbittorrent.Activity(ctx); err != nil || !state.MayStop() {
+		if state, err := c.downloadActivity(ctx, service); err != nil || !state.MayStop() {
 			return state, err
 		}
 	}
 	return c.ownActivity(ctx, service)
+}
+
+// importDelay is more than the minute in which Sonarr and Radarr learn of a complete download.
+const importDelay = 2 * time.Minute
+
+// downloadActivity tells whether an importer has to stay up for one of its downloads, which it only
+// learns of with a delay. Once it knows that one is complete, its own queue tells the rest: it need
+// not wait until other people have their copy, or for the downloads of the other importer.
+func (c clients) downloadActivity(
+	ctx context.Context, service string,
+) (activity.State, error) {
+	torrents, err := c.qbittorrent.Torrents(ctx)
+	if err != nil {
+		return activity.Unknown, err
+	}
+	state := activity.Idle // min picks the most cautious state.
+	for _, t := range torrents {
+		known := time.Since(time.Unix(t.CompletedAt, 0)) > importDelay
+		if t.Category == service && !(t.State.IsShared() && known) {
+			state = min(state, t.State.Activity())
+		}
+	}
+	return state, nil
 }
 
 // ownActivity asks only the service itself, so an answer also shows that it works.

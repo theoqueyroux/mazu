@@ -39,7 +39,7 @@ var (
 
 // Read looks at every file below path, the folder that Prepare made.
 func Read(path string) (Contents, error) {
-	contents := Contents{Waiting: map[string]bool{}}
+	var contents Contents
 	var err error
 	if contents.Films, err = readTitles(filepath.Join(path, "library/movies")); err != nil {
 		return Contents{}, err
@@ -53,14 +53,22 @@ func Read(path string) (Contents, error) {
 	}); err != nil {
 		return Contents{}, err
 	}
+	contents.Waiting, err = Waiting(path)
+	return contents, err
+}
+
+// Waiting returns the services, by name, with a complete download that is not in the library, for
+// the folder that Prepare made.
+func Waiting(path string) (map[string]bool, error) {
+	waiting := map[string]bool{}
 	for _, service := range []string{"radarr", "sonarr"} {
 		waits, err := hasUnimported(filepath.Join(path, "downloads", service))
 		if err != nil {
-			return Contents{}, err
+			return nil, err
 		}
-		contents.Waiting[service] = waits
+		waiting[service] = waits
 	}
-	return contents, nil
+	return waiting, nil
 }
 
 func readTitles(directory string) ([]Title, error) {

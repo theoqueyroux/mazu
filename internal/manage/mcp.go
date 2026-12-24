@@ -91,6 +91,13 @@ func (m *Manager) requests() (mcp.Services, error) {
 			}
 			return media.CheckMounted(configuration.Media, configuration.MediaID)
 		},
+		Waiting: func() (map[string]bool, error) {
+			configuration, err := m.store.Load()
+			if err != nil {
+				return nil, err
+			}
+			return media.Waiting(configuration.Media)
+		},
 		LastChoice: func() (servarr.Choice, error) {
 			configuration, err := m.store.Load()
 			return configuration.LastChoice, err
