@@ -78,6 +78,8 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Never use sudo, chown, reformat or move the user's media. Only `uninstall --all` deletes it.
 - The `.mazu` marker holds the ID of the disk. If it is missing or different, refuse; only `install`
   restores one, after the checks in `internal/media`.
+- A copy of the disk has the marker too. `install` asks before it accepts one, and refuses it with
+  `--media` or where nobody can answer.
 - Imports are hardlinks, so downloads and library stay on one filesystem and in one mount.
   qBittorrent never sees the library.
 

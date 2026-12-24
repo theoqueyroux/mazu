@@ -227,14 +227,11 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (*confi
 		return nil, fmt.Errorf("media is already in %s and mazu never moves it; "+
 			"run install without --media to keep that path", saved.Media)
 	}
-	if err := m.checkDisk(ctx, saved); err != nil {
+	saved.MediaLocation, err = m.checkDisk(ctx, saved, options.Media == "")
+	if err != nil {
 		return nil, err
 	}
 	if _, err := media.Prepare(saved.Media); err != nil {
-		return nil, err
-	}
-	saved.MediaLocation, err = media.Location(saved.Media)
-	if err != nil {
 		return nil, err
 	}
 	saved.AddKeys()
@@ -248,17 +245,64 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (*confi
 	return &login, err
 }
 
-// checkDisk also accepts a media directory that the user emptied, on the same disk as before.
-func (m *Manager) checkDisk(ctx context.Context, saved config.Config) error {
-	err := media.CheckDisk(saved.Media, saved.MediaID)
-	if !errors.Is(err, media.ErrNoMarker) {
-		return err
+// checkDisk returns the location of the media directory. It also accepts one that the user emptied,
+// on the same disk as before, and a copy on another disk if they agree, which only an install
+// without --media may ask.
+func (m *Manager) checkDisk(
+	ctx context.Context, saved config.Config, mayAsk bool,
+) (string, error) {
+	checked := media.CheckDisk(saved.Media, saved.MediaID)
+	if checked != nil && !errors.Is(checked, media.ErrNoMarker) {
+		return "", checked
 	}
 	place, err := media.Find(saved.Media)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer place.Close()
+	if checked == nil && place.Location == saved.MediaLocation {
+		return place.Location, nil
+	}
+	if checked == nil {
+		err = m.acceptCopy(ctx, place, saved.Media, mayAsk)
+	} else {
+		err = m.setUpAgain(ctx, place, saved)
+	}
+	if err != nil {
+		return "", err
+	}
+	// Running containers still have the directories that are gone.
+	if err := m.down(ctx); err != nil {
+		return "", err
+	}
+	return place.Location, media.CheckDisk(saved.Media, saved.MediaID)
+}
+
+// acceptCopy asks before mazu takes another disk with the same marker for its own, since
+// `uninstall --all` would then delete the videos there.
+func (m *Manager) acceptCopy(
+	ctx context.Context, place *media.Place, path string, mayAsk bool,
+) error {
+	if !mayAsk || !isTerminal() {
+		return fmt.Errorf("%s may be a copy: it is not where mazu was installed; mount the first "+
+			"disk there,\nor run `mazu install` without --media in a terminal to use this one", path)
+	}
+	fmt.Fprintf(m.out, "%s may be a copy: it is not where mazu was installed.\n\n", path)
+	m.printFact("disk", place.Source)
+	m.printFact("mounted on", place.Point)
+	fmt.Fprint(m.out, "\nIf you use it, `mazu uninstall --all` deletes the videos on THIS disk.\n")
+	agreed, err := m.agree(ctx, "Use it from now on? [y/N] ")
+	if err != nil {
+		return err
+	}
+	if !agreed {
+		return errors.New("nothing was changed; mount the first disk there and run " +
+			"`mazu install` again")
+	}
+	return nil
+}
+
+func (m *Manager) setUpAgain(ctx context.Context, place *media.Place, saved config.Config) error {
 	if err := m.acceptPlace(ctx, place, saved); err != nil {
 		return err
 	}
@@ -269,11 +313,7 @@ func (m *Manager) checkDisk(ctx context.Context, saved config.Config) error {
 		return err
 	}
 	fmt.Fprintf(m.out, "%s was emptied; setting it up again.\n", saved.Media)
-	// Running containers still have the directories that are gone.
-	if err := m.down(ctx); err != nil {
-		return err
-	}
-	return media.CheckDisk(saved.Media, saved.MediaID)
+	return nil
 }
 
 // acceptPlace refuses another disk than before, and asks where nothing tells which one it is.
