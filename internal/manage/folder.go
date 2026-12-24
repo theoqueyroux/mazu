@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,8 +13,10 @@ import (
 	"golang.org/x/term"
 )
 
-// maxFolders limits how many folders one press of Tab lists.
-const maxFolders = 40
+// maxRows limits the list of folders that Tab shows.
+const maxRows = 10
+
+const clearBelow = "\x1b[J" // From the cursor to the end of the screen.
 
 // askFolder asks for a path on the terminal, where Tab completes it as in a shell.
 func (p prompt) askFolder(ctx context.Context, question string) (path string, err error) {
@@ -26,14 +27,14 @@ func (p prompt) askFolder(ctx context.Context, question string) (path string, er
 	}
 	defer func() { err = errors.Join(err, setTerminal("icanon", "echo")) }()
 
-	terminal := term.NewTerminal(struct {
-		io.Reader
-		io.Writer
-	}{p.in, p.out}, question)
-	if width, height, err := term.GetSize(int(os.Stdin.Fd())); err == nil && width > 0 {
-		if err := terminal.SetSize(width, height); err != nil {
-			return "", err
-		}
+	width, height, err := term.GetSize(int(os.Stdin.Fd()))
+	if err != nil || width <= 0 || height <= 0 {
+		width, height = 80, 24
+	}
+	keys := &folderKeys{prompt: p}
+	terminal := term.NewTerminal(keys, question)
+	if err := terminal.SetSize(width, height); err != nil {
+		return "", err
 	}
 	terminal.AutoCompleteCallback = func(line string, position int, key rune) (string, int, bool) {
 		if key != '\t' || position != len(line) {
@@ -41,15 +42,42 @@ func (p prompt) askFolder(ctx context.Context, question string) (path string, er
 		}
 		completed, choices := completeFolder(line)
 		if completed == line && len(choices) > 1 {
-			fmt.Fprintln(terminal, listFolders(choices))
+			keys.showBelow(folderRows(choices, width, max(1, min(maxRows, height/2))))
 		}
 		return completed, len(completed), true
 	}
 	path, err = p.wait(ctx, terminal.ReadLine)
 	if err != nil {
-		fmt.Fprintln(p.out)
+		fmt.Fprintln(p.out, clearBelow)
 	}
 	return path, err
+}
+
+// folderKeys passes on what the user types, and shows a list under it until the next key.
+type folderKeys struct {
+	prompt
+	listed bool
+}
+
+// Read returns one byte at a time, so that the screen shows all earlier keys when Tab draws on it.
+func (k *folderKeys) Read(buffer []byte) (int, error) {
+	count, err := k.in.Read(buffer[:min(1, len(buffer))])
+	if k.listed && count > 0 {
+		k.listed = false
+		fmt.Fprint(k.out, clearBelow)
+	}
+	return count, err
+}
+
+func (k *folderKeys) Write(text []byte) (int, error) { return k.out.Write(text) }
+
+// showBelow draws rows under the cursor, which is at the end of the line, and puts it back.
+func (k *folderKeys) showBelow(rows []string) {
+	k.listed = true
+	// On the last row of the window, moving down scrolls. Do that first, as the terminal saves a
+	// place on the screen and not in the text. Without wrapping, no name takes a second row.
+	fmt.Fprintf(k.out, "%s\x1b[%dA\x1b7\x1b[?7l\r\n%s\x1b[?7h\x1b8",
+		strings.Repeat("\x1bD", len(rows)), len(rows), strings.Join(rows, "\r\n"))
 }
 
 // completeFolder adds to typed what all folders that start with it have in common, and returns the
@@ -91,12 +119,23 @@ func completeFolder(typed string) (string, []string) {
 	return parent + common, names
 }
 
-func listFolders(names []string) string {
-	if len(names) <= maxFolders {
-		return strings.Join(names, "  ")
+// folderRows fills up to limit rows with names. If not all fit, the last one says how many are left
+// out.
+func folderRows(names []string, width, limit int) []string {
+	rows, first := []string{names[0]}, 0 // first is the index of the first name in the last row.
+	for i, name := range names[1:] {
+		last := &rows[len(rows)-1]
+		if longer := *last + "  " + name; utf8.RuneCountInString(longer) < width {
+			*last = longer
+			continue
+		}
+		if len(rows) == limit {
+			*last = fmt.Sprintf("and %d more", len(names)-first)
+			break
+		}
+		rows, first = append(rows, name), i+1
 	}
-	return fmt.Sprintf("%s  and %d more",
-		strings.Join(names[:maxFolders], "  "), len(names)-maxFolders)
+	return rows
 }
 
 // printable is false for names that could send commands to the terminal.
