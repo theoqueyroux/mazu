@@ -104,8 +104,7 @@ func (p *Place) Restore(id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(file, id)
-	return errors.Join(err, file.Sync(), file.Close())
+	return fillMarker(file, []byte(id), func() error { return p.root.Remove(name) })
 }
 
 func createCommand(path string) string {

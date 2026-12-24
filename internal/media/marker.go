@@ -62,8 +62,16 @@ func createMarker(directory string, content []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = file.Write(content)
-	return errors.Join(err, file.Sync(), file.Close())
+	return fillMarker(file, content, func() error { return os.Remove(path) })
+}
+
+// fillMarker removes a marker that it cannot complete, because a part of one blocks every install.
+func fillMarker(file *os.File, content []byte, remove func() error) error {
+	_, err := file.Write(content)
+	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
+		return errors.Join(err, remove())
+	}
+	return nil
 }
 
 func readID(directory string) (string, error) {
