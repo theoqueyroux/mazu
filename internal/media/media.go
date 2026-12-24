@@ -176,24 +176,34 @@ func device(path string) (uint64, error) {
 // another directory of the user the next time.
 func checkDirectories(path string) error {
 	for _, name := range directories {
-		directory := filepath.Join(path, name)
-		info, err := os.Lstat(directory)
-		if err != nil {
+		if err := checkDirectory(filepath.Join(path, name)); err != nil {
 			return err
-		}
-		if !info.IsDir() {
-			return fmt.Errorf("%s must be a directory, not a link or a file", directory)
 		}
 	}
 	return nil
 }
 
-// createDirectories gives the new ones the same mode whatever the umask of the shell is.
+func checkDirectory(directory string) error {
+	info, err := os.Lstat(directory)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s must be a directory, not a link or a file", directory)
+	}
+	return nil
+}
+
+// createDirectories gives the new ones the same mode whatever the umask of the shell is. It checks
+// each one that exists first, or it would create the next ones where a link leads.
 func createDirectories(path string) error {
 	for _, name := range directories {
 		directory := filepath.Join(path, name)
 		err := os.Mkdir(directory, directoryMode)
 		if errors.Is(err, fs.ErrExist) {
+			if err := checkDirectory(directory); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := errors.Join(err, os.Chmod(directory, directoryMode)); err != nil {
