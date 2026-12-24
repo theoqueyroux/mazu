@@ -422,6 +422,9 @@ func (s *server) start(
 		return downloadOutput{}, err
 	}
 	running, problems := grabAll(ctx, from, agreed.title, chosen)
+	if len(problems) > 0 {
+		s.listings.Clear() // The next question needs what the indexers have now.
+	}
 	unlock()
 	// Also after a failure: the download may have started in spite of it.
 	if err := keepUntilImported(ctx, from.service()); err != nil {
@@ -488,6 +491,10 @@ func grabAll(
 		err := checkFree(o, taken)
 		if err == nil {
 			err = from.grab(ctx, wanted, o)
+		}
+		if errors.Is(err, servarr.ErrGone) {
+			err = problem("no indexer offers anymore what the user agreed to, so it was not started; " +
+				"call download again without confirm, for a new question")
 		}
 		if errors.Is(err, servarr.ErrNotListed) {
 			problems = append(problems, "the download started, but "+from.service()+

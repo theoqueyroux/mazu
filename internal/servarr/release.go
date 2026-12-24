@@ -54,6 +54,9 @@ func (q *Quality) UnmarshalJSON(text []byte) error {
 // ErrNotListed means that a download started, but may not be in the queue yet.
 var ErrNotListed = errors.New("the download started, but the queue could not be refreshed")
 
+// ErrGone means that nothing started, as the indexer no longer offers the same release.
+var ErrGone = errors.New("the indexer no longer offers the same release")
+
 // grab downloads a release. The app forgets the releases it listed when it stops and
 // after half an hour, so the search runs again when it does not know this one. The queue,
 // and so Activity, holds the download when grab returns without ErrNotListed.
@@ -71,7 +74,7 @@ func (l *library) grab(
 			return searchError
 		}
 		if !slices.ContainsFunc(offered, release.same) {
-			return errors.New("the indexer no longer offers the same release")
+			return ErrGone
 		}
 		err = l.api.Do(ctx, http.MethodPost, "/release", body, nil)
 	}
