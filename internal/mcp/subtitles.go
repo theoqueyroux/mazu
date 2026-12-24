@@ -82,7 +82,15 @@ func (s *server) changeSubtitles(ctx context.Context, in subtitlesInput) (subtit
 				"Bazarr did not start to look for them; it does with the next download."
 		}
 	}
-	return s.withStock(ctx, from, found.id, languages, imported, out)
+	told, err := s.withStock(ctx, from, found.id, languages, imported, out)
+	if err != nil {
+		// An error would hide that the languages are saved.
+		out.Languages, out.Subtitles = languages.String(), []subtitles{}
+		out.Next += " The languages are saved, but mazu cannot tell yet which subtitles are there: " +
+			"say so, and call subtitles again without add and remove to see."
+		return out, nil
+	}
+	return told, nil
 }
 
 // withStock adds which subtitles are there. A search that was just started counts as running.
