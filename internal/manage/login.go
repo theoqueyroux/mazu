@@ -40,25 +40,27 @@ func (m *Manager) changeLogin(ctx context.Context, login config.Login) error {
 }
 
 func askLoginOnce(
-	ctx context.Context, prompt prompt, current config.Login,
+	ctx context.Context, prompt prompt, generated string,
 ) (config.Login, error) {
-	username, err := prompt.ask(ctx, fmt.Sprintf("user        [%s] ", current.Username))
+	username, err := prompt.ask(ctx, "user        name for your login: ")
 	if err != nil {
 		return config.Login{}, err
 	}
-	username = cmp.Or(username, current.Username)
+	if username == "" {
+		return config.Login{}, mistake("type a user name")
+	}
 	if !plainName.MatchString(username) {
 		return config.Login{}, mistake("use only letters, digits, '.', '_' and '-' in the name")
 	}
 	question := fmt.Sprintf("password    at least %d characters", minPasswordLength)
-	if current.Password != "" {
+	if generated != "" {
 		question += ", or enter for a generated one"
 	}
 	password, err := prompt.askSecretTwice(ctx, question)
 	if err != nil {
 		return config.Login{}, err
 	}
-	password = cmp.Or(password, current.Password)
+	password = cmp.Or(password, generated)
 	if utf8.RuneCountInString(password) < minPasswordLength {
 		return config.Login{}, mistake(fmt.Sprintf(
 			"use a password of at least %d characters", minPasswordLength))
@@ -66,10 +68,10 @@ func askLoginOnce(
 	return config.Login{Username: username, Password: password}, nil
 }
 
-// askLogin asks until the answers fit. Enter keeps what current has.
-func (m *Manager) askLogin(ctx context.Context, current config.Login) (config.Login, error) {
+// askLogin asks until the answers fit. Without a password it takes the generated one, if any.
+func (m *Manager) askLogin(ctx context.Context, generated string) (config.Login, error) {
 	for {
-		login, err := askLoginOnce(ctx, newPrompt(m.out), current)
+		login, err := askLoginOnce(ctx, newPrompt(m.out), generated)
 		wrong, ok := errors.AsType[mistake](err)
 		if !ok {
 			return login, err

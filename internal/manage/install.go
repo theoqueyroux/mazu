@@ -293,13 +293,13 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (*confi
 	if err := m.store.Save(saved); err != nil {
 		return nil, err
 	}
-	current := saved.Login
-	if options.Login {
-		current.Password = "" // They asked for another one, so Enter is no answer.
-	} else if !options.byHand || !current.Generated() {
+	generated := ""
+	if options.byHand && saved.Login.Generated() {
+		generated = saved.Login.Password
+	} else if !options.Login {
 		return nil, nil
 	}
-	login, err := m.askLogin(ctx, current)
+	login, err := m.askLogin(ctx, generated)
 	if err != nil || login == saved.Login {
 		return nil, err
 	}
@@ -468,7 +468,7 @@ func (m *Manager) createConfiguration(ctx context.Context, options InstallOption
 		return err
 	}
 	if options.byHand || options.Login {
-		created.Login, err = m.askLogin(ctx, created.Login)
+		created.Login, err = m.askLogin(ctx, created.Login.Password)
 		if err != nil {
 			return err
 		}
