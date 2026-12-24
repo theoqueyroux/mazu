@@ -23,7 +23,7 @@ func (m *Manager) connectSolver(ctx context.Context, configuration config.Config
 	if err == nil {
 		return ""
 	}
-	return fmt.Sprintf("\nFlareSolverr is NOT connected, so indexers behind Cloudflare will not "+
+	return fmt.Sprintf("\nFlareSolverr is not connected, so indexers behind Cloudflare will not "+
 		"work:\n%v\nTo try again, run `%s install`.\n", err, m.command())
 }
 

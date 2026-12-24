@@ -168,6 +168,7 @@ What commands print, and what the guides tell an agent to say:
 - Show a command rather than explain it.
 - Ask only what has no safe default. Fill in the rest, and let the user type what to change.
 - No emoji, banners, slogans or exclamation marks.
+- Do not alarm. Warn only when the user could lose videos or access, or has something to do.
 - Never shorten a warning so far that the risk or the command is lost.
 
 ```

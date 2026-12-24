@@ -141,13 +141,13 @@ func (m *Manager) stillPublished(ctx context.Context) string {
 	slices.Sort(ports)
 	commands := tailscale.MadeByHand(ctx, tailscale.Published{}, slices.Compact(ports))
 	if commands == "" && configuration.TailnetOff {
-		return "\nThe tailnet rules of mazu are NOT removed, because Tailscale is off or did not " +
+		return "\nThe tailnet rules of mazu are not removed, because Tailscale is off or did not " +
 			"take the\nchange. Run `mazu install` again once it works.\n"
 	}
 	if commands == "" {
 		return ""
 	}
-	return fmt.Sprintf("\nServices that mazu no longer publishes are still OPEN on your tailnet. "+
+	return fmt.Sprintf("\nServices that mazu no longer publishes are still open on your tailnet. "+
 		"To close them,\nrun:\n%s\n", commands)
 }
 
@@ -255,7 +255,7 @@ func (m *Manager) withdraw(ctx context.Context) error {
 	}
 	changed, err := tailscale.Withdraw(ctx, configuration.Tailnet)
 	if refused, ok := errors.AsType[*tailscale.RootOnly](err); ok {
-		fmt.Fprintf(m.out, "\nStill PUBLISHED on your tailnet, because Tailscale lets only root "+
+		fmt.Fprintf(m.out, "\nStill published on your tailnet, because Tailscale lets only root "+
 			"change that here.\nTo stop it, run:\n%s\n\n", refused.Commands())
 		configuration.TailnetOff = true
 		return m.store.Save(configuration)
