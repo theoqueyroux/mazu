@@ -174,7 +174,7 @@ func (s *server) protocol() *mcp.Server {
 	addTool(protocol, &mcp.Tool{
 		Name: "add_indexer",
 		Description: "Test an indexer that Prowlarr knows and add it for Radarr and Sonarr. " +
-			"The user must agree first. Can take a minute or two.",
+			"The user must agree first. Can take a minute.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: no, OpenWorldHint: yes},
 	}, s.addIndexer)
 	return protocol

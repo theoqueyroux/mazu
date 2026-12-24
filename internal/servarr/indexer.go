@@ -102,8 +102,11 @@ func (e providerEntry) indexer() Indexer {
 // ErrAlreadyAdded means that Prowlarr has the indexer.
 var ErrAlreadyAdded = errors.New("this indexer is there already")
 
-// AddIndexer saves an available indexer, with the values of its Settings by name, and returns
-// its ID. Prowlarr tests it first, which can take a minute with FlareSolverr.
+// NeedsSolver reports whether Cloudflare protects the site, which makes each search slow.
+func (i Indexer) NeedsSolver() bool { return len(i.entry.field(needsSolver)) > 0 }
+
+// AddIndexer tests an available indexer, with the values of its Settings by name, saves it and
+// returns its ID. It stays off until ShareIndexer, which has to follow.
 func (p *Prowlarr) AddIndexer(
 	ctx context.Context, indexer Indexer, account map[string]string,
 ) (int, error) {
@@ -111,36 +114,53 @@ func (p *Prowlarr) AddIndexer(
 	if err != nil {
 		return 0, err
 	}
-	if slices.ContainsFunc(added, func(i Indexer) bool {
+	method, path, entry := http.MethodPost, "/indexer", indexer.entry
+	index := slices.IndexFunc(added, func(i Indexer) bool {
 		return i.Definition == indexer.Definition
-	}) {
-		return 0, ErrAlreadyAdded
-	}
-	var profiles []struct{ ID int }
-	if err := p.api.Get(ctx, "/appprofile", &profiles); err != nil {
+	})
+	if index >= 0 {
+		if added[index].Enabled {
+			return 0, ErrAlreadyAdded
+		}
+		// The user turned it off, or a kill came before ShareIndexer.
+		entry = added[index].entry
+		method, path = http.MethodPut, fmt.Sprintf("/indexer/%d?forceSave=true", added[index].ID)
+	} else if err := p.prepare(ctx, entry); err != nil {
 		return 0, err
-	}
-	if len(profiles) == 0 {
-		return 0, errors.New("no sync profile exists in Prowlarr")
-	}
-	entry := indexer.entry
-	entry["enable"], entry["appProfileId"] = true, profiles[0].ID
-	if addresses, _ := entry["indexerUrls"].([]any); len(addresses) > 0 {
-		entry.field("baseUrl")["value"] = addresses[0]
 	}
 	for name, value := range account {
 		entry.field(name)["value"] = value
 	}
+	if err := p.TestIndexer(ctx, Indexer{entry: entry}); err != nil {
+		return 0, err
+	}
+	entry["enable"] = false
+	var saved struct{ ID int }
+	err = p.api.Do(ctx, method, path, entry, &saved)
+	return saved.ID, err
+}
+
+// prepare fills in what the template of an indexer leaves open.
+func (p *Prowlarr) prepare(ctx context.Context, entry providerEntry) error {
+	var profiles []struct{ ID int }
+	if err := p.api.Get(ctx, "/appprofile", &profiles); err != nil {
+		return err
+	}
+	if len(profiles) == 0 {
+		return errors.New("no sync profile exists in Prowlarr")
+	}
+	entry["appProfileId"] = profiles[0].ID
+	if addresses, _ := entry["indexerUrls"].([]any); len(addresses) > 0 {
+		entry.field("baseUrl")["value"] = addresses[0]
+	}
 	if len(entry.field(needsSolver)) > 0 {
 		tag, err := p.tag(ctx, solverTag)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		entry["tags"] = []int{tag}
 	}
-	var created struct{ ID int }
-	err = p.api.Do(ctx, http.MethodPost, "/indexer", entry, &created)
-	return created.ID, err
+	return nil
 }
 
 // TestIndexer makes Prowlarr search the site.
@@ -155,18 +175,6 @@ func (p *Prowlarr) RemoveIndexer(ctx context.Context, indexer Indexer) error {
 		return err
 	}
 	return p.SyncIndexers(ctx)
-}
-
-// Searches reports whether Sonarr or Radarr got the indexer with this ID in Prowlarr.
-func (l *library) Searches(ctx context.Context, id int) (bool, error) {
-	var entries []providerEntry
-	if err := l.api.Get(ctx, "/indexer", &entries); err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(entries, func(entry providerEntry) bool {
-		address, _ := entry.field("baseUrl")["value"].(string)
-		return strings.TrimSuffix(address, "/") == fmt.Sprintf("%s/%d", prowlarrAddress, id)
-	}), nil
 }
 
 func cleanText(text string) Untrusted {
@@ -201,30 +209,4 @@ func FindIndexer(indexers []Indexer, name string) (Indexer, error) {
 		}
 	}
 	return Indexer{}, ErrNoIndexer
-}
-
-// ShareIndexer returns the names of those that got the indexer. Each takes only what has its kind
-// of video. All three must be awake.
-func ShareIndexer(
-	ctx context.Context, prowlarr *Prowlarr, sonarr *Sonarr, radarr *Radarr, id int,
-) ([]string, error) {
-	if err := prowlarr.SyncIndexers(ctx); err != nil {
-		return nil, err
-	}
-	films, err := radarr.Searches(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	series, err := sonarr.Searches(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	var users []string
-	if films {
-		users = append(users, "Radarr")
-	}
-	if series {
-		users = append(users, "Sonarr")
-	}
-	return users, nil
 }
