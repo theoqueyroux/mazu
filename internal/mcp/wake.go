@@ -79,7 +79,11 @@ func (s *server) wake(ctx context.Context, service string) (done func(), err err
 			"journalctl --user --since -5min", service))
 	}
 	keep()
-	return func() { s.keeper.letGo(service, release) }, nil
+	letGo := func() error {
+		defer cancel()
+		return release()
+	}
+	return func() { s.keeper.letGo(service, letGo) }, nil
 }
 
 // wakeEach wakes several services at once and keeps them up until done is called.
