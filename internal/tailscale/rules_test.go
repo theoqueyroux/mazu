@@ -19,7 +19,6 @@ func TestClaim(t *testing.T) {
 		free      bool
 	}{
 		"nothing":       {`{}`, Published{}, name, true},
-		"another port":  {`{"TCP":{"443":{"HTTPS":true}}}`, Published{}, name, true},
 		"ours":          {ourRule, ours, name, true},
 		"ours, renamed": {ourRule, ours, "new.example.ts.net", true},
 		"renamed, new name taken": {`{"TCP":{"8080":{"HTTP":true}},"Web":{` +

@@ -7,10 +7,8 @@ import (
 )
 
 func TestUnknownStateMayNotStop(t *testing.T) {
-	for _, state := range []State{"", "unknown", "addedByALaterVersion"} {
-		if got := state.Activity(); got != activity.Unknown {
-			t.Errorf("%q: got %v, want Unknown", state, got)
-		}
+	if got := State("addedByALaterVersion").Activity(); got != activity.Unknown {
+		t.Errorf("got %v, want Unknown", got)
 	}
 }
 

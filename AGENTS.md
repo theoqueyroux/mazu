@@ -32,7 +32,8 @@ Day to day, run the Go tests and use what you changed: call the command or MCP t
 prints. That needs no VM. Before each public version, or when the maintainer asks, run
 `scripts/e2e.sh` once: every end-to-end test in a new VM, in about 8 minutes.
 
-There are few unit tests on purpose. Add one for a real bug, not for coverage.
+There are few tests on purpose. Keep one only for the main path, or for what could delete videos,
+leak a password, expose a service or break an install or update. Never test trivial code.
 
 ### In a VM
 

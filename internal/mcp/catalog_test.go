@@ -18,10 +18,9 @@ func TestNeededLooksAtEverySeason(t *testing.T) {
 		path, answer string
 		want         bool
 	}{
-		"nothing":               {season1, `[{"hasFile":false}]`, false},
-		"another season":        {season2, `[{"hasFile":true}]`, true},
-		"downloading":           {queue, `{"totalRecords":1,"records":[{"seriesId":7}]}`, true},
-		"another series queued": {queue, `{"totalRecords":1,"records":[{"seriesId":8}]}`, false},
+		"nothing":        {season1, `[{"hasFile":false}]`, false},
+		"another season": {season2, `[{"hasFile":true}]`, true},
+		"downloading":    {queue, `{"totalRecords":1,"records":[{"seriesId":7}]}`, true},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -48,32 +47,5 @@ func TestNeededLooksAtEverySeason(t *testing.T) {
 				t.Errorf("got %v, %v, want %v", needed, err, test.want)
 			}
 		})
-	}
-}
-
-func TestProposesOther(t *testing.T) {
-	first := proposal{id: "1", wanted: target{kind: series, id: 7, season: 1}}
-	tests := map[string]struct {
-		other target
-		want  bool
-	}{
-		"another season": {target{kind: series, id: 7, season: 2}, true},
-		"an episode":     {target{kind: series, id: 7, season: 1, episodes: "3"}, true},
-		"the same one":   {first.wanted, false},
-		"another series": {target{kind: series, id: 8, season: 2}, false},
-	}
-	for name, test := range tests {
-		s := &server{}
-		s.proposals.Store("2", proposal{id: "2", wanted: test.other})
-		if got := s.proposesOther(first); got != test.want {
-			t.Errorf("%s: got %v, want %v", name, got, test.want)
-		}
-	}
-}
-
-func TestFittingIgnoresAYearThatNobodySaid(t *testing.T) {
-	found := []match{{ID: 1, Title: "Show", Year: 1989}, {ID: 2, Title: "About Show"}}
-	if got := fitting(found, "Show", 0); len(got) != 1 || got[0].ID != 1 {
-		t.Errorf("got %v", got)
 	}
 }

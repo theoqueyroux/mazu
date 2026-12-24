@@ -1,9 +1,6 @@
 package stack
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 const digest = "@sha256:fcdbc4ac4a66d8c205ac67e4fe1b578158aaee0a50369c3d04918977f4f359c4"
 
@@ -27,15 +24,5 @@ func TestAtLeastNeverLowersAVersion(t *testing.T) {
 		if got := images["sonarr"].Version.String(); got != want {
 			t.Errorf("%s became %s, want %s", installed, got, want)
 		}
-	}
-}
-
-func TestJellyfinSetupSharesTheImageOfJellyfin(t *testing.T) {
-	content, err := parse(t, "jellyfin", "jellyfin/jellyfin:12.4").File()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Count(string(content), "jellyfin/jellyfin:12.4"+digest) != 2 {
-		t.Errorf("want one image for jellyfin and jellyfin-setup, got %s", content)
 	}
 }

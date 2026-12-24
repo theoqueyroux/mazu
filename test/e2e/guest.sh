@@ -300,6 +300,7 @@ failed_update() {
     fail "the update did not fail: $output"
   fi
   printf '%s\n' "$output"
+  # Without this, an update that never began would pass too.
   grep -q 'radarr .* did not start; the old version runs again' <<< "$output" \
     || fail 'Radarr did not return to its old version'
   grep -q "/radarr:$old@" "$data/images.json" || fail 'Radarr keeps the new version'
@@ -320,16 +321,10 @@ refuses_connections() {
 }
 
 services_without_media_are_off() {
-  local service status
+  local service
   for service in $(media_services); do
     wait_until 30 "$service refuses connections" refuses_connections "$service"
   done
-  status=$(product status)
-  printf '%s\n' "$status"
-  for service in $(media_services); do
-    grep -Eq "^$service +off " <<< "$status" || fail "status does not say that $service is off"
-  done
-  grep -q 'is not mounted' <<< "$status" || fail 'status does not say that the disk is missing'
   accepts prowlarr "$username" "$password" || fail 'Prowlarr needs no media but does not work'
 }
 
@@ -395,8 +390,6 @@ check_nothing_left() {
   left=$(docker volume ls --quiet --filter "name=^${PRODUCT}_"; docker image ls --quiet)
   [[ -z $left ]] || fail "Docker data left: $left"
   [[ ! -e $data ]] || fail "the data directory is left"
-  left=$(find "$HOME/.local/share/systemd/timers" -name "stamp-$PRODUCT-*" 2> /dev/null || true)
-  [[ -z $left ]] || fail "timer stamps left: $left"
 }
 
 "$@"

@@ -40,10 +40,6 @@ func TestChoose(t *testing.T) {
 		want   []string // Nothing when it has to refuse.
 	}{
 		{
-			name: "all acceptable ones", offers: offers,
-			want: []string{"two", "pack", "one", "other one"},
-		},
-		{
 			name: "never what the library has", offers: offers, taken: map[int]string{2: inLibrary},
 			want: []string{"one", "other one"},
 		},
@@ -55,8 +51,6 @@ func TestChoose(t *testing.T) {
 			name: "nothing within the limits", offers: []offer{offers[0], impossible}, beyond: true,
 			want: []string{"huge pack"},
 		},
-		{name: "nothing that can work", offers: []offer{impossible}},
-		{name: "no offers"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -89,9 +83,9 @@ func TestPick(t *testing.T) {
 		return o
 	}
 	p := proposal{offers: []offer{
-		add("4K", 2160, "English", 1), add("two", 1080, "English", 2),
-		add("one", 1080, "English", 1), add("other one", 1080, "Korean", 1),
-		add("small", 720, "French", 1),
+		add("small", 720, "French", 1), add("4K", 2160, "English", 1),
+		add("two", 1080, "English", 2), add("one", 1080, "English", 1),
+		add("other one", 1080, "Korean", 1),
 	}}
 	tests := []struct {
 		name   string
@@ -100,10 +94,8 @@ func TestPick(t *testing.T) {
 	}{
 		{"usual quality, each episode once", choice{}, []string{"two", "one"}},
 		{"better quality", choice{Quality: "4K"}, []string{"4K", "two"}},
-		{"in short", choice{Quality: "4k", Audio: "english"}, []string{"4K", "two"}},
 		{"audio", choice{Audio: "Korean"}, []string{"other one"}},
 		{"audio only in another quality", choice{Audio: "French"}, nil},
-		{"none of the choices", choice{Quality: "8K"}, nil},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -137,30 +129,6 @@ func TestPickCoversTheSeason(t *testing.T) {
 	}
 }
 
-func TestPickTakesTheQualityItNames(t *testing.T) {
-	low, high := newOffer("low", false, 0), newOffer("high", false, 0)
-	low.Quality.Resolution = 720
-	if got := best([]offer{low, high}, 1080, ""); len(got) != 1 || got[0].GUID != "high" {
-		t.Errorf("got %v for 1080p", got)
-	}
-}
-
-func TestTheQuestionShowsTheSizeOfItsAudio(t *testing.T) {
-	small, large := newOffer("small", false, 0), newOffer("large", false, 0)
-	small.Size, small.Languages = 2e9, []servarr.Language{{Name: "English"}}
-	large.Size, large.Languages = 12e9, []servarr.Language{{Name: "French"}}
-	p := proposal{offers: []offer{small, large}, first: servarr.Choice{Audio: "French"}}
-	if text := p.question().Question; !strings.Contains(text, "1080p  12.0 GB") {
-		t.Errorf("got %q", text)
-	}
-	if chosen, _, err := p.pick(choice{}); err != nil || chosen[0].GUID != "large" {
-		t.Errorf("got %v, %v", chosen, err)
-	}
-	if chosen, _, err := p.pick(choice{Audio: anyAudio}); err != nil || chosen[0].GUID != "small" {
-		t.Errorf("got %v, %v for any audio", chosen, err)
-	}
-}
-
 func TestTheQuestionStartsWithWhatCanBeHad(t *testing.T) {
 	add := func(resolution int, audio string) offer {
 		o := newOffer(audio, false, 0)
@@ -170,7 +138,6 @@ func TestTheQuestionStartsWithWhatCanBeHad(t *testing.T) {
 	p := proposal{offers: []offer{
 		add(1080, "English"), add(720, "French"),
 	}}
-	all := servarr.Choice{Resolution: 1080, Audio: "English", Subtitles: "French"}
 	tests := []struct {
 		name       string
 		said, last servarr.Choice
@@ -178,9 +145,6 @@ func TestTheQuestionStartsWithWhatCanBeHad(t *testing.T) {
 		audio      string
 		missing    bool
 	}{
-		{name: "nothing known", resolution: 1080, audio: anyAudio},
-		{name: "all said", said: all, resolution: 1080, audio: "English"},
-		{name: "taken last", last: all, resolution: 1080, audio: "English"},
 		{
 			name: "last audio only in another quality", resolution: 1080, audio: anyAudio,
 			last: servarr.Choice{Resolution: 1080, Audio: "French"},

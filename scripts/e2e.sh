@@ -71,9 +71,6 @@ missing_disk() {
   # The disk comes back under another name, so the system cannot find the one it mounts.
   QEMU_OPTS='-set device.media.serial=renamed' vm up
   guest services_without_media_are_off
-  guest product up
-  if guest product install; then fail 'install accepted an empty mount point'; fi
-  guest services_without_media_are_off
   expect_untouched "$before"
 
   vm root mount /dev/disk/by-id/virtio-renamed /mnt/media

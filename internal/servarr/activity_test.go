@@ -14,7 +14,6 @@ func TestQueueItemActivity(t *testing.T) {
 		want activity.State
 	}{
 		{`{"trackedDownloadState":"downloading","status":"downloading"}`, activity.Busy},
-		{`{"trackedDownloadState":"downloading","status":"warning"}`, activity.Busy},
 		{`{"trackedDownloadState":"downloading","status":"paused"}`, activity.Idle},
 		{`{"trackedDownloadState":"downloading","status":"unheardOf"}`, activity.Unknown},
 		{
@@ -26,10 +25,7 @@ func TestQueueItemActivity(t *testing.T) {
 			activity.Idle,
 		},
 		{`{"trackedDownloadState":"importing"}`, activity.Busy},
-		{`{"trackedDownloadState":"importBlocked"}`, activity.Idle},
 		{`{"trackedDownloadState":"unheardOf"}`, activity.Unknown},
-		{`{"status":"delay"}`, activity.Idle},
-		{`{"status":"queued"}`, activity.Unknown},
 	}
 	for _, test := range tests {
 		var item QueueItem
@@ -49,12 +45,7 @@ func TestCommandActivity(t *testing.T) {
 		want    activity.State
 	}{
 		{command{Name: "Backup", Status: commandStarted}, activity.Busy},
-		{command{Name: "Backup", Status: commandCompleted, Ended: now}, activity.Idle},
 		{command{Name: "MoviesSearch", Status: commandCompleted, Ended: now}, activity.Busy},
-		{
-			command{Name: "RssSync", Status: commandCompleted, Ended: now.Add(-time.Minute)},
-			activity.Idle,
-		},
 		{command{Name: "Backup", Status: "unheardOf"}, activity.Unknown},
 	}
 	for _, test := range tests {

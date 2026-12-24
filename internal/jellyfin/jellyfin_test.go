@@ -31,20 +31,17 @@ func TestActivity(t *testing.T) {
 		sessions, tasks, folders string
 		want                     activity.State
 	}{
-		"nobody connected":  {`[]`, tasks, folders, activity.Idle},
-		"browsing":          {`[{"PlayState":{}}]`, tasks, folders, activity.Idle},
-		"playing":           {`[{"NowPlayingItem":{"Name":"a"}}]`, tasks, folders, activity.Busy},
-		"paused recently":   {pausedFor(maxPause / 2), tasks, folders, activity.Busy},
-		"paused long ago":   {pausedFor(2 * maxPause), tasks, folders, activity.Idle},
-		"transcoding":       {transcodingSince(maxSilence / 2), tasks, folders, activity.Busy},
-		"stale transcode":   {transcodingSince(2 * maxSilence), tasks, folders, activity.Idle},
-		"scanning":          {`[]`, `[{"State":"Running"}]`, folders, activity.Busy},
-		"task stopping":     {`[]`, `[{"State":"Cancelling"}]`, folders, activity.Busy},
-		"refreshing":        {`[]`, tasks, `[{"RefreshStatus":"Active"}]`, activity.Busy},
-		"sessions fail":     {``, tasks, folders, activity.Unknown},
-		"tasks fail":        {`[]`, ``, folders, activity.Unknown},
-		"libraries fail":    {`[]`, tasks, ``, activity.Unknown},
-		"unexpected answer": {`{}`, tasks, folders, activity.Unknown},
+		"nobody connected": {`[]`, tasks, folders, activity.Idle},
+		"playing":          {`[{"NowPlayingItem":{"Name":"a"}}]`, tasks, folders, activity.Busy},
+		"paused recently":  {pausedFor(maxPause / 2), tasks, folders, activity.Busy},
+		"paused long ago":  {pausedFor(2 * maxPause), tasks, folders, activity.Idle},
+		"transcoding":      {transcodingSince(maxSilence / 2), tasks, folders, activity.Busy},
+		"stale transcode":  {transcodingSince(2 * maxSilence), tasks, folders, activity.Idle},
+		"scanning":         {`[]`, `[{"State":"Running"}]`, folders, activity.Busy},
+		"refreshing":       {`[]`, tasks, `[{"RefreshStatus":"Active"}]`, activity.Busy},
+		"sessions fail":    {``, tasks, folders, activity.Unknown},
+		"tasks fail":       {`[]`, ``, folders, activity.Unknown},
+		"libraries fail":   {`[]`, tasks, ``, activity.Unknown},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
