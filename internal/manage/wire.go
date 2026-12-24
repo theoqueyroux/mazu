@@ -13,15 +13,48 @@ import (
 	"github.com/theoqueyroux/mazu/internal/jellyfin"
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
-// createAccounts gives qBittorrent and Jellyfin their login before anyone can reach them.
-// Neither takes one from its environment, and both must be stopped the first time.
-func (m *Manager) createAccounts(ctx context.Context, configuration config.Config) error {
-	return parallel(
-		func() error { return m.seedQBittorrent(ctx, configuration) },
-		func() error { return m.setUpJellyfin(ctx, configuration) },
+// startServices gives qBittorrent and Jellyfin their login before anyone can reach them, and keeps
+// every service up until release is called. Neither of the two takes a login from its environment,
+// and both must be stopped the first time. The others start while Jellyfin is set up.
+func (m *Manager) startServices(
+	ctx context.Context, configuration config.Config,
+) (release func() error, err error) {
+	if err := clearFailures(ctx); err != nil {
+		return nil, err
+	}
+	none := func() error { return nil }
+	releaseJellyfin, releaseOthers := none, none
+	release = func() error { return errors.Join(releaseJellyfin(), releaseOthers()) }
+	err = parallel(
+		func() error {
+			if err := m.setUpJellyfin(ctx, configuration); err != nil {
+				return err
+			}
+			held, err := systemd.Hold(ctx, stack.ByName("jellyfin").Unit())
+			if err == nil {
+				releaseJellyfin = held
+			}
+			return err
+		},
+		func() error {
+			if err := m.seedQBittorrent(ctx, configuration); err != nil {
+				return err
+			}
+			held, err := systemd.Hold(ctx, otherUnits()...)
+			if err == nil {
+				releaseOthers = held
+			}
+			return err
+		},
 	)
+	if err != nil {
+		return nil, errors.Join(err, release())
+	}
+	return release, nil
 }
 
 func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Config) error {
@@ -46,8 +79,13 @@ func (m *Manager) setUpJellyfin(ctx context.Context, configuration config.Config
 	if err != nil {
 		return err
 	}
-	return m.compose(ctx, bytes.NewReader(input),
-		"run", "--rm", "--no-TTY", "jellyfin-setup")
+	const setup = "jellyfin-setup"
+	// One that a killed install left running still writes to the same database.
+	_, err = docker.NewClient().WaitForExit(ctx, stack.Project, setup)
+	if err != nil && !errors.Is(err, docker.ErrNoContainer) {
+		return err
+	}
+	return m.compose(ctx, bytes.NewReader(input), "run", "--rm", "--no-TTY", setup)
 }
 
 // wire connects the running services to each other. Every step may run again.
@@ -108,13 +146,21 @@ func (c clients) wireDownloads(ctx context.Context, configuration config.Config)
 	if err != nil {
 		return fmt.Errorf("set the quality in Sonarr and Radarr: %w", err)
 	}
-	if err := c.prowlarr.Configure(ctx, login, keys["sonarr"], keys["radarr"]); err != nil {
-		return fmt.Errorf("set up Prowlarr: %w", err)
-	}
-	return c.bazarr.Configure(ctx, bazarr.Setup{
-		Username: login.Username, Password: login.Password,
-		SonarrKey: keys["sonarr"], RadarrKey: keys["radarr"],
-	})
+	return parallel(
+		func() error {
+			err := c.prowlarr.Configure(ctx, login, keys["sonarr"], keys["radarr"])
+			if err != nil {
+				return fmt.Errorf("set up Prowlarr: %w", err)
+			}
+			return nil
+		},
+		func() error {
+			return c.bazarr.Configure(ctx, bazarr.Setup{
+				Username: login.Username, Password: login.Password,
+				SonarrKey: keys["sonarr"], RadarrKey: keys["radarr"],
+			})
+		},
+	)
 }
 
 // parallel runs every step at once and returns all their errors.

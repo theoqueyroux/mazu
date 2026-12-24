@@ -131,12 +131,13 @@ func (m *Manager) setUpServices(
 	if err := m.applyChanges(ctx); err != nil {
 		return result, err
 	}
-	fmt.Fprintln(m.out, "Creating the accounts...")
-	if err := m.createAccounts(ctx, configuration); err != nil {
+	fmt.Fprintln(m.out, "Creating the accounts and starting the services...")
+	release, err := m.startServices(ctx, configuration)
+	if err != nil {
 		return result, err
 	}
 	fmt.Fprintln(m.out, "Connecting the services to each other...")
-	err = m.whileHolding(ctx, func() error {
+	connect := func() error {
 		if err := m.wire(ctx, configuration); err != nil {
 			return err
 		}
@@ -148,8 +149,8 @@ func (m *Manager) setUpServices(
 			}
 		}
 		return m.checkExposure(ctx, plan)
-	}, serviceUnits()...)
-	return result, err
+	}
+	return result, errors.Join(connect(), release())
 }
 
 // hasIndexer only decides what to tell the user, so a failure counts as none.
@@ -177,11 +178,11 @@ func (m *Manager) applyChanges(ctx context.Context) error {
 	return m.refresh(ctx)
 }
 
-// serviceUnits leaves out what wakes for another service only.
-func serviceUnits() []string {
+// otherUnits leaves out Jellyfin and what wakes for another service only.
+func otherUnits() []string {
 	var units []string
 	for _, s := range stack.Services {
-		if s.Client == "" {
+		if s.Client == "" && s.Name != "jellyfin" {
 			units = append(units, s.Unit())
 		}
 	}
