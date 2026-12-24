@@ -69,10 +69,12 @@ func (s *server) settleOrder(
 	if err != nil {
 		return proposal{}, choice{}, err
 	}
+	s.warmSubtitles(ctx)
 	proposed, err := s.propose(ctx, downloadInput{}, wanted, said)
 	if err != nil {
 		return proposal{}, choice{}, err
 	}
+	proposed.usualSubtitles = s.usualLanguages(ctx, wanted.kind, proposed.title.id)
 	answer, err := proposed.confirm(ctx, out, choose)
 	if err == nil {
 		err = ctx.Err()
@@ -220,7 +222,7 @@ func (p proposal) confirm(ctx context.Context, out io.Writer, choose Chooser) (c
 			"Yes",
 			"Change quality    " + wanted.label,
 			"Change audio      " + answer.Audio,
-			"Change subtitles  " + answer.Subtitles,
+			"Change subtitles  " + p.shownSubtitles(answer.Subtitles),
 			"No",
 		})
 		if err != nil {

@@ -22,6 +22,8 @@ type pick struct {
 	more     []int
 	said     servarr.Choice
 	shown    servarr.Choice // What the question names.
+
+	usualSubtitles string // What "As set in Bazarr" in shown means, if known.
 }
 
 // String tells one request from another, whatever the answer in it.
@@ -163,7 +165,7 @@ func (p pick) questions() []question {
 	}
 	rows = append(rows,
 		row{"quality", servarr.ResolutionName(p.shown.Resolution)},
-		row{"audio", p.shown.Audio}, row{"subtitles", p.shown.Subtitles})
+		row{"audio", p.shown.Audio}, row{"subtitles", cmp.Or(p.usualSubtitles, p.shown.Subtitles)})
 	if len(p.titles) > 1 {
 		which := question{
 			Question: card(name, rows, "Download which one? To change something, type it."),
@@ -204,7 +206,7 @@ func (p pick) present(number int) string {
 	return "not in the library"
 }
 
-func (s *server) askWhich(p pick) (downloadOutput, error) {
+func (s *server) askWhich(ctx context.Context, p pick) (downloadOutput, error) {
 	last, err := s.LastChoice()
 	if err != nil {
 		return downloadOutput{}, err
@@ -217,6 +219,9 @@ func (s *server) askWhich(p pick) (downloadOutput, error) {
 		Resolution: cmp.Or(p.said.Resolution, own, servarr.DefaultResolution),
 		Audio:      cmp.Or(p.said.Audio, last.Audio, anyAudio),
 		Subtitles:  cmp.Or(p.said.Subtitles, namedSubtitles(last.Subtitles), usualSubtitles),
+	}
+	if p.shown.Subtitles == usualSubtitles {
+		p.usualSubtitles = s.usualLanguages(ctx, p.titles[0].Kind, 0)
 	}
 	id := rand.Text()
 	s.picks.Store(id, p)

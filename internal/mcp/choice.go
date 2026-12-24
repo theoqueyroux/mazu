@@ -43,7 +43,7 @@ func (p proposal) question() question {
 		about += ", " + part(p.wanted.season, nil)
 	}
 	rows = append(rows, row{"quality", first.Quality + "  " + about},
-		row{"audio", first.Audio}, row{"subtitles", first.Subtitles})
+		row{"audio", first.Audio}, row{"subtitles", p.shownSubtitles(first.Subtitles)})
 	if seeders < fewSeeders {
 		rows = append(rows, row{"seeders", fmt.Sprintf(
 			"%d, so it can be slow or never finish", seeders)})

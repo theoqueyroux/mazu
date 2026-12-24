@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"time"
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
@@ -163,4 +165,42 @@ func (s *server) setLanguages(
 		return failed("bazarr", "change the title", err)
 	}
 	return nil
+}
+
+// usualTimeout is for a Bazarr that does not start: the question can do without the languages.
+const usualTimeout = 30 * time.Second
+
+// usualLanguages names what a title gets if the user chooses no subtitles, or returns "" if Bazarr
+// does not tell. The ID is that of Radarr or Sonarr, or 0 for a title that they do not have.
+func (s *server) usualLanguages(ctx context.Context, kind kind, titleID int) string {
+	ctx, cancel := context.WithTimeout(ctx, usualTimeout)
+	defer cancel()
+	from := s.catalogs[kind]
+	done, err := s.wake(ctx, "bazarr")
+	if err != nil {
+		return ""
+	}
+	defer done()
+	if titleID != 0 {
+		tag, err := from.Tag(ctx, titleID, bazarr.TagPrefix)
+		if err != nil {
+			return ""
+		}
+		if tag != "" {
+			titleID = 0 // wantSubtitles gives it those of a new title again.
+		}
+	}
+	languages, _, err := s.Bazarr.Languages(ctx, from.subtitles(), titleID)
+	if err != nil {
+		return ""
+	}
+	return cmp.Or(languages.String(), "None")
+}
+
+// shownSubtitles puts the languages in place of words that only say where they are set.
+func (p proposal) shownSubtitles(chosen string) string {
+	if chosen == usualSubtitles {
+		return cmp.Or(p.usualSubtitles, usualSubtitles)
+	}
+	return chosen
 }

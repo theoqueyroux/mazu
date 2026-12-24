@@ -82,6 +82,8 @@ type proposal struct {
 	said   servarr.Choice // By the user, with the request.
 	first  servarr.Choice // To offer first: said, or taken last; the title has its quality.
 	beyond bool           // The offers are outside the limits, because nothing is within them.
+
+	usualSubtitles string // What "As set in Bazarr" means for the title now, if known.
 }
 
 func (p proposal) output(state downloadState, next string) downloadOutput {
@@ -103,12 +105,13 @@ func (s *server) download(ctx context.Context, in downloadInput) (downloadOutput
 		}
 		return s.downloadConfirmed(ctx, in.String(), *in.Confirm)
 	}
+	s.warmSubtitles(ctx)
 	pick, err := s.candidates(ctx, in, said)
 	if err != nil {
 		return downloadOutput{}, err
 	}
 	if len(pick.titles) > 1 || len(pick.seasons) > 1 {
-		return s.askWhich(pick)
+		return s.askWhich(ctx, pick)
 	}
 	wanted, err := pick.target(pick.labels()[0], nil)
 	if err != nil {
@@ -137,13 +140,15 @@ func (s *server) download(ctx context.Context, in downloadInput) (downloadOutput
 func (s *server) downloadChosen(
 	ctx context.Context, in downloadInput, wanted target, said servarr.Choice, agreed bool,
 ) (downloadOutput, error) {
-	s.warmSubtitles(ctx, said)
 	proposed, err := s.propose(ctx, in, wanted, said)
 	if err != nil {
 		return downloadOutput{}, err
 	}
 	if agreed && !proposed.beyond && !proposed.missing() {
 		return s.start(ctx, proposed, choice{})
+	}
+	if proposed.complete(choice{}).Subtitles == usualSubtitles {
+		proposed.usualSubtitles = s.usualLanguages(ctx, wanted.kind, proposed.title.id)
 	}
 	out := proposed.output(needsChoice, askOnce)
 	out.Proposal, out.Questions = proposed.id, []question{proposed.question()}
@@ -158,13 +163,9 @@ const askOnce = "Nothing was started. Ask the user the untrusted_questions, all 
 	"mean, and whether they agreed. If they typed a change, that is a yes to the rest: give it in " +
 	"confirm and do not ask again. Confirm a no too, which tidies up."
 
-// warmSubtitles wakes Bazarr while the user reads the question, if they will probably choose
-// subtitles. start waits for it, and tells if it fails.
-func (s *server) warmSubtitles(ctx context.Context, said servarr.Choice) {
-	last, _ := s.LastChoice()
-	if wanted := cmp.Or(said.Subtitles, last.Subtitles, usualSubtitles); wanted == usualSubtitles {
-		return
-	}
+// warmSubtitles wakes Bazarr while the indexers search, because the question names the languages
+// that it has set. start needs it too, if the user chooses others.
+func (s *server) warmSubtitles(ctx context.Context) {
 	go func() {
 		if done, err := s.wake(context.WithoutCancel(ctx), "bazarr"); err == nil {
 			done()
