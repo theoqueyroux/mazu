@@ -69,7 +69,7 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	}); err != nil {
 		return err
 	}
-	if err := m.Up(ctx); err != nil {
+	if err := m.up(ctx); err != nil {
 		return err
 	}
 	if err := m.openAccess(ctx, plan); err != nil {

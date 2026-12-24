@@ -75,6 +75,15 @@ func (m *Manager) docker(ctx context.Context, input io.Reader, args ...string) (
 
 // Up starts listening now and after every reboot. The daemon stops until the first use.
 func (m *Manager) Up(ctx context.Context) error {
+	lock, err := lockOperation()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	return m.up(ctx)
+}
+
+func (m *Manager) up(ctx context.Context) error {
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
