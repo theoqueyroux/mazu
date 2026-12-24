@@ -12,7 +12,6 @@ import (
 	"github.com/theoqueyroux/mazu/internal/files"
 	"github.com/theoqueyroux/mazu/internal/host"
 	"github.com/theoqueyroux/mazu/internal/media"
-	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/stack"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 	"github.com/theoqueyroux/mazu/internal/tailscale"
@@ -140,7 +139,7 @@ func (m *Manager) printNext(configuration config.Config, plan access, hasIndexer
 		about := "optional: jellyfin on your tailnet"
 		if !tailscale.Installed() {
 			steps = append(steps, [2]string{
-				tailscale.DownloadPage, "recommended: tailscale, to watch away from home",
+				tailscale.HowToInstall(), "recommended: tailscale, to watch away from home",
 			})
 			about = "after that: jellyfin on your tailnet"
 		}
@@ -214,7 +213,10 @@ func (m *Manager) setUpServices(
 ) (result setup, err error) {
 	fmt.Fprintln(m.out, "downloading services")
 	// Their digests are pinned, so one that is here needs no question to its registry.
-	if err := m.compose(ctx, nil, "pull", "--policy", "missing"); err != nil {
+	if err := parallel(
+		func() error { return m.compose(ctx, nil, "pull", "--policy", "missing") },
+		func() error { return m.downloadPrograms(ctx) },
+	); err != nil {
 		return result, err
 	}
 	if err := m.applyChanges(ctx); err != nil {
@@ -230,7 +232,7 @@ func (m *Manager) setUpServices(
 		if err := m.wire(ctx, configuration); err != nil {
 			return err
 		}
-		result.solverProblem = m.connectSolver(ctx)
+		result.solverProblem = m.connectSolver(ctx, configuration)
 		result.hasIndexer = m.hasIndexer(ctx)
 		if login != nil {
 			if err := m.changeLogin(ctx, *login); err != nil {
@@ -263,6 +265,9 @@ func (m *Manager) applyChanges(ctx context.Context) error {
 		if _, err := m.replaceImages(ctx, targets); err != nil {
 			return err
 		}
+	}
+	if err := m.replacePrograms(ctx); err != nil {
+		return err
 	}
 	return m.refresh(ctx)
 }
@@ -473,6 +478,7 @@ func (m *Manager) createConfiguration(ctx context.Context, options InstallOption
 		return err
 	}
 	created := config.New(path, id)
+	addHostChoices(&created)
 	created.MediaLocation, err = media.Location(path)
 	if err != nil {
 		return err
@@ -511,20 +517,13 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 	if err := m.addMissingImages(); err != nil {
 		return err
 	}
-	if err := m.createWakeDirectory(); err != nil {
+	if err := m.writeHostFiles(configuration); err != nil {
 		return err
 	}
 	for name, content := range configuration.EnvironmentFiles() {
 		if err := files.Write(filepath.Join(m.paths.data, name), content, 0o600); err != nil {
 			return err
 		}
-	}
-	mounts, err := qbittorrent.MountSpec(configuration.Media)
-	if err != nil {
-		return err
-	}
-	if err := files.Write(m.paths.mounts, mounts, 0o644); err != nil {
-		return err
 	}
 	return supervisor.Install(ctx, supervisor.Setup{
 		Binary:        m.paths.binary,
@@ -533,14 +532,6 @@ func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) e
 		WakeDirectory: m.paths.wake(),
 		LANAddress:    configuration.LANAddress,
 	})
-}
-
-// createWakeDirectory lets the users of containers in, whatever the umask of the shell is.
-func (m *Manager) createWakeDirectory() error {
-	if err := os.MkdirAll(m.paths.wake(), 0o755); err != nil {
-		return err
-	}
-	return os.Chmod(m.paths.wake(), 0o755)
 }
 
 func (m *Manager) installBinary() error {

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/theoqueyroux/mazu/internal/activity"
-	"github.com/theoqueyroux/mazu/internal/solver"
+	"github.com/theoqueyroux/mazu/internal/config"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
@@ -15,10 +15,10 @@ const tagInterval = 10 * time.Second
 // connectSolver returns why indexers behind Cloudflare will not work, or "". That does not fail an
 // install, since most indexers need no FlareSolverr. Prowlarr tests the connection before it saves
 // it, which wakes FlareSolverr and needs the Internet.
-func (m *Manager) connectSolver(ctx context.Context) string {
-	clients, err := m.clients()
+func (m *Manager) connectSolver(ctx context.Context, configuration config.Config) string {
+	clients, err := newClients(configuration)
 	if err == nil {
-		err = clients.prowlarr.ConfigureSolver(ctx, "http://"+solver.Address)
+		err = clients.prowlarr.ConfigureSolver(ctx, solverAddress(configuration))
 	}
 	if err == nil {
 		return ""

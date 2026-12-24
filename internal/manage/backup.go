@@ -55,27 +55,14 @@ func (m *Manager) backUp(ctx context.Context, service stack.Service) (string, er
 }
 
 func (m *Manager) fillBackup(ctx context.Context, service stack.Service, directory string) error {
-	if service.Client != "" {
-		return m.copyOwnFiles(directory) // It has no configuration.
-	}
-	// The volume is read through its container, which does not exist before the first start.
-	if err := m.compose(ctx, nil, "create", service.Name); err != nil {
-		return err
-	}
-	if err := checkSpace(ctx, service, directory); err != nil {
-		return err
-	}
 	if err := m.copyOwnFiles(directory); err != nil {
 		return err
 	}
-	return archiveConfig(ctx, service, filepath.Join(directory, configArchive))
+	return m.runtime(service.Name).backUp(ctx, directory)
 }
 
-func checkSpace(ctx context.Context, service stack.Service, directory string) error {
-	size, err := docker.NewClient().VolumeSize(ctx, service.ConfigVolume())
-	if err != nil {
-		return err
-	}
+// checkSpace makes sure that a backup of a configuration of that size fits.
+func checkSpace(size uint64, directory string) error {
 	var disk syscall.Statfs_t
 	if err := syscall.Statfs(directory, &disk); err != nil {
 		return fmt.Errorf("measure the free space of %s: %w", directory, err)
@@ -90,13 +77,14 @@ func checkSpace(ctx context.Context, service stack.Service, directory string) er
 	return nil
 }
 
-// copyOwnFiles copies the settings, secrets and images, but not the earlier backups.
+// copyOwnFiles copies the settings, secrets and images, but not the earlier backups or what a
+// service itself keeps.
 func (m *Manager) copyOwnFiles(directory string) error {
 	return filepath.WalkDir(m.paths.data, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if path == m.paths.backups() {
+		if path == m.paths.backups() || path == m.paths.jellyfin() {
 			return filepath.SkipDir
 		}
 		if !entry.Type().IsRegular() {
@@ -190,39 +178,15 @@ func (m *Manager) removeOldBackups(service, current string) error {
 // restore puts back the image and the configuration of a backup. It may run again after an
 // interruption at any point.
 func (m *Manager) restore(ctx context.Context, update pending) error {
-	service := stack.ByName(update.Service)
-	if service.Client != "" {
-		if err := m.restoreImage(update); err != nil {
+	if err := m.runtime(update.Service).restore(ctx, update.Backup, func() error {
+		update.Restoring = true
+		if err := m.savePending(update); err != nil {
 			return err
 		}
-		return m.clearPending()
-	}
-	// Opened and read before anything is deleted, in case the backup is gone or damaged.
-	archive, err := os.Open(filepath.Join(update.Backup, configArchive))
-	if err != nil {
+		return m.restoreImage(update)
+	}); err != nil {
 		return err
 	}
-	defer archive.Close()
-	if err := checkComplete(archive); err != nil {
-		return fmt.Errorf("read the backup %s: %w", archive.Name(), err)
-	}
-	update.Restoring = true
-	if err := m.savePending(update); err != nil {
-		return err
-	}
-	if err := m.restoreImage(update); err != nil {
-		return err
-	}
-	if err := m.recreateVolume(ctx, service); err != nil {
-		return err
-	}
-	err = docker.NewClient().WriteArchive(
-		ctx, containerName(service.Name), configDirectory, archive)
-	if err != nil {
-		return err
-	}
-	// Docker leaves the files in memory, where a power loss would take them.
-	syscall.Sync()
 	return m.clearPending()
 }
 
@@ -231,16 +195,9 @@ func (m *Manager) restoreImage(update pending) error {
 	if err != nil {
 		return err
 	}
-	return m.setImage(update.Service, images[update.Service])
-}
-
-// recreateVolume empties the configuration, so that no file of the new version remains.
-func (m *Manager) recreateVolume(ctx context.Context, service stack.Service) error {
-	if err := m.compose(ctx, nil, "rm", "--stop", "--force", service.Name); err != nil {
-		return err
+	image, ok := images[update.Service]
+	if !ok {
+		return nil // It runs outside Docker.
 	}
-	if err := docker.NewClient().RemoveVolume(ctx, service.ConfigVolume()); err != nil {
-		return err
-	}
-	return m.compose(ctx, nil, "create", service.Name)
+	return m.setImage(update.Service, image)
 }

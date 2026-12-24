@@ -67,7 +67,7 @@ func tagOf(tags []string, version Version) string {
 // newest returns the newest version within major and the newest one beyond it.
 func newest(tags []string, major int) (within, beyond Version) {
 	for _, tag := range tags {
-		version, ok := parseVersion(tag)
+		version, ok := ParseVersion(tag)
 		if !ok {
 			continue
 		}

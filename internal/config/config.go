@@ -14,6 +14,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/files"
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/stack"
 	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
 
@@ -51,6 +52,8 @@ type Config struct {
 	TailnetRequests bool
 	// LANAddress is where Jellyfin listens for the local network, if anywhere.
 	LANAddress string
+	// Ports maps a service to the port it has instead of its usual one, which was taken.
+	Ports map[string]int `json:",omitempty"`
 	// Asked is set once somebody at a terminal answered what install asks besides the folder.
 	Asked bool
 	// Preference is the quality for all titles, which versions before each title had its own saved.
@@ -65,6 +68,14 @@ func (c Config) UsesTailnet() bool { return c.Tailnet.Name != "" && !c.TailnetOf
 
 // OpensRequests reports whether Radarr and Sonarr belong on the tailnet, if anything does.
 func (c Config) OpensRequests() bool { return c.TailnetRequests }
+
+// Port is where the service listens for users.
+func (c Config) Port(service string) int {
+	if port, ok := c.Ports[service]; ok {
+		return port
+	}
+	return stack.ByName(service).Port
+}
 
 // Store reads and writes the configuration in one directory.
 type Store struct{ Directory string }

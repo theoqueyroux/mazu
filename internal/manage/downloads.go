@@ -58,7 +58,7 @@ func (w *downloadWatch) look(ctx context.Context, clients clients) error {
 	return nil
 }
 
-// startSubtitleSearch makes Bazarr look at what service imported, if anything. Bazarr wakes
+// startSubtitleSearch tells the others what service imported, if anything. Bazarr wakes
 // Sonarr and Radarr again, so this does not wait for it.
 func (c clients) startSubtitleSearch(ctx context.Context, service string) error {
 	importer, ok := c.importer(service)
@@ -68,5 +68,6 @@ func (c clients) startSubtitleSearch(ctx context.Context, service string) error 
 	if imported, err := importer.HasImported(ctx); err != nil || !imported {
 		return err
 	}
+	c.announceImport(ctx)
 	return supervisor.Check(ctx, "bazarr")
 }

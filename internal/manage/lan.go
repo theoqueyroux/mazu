@@ -5,18 +5,17 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
 	"strings"
 )
 
 // findLANAddress returns the private IPv4 address of the interface that leads to the router.
 // One address, unlike all of them, leaves out VPNs, containers and public networks.
 func findLANAddress() (string, error) {
-	table, err := os.ReadFile("/proc/net/route")
+	names, err := defaultInterfaces()
 	if err != nil {
 		return "", err
 	}
-	for _, name := range defaultInterfaces(string(table)) {
+	for _, name := range names {
 		address, err := privateAddress(name)
 		if err != nil {
 			return "", err
@@ -27,20 +26,6 @@ func findLANAddress() (string, error) {
 	}
 	return "", errors.New("this machine has no private IPv4 address on a network with a router; " +
 		"connect it to the network of the TV")
-}
-
-// defaultInterfaces lists the interfaces with a default route in a table of the format of
-// /proc/net/route, whose main entries VPNs leave alone or hold on point-to-point interfaces.
-func defaultInterfaces(table string) []string {
-	const everywhere = "00000000"
-	var names []string
-	for line := range strings.Lines(table) {
-		fields := strings.Fields(line) // Interface, destination, gateway, ..., mask.
-		if len(fields) > 7 && fields[1] == everywhere && fields[7] == everywhere {
-			names = append(names, fields[0])
-		}
-	}
-	return names
 }
 
 // privateAddress returns nothing for an interface that is a tunnel or has no such address.

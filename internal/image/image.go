@@ -33,7 +33,7 @@ func (i *Image) UnmarshalText(text []byte) error {
 	if parts == nil {
 		return fmt.Errorf("image %q: want <repository>:<version>@sha256:<digest>", text)
 	}
-	version, ok := parseVersion(parts[2])
+	version, ok := ParseVersion(parts[2])
 	if !ok {
 		return fmt.Errorf("image %q: %q is not a stable version", text, parts[2])
 	}
@@ -64,7 +64,8 @@ func (v Version) Newer(other Version) bool { return slices.Compare(v, other) > 0
 // stable accepts a v in front, which the version leaves out.
 var stable = regexp.MustCompile(`^v?\d{1,9}(\.\d{1,9}){1,3}$`)
 
-func parseVersion(tag string) (Version, bool) {
+// ParseVersion reads a stable version.
+func ParseVersion(tag string) (Version, bool) {
 	if !stable.MatchString(tag) {
 		return nil, false
 	}

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/theoqueyroux/mazu/internal/docker"
 	"github.com/theoqueyroux/mazu/internal/files"
@@ -98,10 +99,11 @@ func (m *Manager) newestImages(ctx context.Context) (stack.Images, error) {
 		return nil, err
 	}
 	wanted := installed.AtLeast(minimum)
-	releases := make([]image.Release, len(stack.Services))
-	lookups := make([]func() error, len(stack.Services))
-	for i, s := range stack.Services {
-		current := wanted[s.Name]
+	services := slices.Sorted(maps.Keys(wanted))
+	releases := make([]image.Release, len(services))
+	lookups := make([]func() error, len(services))
+	for i, service := range services {
+		current := wanted[service]
 		releases[i].Newest = current
 		lookups[i] = func() error {
 			release, err := image.Lookup(ctx, current)
@@ -112,11 +114,11 @@ func (m *Manager) newestImages(ctx context.Context) (stack.Images, error) {
 		}
 	}
 	err = parallel(lookups...)
-	for i, s := range stack.Services {
-		wanted[s.Name] = releases[i].Newest
+	for i, service := range services {
+		wanted[service] = releases[i].Newest
 		if next := releases[i].NextMajor; next != nil {
 			fmt.Fprintf(m.out, "%s %s exists; a later version of mazu will bring it\n",
-				s.Name, next)
+				service, next)
 		}
 	}
 	return changedImages(installed, wanted), err

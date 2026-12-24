@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/theoqueyroux/mazu/internal/config"
-	"github.com/theoqueyroux/mazu/internal/stack"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
@@ -30,10 +29,10 @@ func (a access) usesTailnet() bool { return a.tailnetName != "" || a.tailnetProb
 
 // tailnetPorts has the service to watch with and, for people who use no MCP, those that take
 // requests. The others stay behind an SSH tunnel.
-func tailnetPorts(requests bool) []int {
-	ports := []int{stack.ByName("jellyfin").Port}
+func tailnetPorts(configuration config.Config, requests bool) []int {
+	ports := []int{configuration.Port("jellyfin")}
 	if requests {
-		ports = append(ports, stack.ByName("radarr").Port, stack.ByName("sonarr").Port)
+		ports = append(ports, configuration.Port("radarr"), configuration.Port("sonarr"))
 	}
 	return ports
 }
@@ -49,7 +48,7 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 	plan := access{requests: choose(options.Requests, saved.TailnetRequests)}
 	if choose(options.Tailscale, saved.UsesTailnet()) {
 		published, problem := tailscale.Check(
-			ctx, saved.Tailnet, tailnetPorts(plan.requests))
+			ctx, saved.Tailnet, tailnetPorts(saved, plan.requests))
 		plan.tailnetName, plan.tailnetProblem = published.Name, problem
 	} else if choose(options.Requests, false) {
 		return access{}, errors.New("--requests only works together with --tailscale")
@@ -126,7 +125,7 @@ func unwantedPorts(configuration config.Config) []int {
 	if configuration.TailnetOff {
 		return slices.Clone(configuration.Tailnet.Ports)
 	}
-	wanted := tailnetPorts(configuration.OpensRequests())
+	wanted := tailnetPorts(configuration, configuration.OpensRequests())
 	return slices.DeleteFunc(slices.Clone(configuration.Tailnet.Ports),
 		func(port int) bool { return slices.Contains(wanted, port) })
 }
@@ -138,7 +137,7 @@ func (m *Manager) stillPublished(ctx context.Context) string {
 		return ""
 	}
 	// Earlier versions published Prowlarr too, not always with a record of it.
-	ports := append(unwantedPorts(configuration), stack.ByName("prowlarr").Port)
+	ports := append(unwantedPorts(configuration), configuration.Port("prowlarr"))
 	slices.Sort(ports)
 	commands := tailscale.MadeByHand(ctx, tailscale.Published{}, slices.Compact(ports))
 	if commands == "" && configuration.TailnetOff {
@@ -189,7 +188,11 @@ func (m *Manager) openAccess(ctx context.Context, plan access) error {
 		} else {
 			m.explainLAN()
 		}
-		m.explainFirewall(stack.ByName("jellyfin").Port)
+		configuration, err := m.store.Load()
+		if err != nil {
+			return err
+		}
+		m.explainFirewall(configuration.Port("jellyfin"))
 	}
 	if !plan.isPrivate() {
 		m.explainStreaming()
@@ -222,7 +225,7 @@ func (m *Manager) publish(ctx context.Context) error {
 		return err
 	}
 	planned, err := tailscale.Check(
-		ctx, configuration.Tailnet, tailnetPorts(configuration.OpensRequests()))
+		ctx, configuration.Tailnet, tailnetPorts(configuration, configuration.OpensRequests()))
 	if err != nil {
 		return err
 	}
@@ -293,7 +296,11 @@ func (m *Manager) setLANAddress(
 	if err := m.writeFiles(ctx, configuration); err != nil {
 		return false, err
 	}
-	if !cutOff {
+	// Saved first, because an agent reads there where to listen.
+	if err := m.store.Save(configuration); err != nil {
+		return false, err
+	}
+	if !cutOff && supervisor.RelistenCutsOff {
 		state, err := proxyActivity(ctx, jellyfin)
 		if err != nil {
 			return false, err
@@ -301,11 +308,11 @@ func (m *Manager) setLANAddress(
 		waits = !state.MayStop()
 	}
 	if !waits {
-		if err := supervisor.Relisten(ctx, jellyfin); err != nil {
+		if err := supervisor.Relisten(ctx, jellyfin, cutOff); err != nil {
 			return false, err
 		}
 	}
-	return waits, m.store.Save(configuration)
+	return waits, nil
 }
 
 // forgetAccess closes everything, so that a later install starts private again. Tailscale may
@@ -316,7 +323,8 @@ func (m *Manager) forgetAccess(ctx context.Context) error {
 		return err
 	}
 	byHand := tailscale.MadeByHand(
-		ctx, configuration.Tailnet, append(tailnetPorts(true), stack.ByName("prowlarr").Port))
+		ctx, configuration.Tailnet,
+		append(tailnetPorts(configuration, true), configuration.Port("prowlarr")))
 	if byHand != "" {
 		fmt.Fprintf(m.out, "\nThe tailnet rules that you made for mazu stay, and work again after "+
 			"a new install.\nTo remove them, run:\n%s\n\n", byHand)

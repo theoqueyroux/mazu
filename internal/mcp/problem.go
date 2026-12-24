@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/theoqueyroux/mazu/internal/api"
-	"github.com/theoqueyroux/mazu/internal/stack"
 )
 
 const checkServer = "run `mazu status` on the server to see what is wrong"
@@ -27,9 +26,9 @@ func failed(service, action string, err error) error {
 		return problem(fmt.Sprintf("%s did not %s in time; try again", service, action))
 	}
 	if status, ok := errors.AsType[*api.StatusError](err); ok {
-		return problem(fmt.Sprintf("%s could not %s, it answered %d %s; its log at "+
-			"http://127.0.0.1:%d on the server says why", service, action, status.Code,
-			http.StatusText(status.Code), stack.ByName(service).Port))
+		return problem(fmt.Sprintf("%s could not %s, it answered %d %s; its log says why, at the "+
+			"address that `mazu status` shows on the server", service, action, status.Code,
+			http.StatusText(status.Code)))
 	}
 	return problem(fmt.Sprintf("%s could not %s; %s", service, action, checkServer))
 }

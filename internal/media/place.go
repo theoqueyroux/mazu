@@ -58,9 +58,6 @@ func (p *Place) Close() error { return p.root.Close() }
 // Missing reports whether the directory does not exist.
 func (p *Place) Missing() bool { return p.missing != "" }
 
-// diskFolders is where disks are mounted by custom.
-var diskFolders = []string{"/mnt", "/media", "/run/media"}
-
 // LooksUnmounted reports whether path is where disks are mounted, but on none of them, and has
 // nothing in it. fstab does not list a disk that is mounted by hand, so only this tells.
 func (p *Place) LooksUnmounted() (bool, error) {

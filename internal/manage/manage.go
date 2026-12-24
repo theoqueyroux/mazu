@@ -13,6 +13,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/config"
 	"github.com/theoqueyroux/mazu/internal/docker"
+	"github.com/theoqueyroux/mazu/internal/host"
 	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/stack"
@@ -28,6 +29,9 @@ type Manager struct {
 
 // New returns a Manager that reports to out.
 func New(out io.Writer) (*Manager, error) {
+	if err := host.UseProgramFolders(); err != nil {
+		return nil, err
+	}
 	paths, err := newPaths()
 	if err != nil {
 		return nil, err
@@ -36,9 +40,11 @@ func New(out io.Writer) (*Manager, error) {
 }
 
 func (m *Manager) composeArgs(args ...string) []string {
-	return append(
-		[]string{"compose", "--progress", "quiet",
-			"--file", m.paths.compose(), "--file", m.paths.images()}, args...)
+	command := []string{"compose", "--progress", "quiet"}
+	for _, file := range m.composeFiles() {
+		command = append(command, "--file", file)
+	}
+	return append(command, args...)
 }
 
 // compose runs `docker compose` on the rootless daemon. Input may be nil. What the command
@@ -177,7 +183,7 @@ func (m *Manager) Status(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := m.printServices(seen.services, seen.tailnet); err != nil {
+	if err := m.printServices(configuration, seen.services, seen.tailnet); err != nil {
 		return err
 	}
 	if seen.tailnetProblem != nil && len(configuration.Tailnet.Ports) > 0 {

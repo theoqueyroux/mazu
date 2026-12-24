@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -20,9 +21,6 @@ type Published struct {
 	// Renaming is the new name of the machine while the rules are made again under it.
 	Renaming string `json:",omitempty"`
 }
-
-// DownloadPage says how to install Tailscale.
-const DownloadPage = "https://tailscale.com/download/linux"
 
 // Installed reports whether this machine has Tailscale, on a tailnet or not.
 func Installed() bool {
@@ -202,7 +200,7 @@ func checkState(state string) error {
 		return nil
 	case "Stopped", "NeedsLogin":
 		return errors.New("this machine is off the tailnet, stopped or logged out; " +
-			"run:\n  sudo tailscale up")
+			howToJoin)
 	case "NeedsMachineAuth":
 		return errors.New("this machine waits for approval; approve it at " +
 			"https://login.tailscale.com/admin/machines")
@@ -212,10 +210,12 @@ func checkState(state string) error {
 }
 
 func run(ctx context.Context, args ...string) ([]byte, error) {
-	output, err := exec.CommandContext(ctx, "tailscale", args...).Output()
+	command := exec.CommandContext(ctx, "tailscale", args...)
+	command.Env = append(os.Environ(), environment()...)
+	output, err := command.Output()
 	if errors.Is(err, exec.ErrNotFound) {
-		return nil, errors.New("missing Tailscale; follow " + DownloadPage +
-			" and run:\n  sudo tailscale up")
+		return nil, errors.New("missing Tailscale; get it with\n  " + HowToInstall() +
+			"\nthen " + howToJoin)
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {

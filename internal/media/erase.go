@@ -150,7 +150,7 @@ func CheckNoMounts(directory string) error {
 	if err != nil {
 		return err
 	}
-	points, err := mountPoints("/proc/self/mountinfo", 4)
+	points, err := allPoints()
 	if err != nil {
 		return err
 	}

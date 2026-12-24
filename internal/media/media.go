@@ -72,7 +72,7 @@ func checkPath(path string) error {
 		return err
 	}
 	if unmounted != "" {
-		return fmt.Errorf("the disk for %s is not mounted; run:\n  sudo mount %s", path, unmounted)
+		return fmt.Errorf("the disk for %s is not mounted; %s", path, howToMount(unmounted))
 	}
 	return nil
 }
@@ -140,9 +140,7 @@ func checkOwnership(file string) error {
 }
 
 func unsupported(path, feature string, cause error) error {
-	return fmt.Errorf("the filesystem of %s does not support %s (%w); "+
-		"choose a directory on ext4, XFS or Btrfs, or mount this one without uid, gid and "+
-		"umask options; to see how it is mounted, run:\n  findmnt --target %s",
+	return fmt.Errorf("the filesystem of %s does not support %s (%w); "+suitable,
 		path, feature, cause, path)
 }
 
@@ -169,7 +167,7 @@ func device(path string) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return info.Sys().(*syscall.Stat_t).Dev, nil
+	return uint64(info.Sys().(*syscall.Stat_t).Dev), nil
 }
 
 // checkDirectories refuses links, which a hijacked service could make to have Docker mount
@@ -216,6 +214,9 @@ func createDirectories(path string) error {
 // checkReadable finds directories that existed before and keep Jellyfin out, which runs as
 // another user than their owner. Only the user may decide to open them.
 func checkReadable(path string) error {
+	if !othersNeedAccess {
+		return nil
+	}
 	var closed []string
 	for _, name := range append([]string{"library"}, libraries...) {
 		directory := filepath.Join(path, name)

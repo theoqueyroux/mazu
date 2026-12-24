@@ -46,8 +46,8 @@ func CheckDisk(path, id string) error {
 		return err
 	}
 	if unmounted != "" {
-		return fmt.Errorf("%s is not mounted, %s is missing there; run:\n  sudo mount %s",
-			path, marker, unmounted)
+		return fmt.Errorf("%s is not mounted, %s is missing there; %s",
+			path, marker, howToMount(unmounted))
 	}
 	return fmt.Errorf("%s %w; if you emptied it, run `mazu install`", path, ErrNoMarker)
 }
@@ -89,8 +89,8 @@ func readID(directory string) (string, error) {
 	return string(content[:count]), nil
 }
 
-// Resolve follows the links in path as far as it exists, because mount tables have none.
-func Resolve(path string) string {
+// resolveLinks follows the links in path as far as it exists.
+func resolveLinks(path string) string {
 	path = filepath.Clean(path)
 	resolved, err := filepath.EvalSymlinks(path)
 	if err == nil {
@@ -100,7 +100,7 @@ func Resolve(path string) string {
 	if parent == path || !filepath.IsAbs(path) {
 		return path
 	}
-	return filepath.Join(Resolve(parent), filepath.Base(path))
+	return filepath.Join(resolveLinks(parent), filepath.Base(path))
 }
 
 // CheckOutside reports an error if path and private, where mazu keeps its own files, contain

@@ -23,13 +23,18 @@ type imagesEntry struct {
 	Image image.Image `json:"image"`
 }
 
-// MinimumImages returns the images this mazu was made for; it runs no older ones.
+// MinimumImages returns the images this mazu was made for, of the services that run in Docker. It
+// runs no older ones.
 func MinimumImages() (Images, error) {
 	content, err := files.ReadFile("files/images.json")
 	if err != nil {
 		return nil, err
 	}
-	return ParseImages(content)
+	images, err := ParseImages(content)
+	maps.DeleteFunc(images, func(service string, _ image.Image) bool {
+		return ByName(service).Native()
+	})
+	return images, err
 }
 
 // ParseImages reads what File returns.

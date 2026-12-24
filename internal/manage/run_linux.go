@@ -16,7 +16,7 @@ const startExtension = 3 * time.Minute
 // Run starts the container of service and stays until it exits, so that systemd sees a
 // crash. It returns nil when ctx ends; the unit then stops the container.
 func (m *Manager) Run(ctx context.Context, service string) error {
-	if err := m.startAlone(ctx, service, func() error {
+	if err := m.startAlone(ctx, service, false, func() error {
 		return systemd.NotifyWaiting(startExtension)
 	}); err != nil {
 		return err
@@ -28,14 +28,14 @@ func (m *Manager) Run(ctx context.Context, service string) error {
 		return err
 	}
 	m.whileRunning(ctx, service)
-	code, err := m.waitForExit(ctx, service)
+	how, err := m.runtime(service).waitForExit(ctx)
 	if ctx.Err() != nil {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("%s exited on its own with code %d", service, code)
+	return fmt.Errorf("%s %s", service, how)
 }
 
 // waitForNeeds waits for what started next to service. Like Wants= in its unit, it goes on

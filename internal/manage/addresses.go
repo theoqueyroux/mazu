@@ -20,10 +20,12 @@ import (
 const tailnetTimeout = 2 * time.Second
 
 // printServices writes one line for each service, with a column for the tailnet if any is there.
-func (m *Manager) printServices(services []mcp.Service, tailnet map[int]string) error {
+func (m *Manager) printServices(
+	configuration config.Config, services []mcp.Service, tailnet map[int]string,
+) error {
 	table := tabwriter.NewWriter(m.out, 0, 0, 2, ' ', 0)
 	shown := slices.ContainsFunc(stack.Services, func(s stack.Service) bool {
-		return tailnet[s.Port] != ""
+		return tailnet[configuration.Port(s.Name)] != ""
 	})
 	heading := "SERVICE\tSTATE\tADDRESS"
 	if shown {
@@ -31,7 +33,7 @@ func (m *Manager) printServices(services []mcp.Service, tailnet map[int]string) 
 	}
 	fmt.Fprintln(table, heading)
 	for _, s := range services {
-		there := tailnet[stack.ByName(s.Name).Port]
+		there := tailnet[configuration.Port(s.Name)]
 		local := slices.DeleteFunc(slices.Clone(s.Addresses), func(address string) bool {
 			return address == there
 		})
@@ -51,12 +53,13 @@ func addresses(
 	if service.Client != "" {
 		return []string{"only for " + service.Client}
 	}
-	urls := []string{serviceURL("127.0.0.1", service.Port)}
-	if address := tailnet[service.Port]; address != "" {
+	port := configuration.Port(service.Name)
+	urls := []string{serviceURL("127.0.0.1", port)}
+	if address := tailnet[port]; address != "" {
 		urls = append(urls, address)
 	}
 	if configuration.LANAddress != "" && service.Name == "jellyfin" {
-		urls = append(urls, serviceURL(configuration.LANAddress, service.Port))
+		urls = append(urls, serviceURL(configuration.LANAddress, port))
 	}
 	return urls
 }

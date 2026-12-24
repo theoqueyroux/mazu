@@ -227,6 +227,11 @@ func (m *Manager) download(ctx context.Context, targets stack.Images) (stack.Ima
 func (m *Manager) replaceImage(
 	ctx context.Context, service stack.Service, target image.Image,
 ) error {
+	return m.replace(ctx, service, func() error { return m.setImage(service.Name, target) })
+}
+
+// replace backs up a stopped service, changes its version with set and starts it.
+func (m *Manager) replace(ctx context.Context, service stack.Service, set func() error) error {
 	unfinished, err := m.loadPending()
 	if err != nil {
 		return err
@@ -245,7 +250,7 @@ func (m *Manager) replaceImage(
 	if err := m.savePending(update); err != nil {
 		return err
 	}
-	if err := m.setImage(service.Name, target); err != nil {
+	if err := set(); err != nil {
 		return err
 	}
 	return m.prove(ctx, update)
@@ -269,19 +274,20 @@ func (m *Manager) prove(ctx context.Context, update pending) error {
 		return errors.Join(startErr, err)
 	}
 	failed := images[service]
+	version := strings.TrimSpace(service + " " + failed.Version.String()) // Without one on macOS.
 	if err := m.restore(undo, update); err != nil {
-		return fmt.Errorf("%s %s did not start: %w\nand its backup in %s could not be put back; "+
+		return fmt.Errorf("%s did not start: %w\nand its backup in %s could not be put back; "+
 			"run `mazu update` to try again: %w",
-			service, failed.Version, startErr, update.Backup, err)
+			version, startErr, update.Backup, err)
 	}
 	if err := m.start(undo, service); err != nil {
-		return fmt.Errorf("%s %s did not start: %w\nIts old version and configuration are back "+
+		return fmt.Errorf("%s did not start: %w\nIts old version and configuration are back "+
 			"but do not start either; the backup is in %s: %w",
-			service, failed.Version, startErr, update.Backup, err)
+			version, startErr, update.Backup, err)
 	}
 	return errors.Join(
-		fmt.Errorf("%s %s did not start; the old version runs again with its configuration: %w",
-			service, failed.Version, startErr),
+		fmt.Errorf("%s did not start; the old version runs again with its configuration: %w",
+			version, startErr),
 		// It equals the current configuration and would push out an older one.
 		os.RemoveAll(update.Backup),
 		m.removeUnused(undo, service, failed))
@@ -303,14 +309,12 @@ func (m *Manager) start(ctx context.Context, service string) error {
 	if err := m.checkMedia(service); err != nil {
 		return err
 	}
-	return m.compose(ctx, nil,
-		"up", "--detach", "--wait", "--wait-timeout", startTimeout, "--no-deps", service)
+	return m.runtime(service).start(ctx, true)
 }
 
 // lastLogs returns the end of the container's log as an error, to print next to its cause.
 func (m *Manager) lastLogs(ctx context.Context, service string) error {
-	logs, err := m.docker(ctx, nil,
-		m.composeArgs("logs", "--no-log-prefix", "--no-color", "--tail", "15", service)...)
+	logs, err := m.runtime(service).lastLogs(ctx)
 	if err != nil {
 		return err
 	}

@@ -33,7 +33,10 @@ func tryLock(name string) (*os.File, error) {
 }
 
 func openLock(name string) (*os.File, error) {
-	path := fmt.Sprintf("/run/user/%d/mazu-%s.lock", os.Getuid(), name)
+	path, err := lockPath(name)
+	if err != nil {
+		return nil, err
+	}
 	return os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 }
 

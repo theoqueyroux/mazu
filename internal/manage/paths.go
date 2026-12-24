@@ -38,3 +38,6 @@ func (p paths) backups() string { return filepath.Join(p.data, "backups") }
 
 // pending describes the update that has not proved itself yet.
 func (p paths) pending() string { return filepath.Join(p.data, "update.json") }
+
+// jellyfin holds the program and the data of Jellyfin where it runs outside Docker.
+func (p paths) jellyfin() string { return filepath.Join(p.data, "jellyfin") }

@@ -13,7 +13,6 @@ import (
 	"github.com/theoqueyroux/mazu/internal/jellyfin"
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/servarr"
-	"github.com/theoqueyroux/mazu/internal/stack"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
@@ -59,7 +58,7 @@ func (m *Manager) startServices(
 
 func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Config) error {
 	// One that runs has its login, and creating it anew would interrupt its downloads.
-	if running, err := isRunning(ctx, "qbittorrent"); err != nil || running {
+	if running, err := m.runtime("qbittorrent").isRunning(ctx); err != nil || running {
 		return err
 	}
 	if err := m.compose(ctx, nil, "create", "qbittorrent"); err != nil {
@@ -74,20 +73,6 @@ func (m *Manager) seedQBittorrent(ctx context.Context, configuration config.Conf
 		"/config/qBittorrent/qBittorrent.conf", bytes.NewReader(archive))
 }
 
-func (m *Manager) setUpJellyfin(ctx context.Context, configuration config.Config) error {
-	input, err := jellyfin.SetupInput(configuration.Login.Username, configuration.Login.Password)
-	if err != nil {
-		return err
-	}
-	const setup = "jellyfin-setup"
-	// One that a killed install left running still writes to the same database.
-	_, err = docker.NewClient().WaitForExit(ctx, stack.Project, setup)
-	if err != nil && !errors.Is(err, docker.ErrNoContainer) {
-		return err
-	}
-	return m.compose(ctx, bytes.NewReader(input), "run", "--rm", "--no-TTY", setup)
-}
-
 // wire connects the running services to each other. Every step may run again.
 func (m *Manager) wire(ctx context.Context, configuration config.Config) error {
 	clients, err := newClients(configuration)
@@ -100,7 +85,7 @@ func (m *Manager) wire(ctx context.Context, configuration config.Config) error {
 	jellyfinKey := configuration.JellyfinKey
 	if err := parallel(
 		func() (err error) {
-			jellyfinKey, err = wireJellyfin(ctx, configuration.Login, jellyfinKey)
+			jellyfinKey, err = wireJellyfin(ctx, configuration)
 			return err
 		},
 		func() error { return clients.wireDownloads(ctx, configuration) },
@@ -113,7 +98,8 @@ func (m *Manager) wire(ctx context.Context, configuration config.Config) error {
 }
 
 // wireJellyfin returns the API key, which it creates the first time.
-func wireJellyfin(ctx context.Context, login config.Login, key string) (string, error) {
+func wireJellyfin(ctx context.Context, configuration config.Config) (string, error) {
+	login, key := configuration.Login, configuration.JellyfinKey
 	if key == "" {
 		created, err := jellyfin.Login(
 			ctx, address("jellyfin"), login.Username, login.Password)
@@ -122,7 +108,7 @@ func wireJellyfin(ctx context.Context, login config.Login, key string) (string, 
 		}
 		key = created
 	}
-	return key, jellyfin.New(address("jellyfin"), key).Configure(ctx)
+	return key, jellyfin.New(address("jellyfin"), key).Configure(ctx, jellyfinMachine(configuration))
 }
 
 // wireDownloads goes from qBittorrent outwards, because each service tests its connection

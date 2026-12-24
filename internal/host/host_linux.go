@@ -145,3 +145,6 @@ func SocketProxy() (string, error) {
 	return "", errors.New("systemd-socket-proxyd is missing; " +
 		"install your distribution's full systemd package")
 }
+
+// UseProgramFolders does nothing: the units name their programs, and shells know them.
+func UseProgramFolders() error { return nil }

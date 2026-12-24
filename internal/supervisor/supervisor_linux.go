@@ -234,7 +234,8 @@ func StaleListener(ctx context.Context, service string) (bool, error) {
 	return changed.After(units[0].ActiveSince), nil
 }
 
-// Relisten listens where the installation says now, if it listens at all.
-func Relisten(ctx context.Context, service string) error {
+// Relisten listens where the installation says now, if it listens at all. That ends every
+// connection.
+func Relisten(ctx context.Context, service string, _ bool) error {
 	return systemd.Run(ctx, "try-restart", stack.ByName(service).Socket())
 }

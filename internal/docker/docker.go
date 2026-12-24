@@ -1,4 +1,5 @@
-// Package docker talks to the rootless Docker daemon of the current user.
+// Package docker talks to the Docker daemon of the current user: a rootless one on Linux, Docker
+// Desktop on macOS.
 package docker
 
 import (
@@ -6,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 
@@ -17,9 +17,6 @@ const (
 	composeProjectLabel = "com.docker.compose.project"
 	composeServiceLabel = "com.docker.compose.service"
 )
-
-// Socket is the path of the rootless daemon's API socket. It is never the rootful one.
-func Socket() string { return fmt.Sprintf("/run/user/%d/docker.sock", os.Getuid()) }
 
 // Host is Socket in the form that DOCKER_HOST expects.
 func Host() string { return "unix://" + Socket() }
@@ -39,6 +36,14 @@ func NewClient() *Client {
 
 // ProjectFilter selects what belongs to a Compose project in a command of the Docker CLI.
 func ProjectFilter(project string) string { return "label=" + composeProjectLabel + "=" + project }
+
+// Ping reports an error unless the daemon answers.
+func (c *Client) Ping(ctx context.Context) error {
+	if err := c.api.Do(ctx, http.MethodGet, "/_ping", nil, nil); err != nil {
+		return fmt.Errorf("reach Docker: %w", err)
+	}
+	return nil
+}
 
 // IsRootless reports whether the daemon really runs in rootless mode.
 func (c *Client) IsRootless(ctx context.Context) (bool, error) {

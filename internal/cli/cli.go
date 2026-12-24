@@ -49,16 +49,6 @@ var commands = map[string]command{
 	"status": (*manage.Manager).Status,
 	"mcp":    (*manage.Manager).MCP,
 	"update": (*manage.Manager).Update,
-
-	"release-docker": (*manage.Manager).ReleaseDocker, // For mazu-docker.service.
-}
-
-// unitCommands act on one service for the systemd units, so usage leaves them out.
-var unitCommands = map[string]func(m *manage.Manager, ctx context.Context, service string) error{
-	"check": (*manage.Manager).Check,
-	"hold":  (*manage.Manager).Hold,
-	"knock": (*manage.Manager).Knock,
-	"run":   (*manage.Manager).Run,
 }
 
 // Run executes the command named by args and writes its output to stdout.
@@ -70,9 +60,6 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	// In a container, where there is nothing to manage.
 	if slices.Equal(args, []string{"relay"}) {
 		return solver.Relay(ctx, stdout)
-	}
-	if slices.Equal(args, []string{"gate"}) {
-		return solver.Gate(ctx)
 	}
 	manager, err := manage.New(stdout)
 	if err != nil {
@@ -92,6 +79,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if args[0] == "indexer" {
 		return withAnswer(manager.Indexer(ctx, args[1:]))
+	}
+	if run, ok := ownCommands[args[0]]; ok && len(args) == 1 {
+		return run(manager, ctx)
 	}
 	run, ok := commands[args[0]]
 	if !ok || len(args) != 1 {

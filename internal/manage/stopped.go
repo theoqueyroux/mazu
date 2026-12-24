@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/theoqueyroux/mazu/internal/docker"
-	"github.com/theoqueyroux/mazu/internal/stack"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
@@ -28,13 +26,13 @@ func (m *Manager) whileStopped(
 		return err
 	}
 	defer lock.Close()
-	running, err := isRunning(ctx, service)
+	running, err := m.runtime(service).isRunning(ctx)
 	if err != nil {
 		return err
 	}
 	cleanup := context.WithoutCancel(ctx)
 	if !running {
-		return errors.Join(step(), m.compose(cleanup, nil, "stop", service))
+		return errors.Join(step(), m.runtime(service).stop(cleanup))
 	}
 	if err := m.checkIdle(ctx, clients, service); err != nil {
 		return err
@@ -46,11 +44,6 @@ func (m *Manager) whileStopped(
 	// The unit takes over the container, and stops it if nothing needs it any more.
 	return errors.Join(err, lock.Close(),
 		supervisor.Start(cleanup, service))
-}
-
-func isRunning(ctx context.Context, service string) (bool, error) {
-	containers, err := docker.NewClient().Containers(ctx, stack.Project, service)
-	return len(containers) > 0 && containers[0].Running(), err
 }
 
 func (m *Manager) checkIdle(ctx context.Context, clients clients, service string) error {
@@ -92,5 +85,5 @@ func (m *Manager) stop(ctx context.Context, service string) error {
 		return err
 	}
 	// Only does something for a container that an interrupted update left running.
-	return m.compose(ctx, nil, "stop", service)
+	return m.runtime(service).stop(ctx)
 }

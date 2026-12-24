@@ -5,17 +5,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"reflect"
 	"slices"
 )
 
 type library struct {
-	name, kind, path string
+	name, kind, folder string
 }
 
 var libraries = []library{
-	{name: "Movies", kind: "movies", path: "/media/library/movies"},
-	{name: "Series", kind: "tvshows", path: "/media/library/series"},
+	{name: "Movies", kind: "movies", folder: "movies"},
+	{name: "Series", kind: "tvshows", folder: "series"},
 }
 
 // libraryOptions makes Jellyfin watch the media for new files, but not write next to it, because
@@ -53,9 +54,17 @@ var taskTriggers = map[string][]any{
 	"PluginUpdates":  {},
 }
 
+// Machine is what Jellyfin has where it runs.
+type Machine struct {
+	// Library is the folder of the library, as Jellyfin sees it.
+	Library string
+	// Converter is the hardware that converts videos, in the words of Jellyfin, or "" if none does.
+	Converter string
+}
+
 // Configure applies mazu's settings. It leaves alone the options of libraries that exist,
 // and it writes nothing when the server already matches.
-func (c *Client) Configure(ctx context.Context) error {
+func (c *Client) Configure(ctx context.Context, machine Machine) error {
 	const path = "/System/Configuration"
 	if err := c.change(ctx, path+"/network", networkSettings); err != nil {
 		return fmt.Errorf("configure Jellyfin's network: %w", err)
@@ -63,10 +72,16 @@ func (c *Client) Configure(ctx context.Context) error {
 	if err := c.change(ctx, path, serverSettings); err != nil {
 		return fmt.Errorf("configure Jellyfin: %w", err)
 	}
+	if machine.Converter != "" {
+		encoding := map[string]any{"HardwareAccelerationType": machine.Converter}
+		if err := c.change(ctx, path+"/encoding", encoding); err != nil {
+			return fmt.Errorf("let Jellyfin convert videos with the hardware: %w", err)
+		}
+	}
 	if err := c.configureTasks(ctx); err != nil {
 		return fmt.Errorf("configure Jellyfin's scheduled tasks: %w", err)
 	}
-	if err := c.addLibraries(ctx); err != nil {
+	if err := c.addLibraries(ctx, machine.Library); err != nil {
 		return fmt.Errorf("add Jellyfin's libraries: %w", err)
 	}
 	return nil
@@ -130,24 +145,25 @@ func (c *Client) virtualFolders(ctx context.Context) ([]virtualFolder, error) {
 	return folders, err
 }
 
-func (c *Client) addLibraries(ctx context.Context) error {
+func (c *Client) addLibraries(ctx context.Context, root string) error {
 	folders, err := c.virtualFolders(ctx)
 	if err != nil {
 		return err
 	}
 	for _, l := range libraries {
+		folder := path.Join(root, l.folder)
 		exists := slices.ContainsFunc(folders, func(f virtualFolder) bool {
-			return slices.Contains(f.Locations, l.path)
+			return slices.Contains(f.Locations, folder)
 		})
 		if exists {
 			continue
 		}
 		query := url.Values{
-			"name": {l.name}, "collectionType": {l.kind}, "paths": {l.path}, "refreshLibrary": {"true"},
+			"name": {l.name}, "collectionType": {l.kind}, "paths": {folder}, "refreshLibrary": {"true"},
 		}
-		path := "/Library/VirtualFolders?" + query.Encode()
+		endpoint := "/Library/VirtualFolders?" + query.Encode()
 		body := map[string]any{"LibraryOptions": libraryOptions}
-		if err := c.api.Do(ctx, http.MethodPost, path, body, nil); err != nil {
+		if err := c.api.Do(ctx, http.MethodPost, endpoint, body, nil); err != nil {
 			return fmt.Errorf("%s: %w", l.name, err)
 		}
 	}

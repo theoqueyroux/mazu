@@ -104,7 +104,7 @@ func (m *Manager) removeServices(ctx context.Context) error {
 		return err
 	}
 	if err := m.whileHoldingDocker(ctx, func() error {
-		return m.removeDockerData(ctx)
+		return errors.Join(m.stopPrograms(ctx), m.removeDockerData(ctx))
 	}); err != nil {
 		return err
 	}
