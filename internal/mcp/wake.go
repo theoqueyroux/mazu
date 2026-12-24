@@ -10,10 +10,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
-const (
-	stateRunning = "running"
-	stateOff     = "off"
-)
+const stateRunning = "running"
 
 // linger keeps a service up between the calls of one conversation.
 const linger = 5 * time.Minute
@@ -116,14 +113,13 @@ func (s *server) checkListening(ctx context.Context, service string) error {
 		return problem("the media disk is not mounted, so nothing can be downloaded; mount it " +
 			"on the server, where `mazu status` shows the command")
 	}
-	services, err := s.States(ctx)
+	awake := stack.ByName(service)
+	units, err := systemd.Show(ctx, awake.Socket(), awake.Unit())
 	if err != nil {
 		return err
 	}
-	for _, candidate := range services {
-		if candidate.Name == service && candidate.State == stateOff {
-			return problem(service + " is turned off; run `mazu up` on the server")
-		}
+	if units[0].ActiveState == "inactive" && units[1].ActiveState == "inactive" {
+		return problem(service + " is turned off; run `mazu up` on the server")
 	}
 	return nil
 }

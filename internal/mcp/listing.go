@@ -59,9 +59,20 @@ func (s *server) list(
 	if err != nil {
 		return listing{}, failed(from.service(), "add the title to the library", err)
 	}
-	// Releases that just left the queue would still be rejected for being in it.
-	if _, err := from.FreshQueue(ctx); err != nil {
-		return listing{}, failed(from.service(), "check its downloads", err)
+	// This also refreshes the queue: a release that just left it would still be rejected for being
+	// there. A search takes a minute, so it does not start for what the user has.
+	taken, err := from.taken(ctx, opened)
+	if err != nil {
+		return listing{}, failed(from.service(), "check what the library has", err)
+	}
+	episodes := opened.episodes
+	if wanted.kind == film {
+		episodes = []int{0}
+	}
+	if len(episodes) > 0 && !slices.ContainsFunc(episodes, func(n int) bool {
+		return taken[n] == ""
+	}) {
+		return listing{}, checkFree(offer{episodes: episodes}, taken)
 	}
 	restore, err := from.AcceptAnyQuality(ctx, opened.id)
 	if err != nil {
