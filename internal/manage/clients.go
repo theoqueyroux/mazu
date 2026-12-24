@@ -58,11 +58,18 @@ func address(service string) string {
 
 // activity returns the most cautious answer of the service and of those that finish its work.
 func (c clients) activity(ctx context.Context, service string) (activity.State, error) {
-	if app, ok := c.importer(service); ok {
+	if _, ok := c.importer(service); ok {
 		// It learns of a download with a delay, and has to stay up to import it.
 		if state, err := c.qbittorrent.Activity(ctx); err != nil || !state.MayStop() {
 			return state, err
 		}
+	}
+	return c.ownActivity(ctx, service)
+}
+
+// ownActivity asks only the service itself, so an answer also shows that it works.
+func (c clients) ownActivity(ctx context.Context, service string) (activity.State, error) {
+	if app, ok := c.importer(service); ok {
 		return app.Activity(ctx)
 	}
 	switch service {

@@ -68,7 +68,11 @@ func (m *Manager) checkIdle(ctx context.Context, clients clients, service string
 	unproven := update != nil && update.Service == service
 	ctx, cancel := context.WithTimeout(ctx, activityTimeout)
 	defer cancel()
-	state, err := clients.activity(ctx, service)
+	ask := clients.activity
+	if unproven {
+		ask = clients.ownActivity // A download of another service proves nothing about this one.
+	}
+	state, err := ask(ctx, service)
 	if err != nil && unproven {
 		return nil // Nothing can use a new version that does not even answer.
 	}
