@@ -102,9 +102,30 @@ services:
       DYNACONF_ANALYTICS__ENABLED: "false"
       DYNACONF_GENERAL__AUTO_UPDATE: "false"
       DYNACONF_GENERAL__USE_POSTPROCESSING: "false"
-      # The image has no bytecode: keeping it cuts the start from 12 to 8 seconds.
+      # The image has no bytecode: keeping it saves 4 seconds at each start.
       PYTHONDONTWRITEBYTECODE: ""
       PYTHONPYCACHEPREFIX: /config/pycache
+    # Every start waits 5 s before it looks for an old Plex login to convert, with Plex or without.
+    # Python loads sitecustomize by itself: this one skips that wait, and no other.
+    entrypoint:
+      - /usr/bin/catatonit
+      - --
+      - /bin/sh
+      - -euc
+      - |
+        mkdir /tmp/python
+        cat > /tmp/python/sitecustomize.py <<'EOF'
+        import sys, time
+        sleep = time.sleep
+        def skip_once(seconds):
+            if sys._getframe(1).f_code.co_name == "migrate_apikey_to_oauth":
+                time.sleep = sleep
+            else:
+                sleep(seconds)
+        time.sleep = skip_once
+        EOF
+        export PYTHONPATH=/tmp/python
+        exec /entrypoint.sh
     ports: ["127.0.0.1:16767:6767"]
     volumes:
       - { type: volume, source: bazarr, target: /config, volume: { nocopy: true } }
