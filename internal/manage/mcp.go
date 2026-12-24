@@ -46,11 +46,20 @@ func (m *Manager) requests() (mcp.Services, error) {
 			clients, err := m.clients()
 			return clients.qbittorrent, err
 		},
+		// A conversation can outlast a change of the installation, so these read it again.
 		States: func(ctx context.Context) ([]mcp.Service, error) {
+			configuration, err := m.store.Load()
+			if err != nil {
+				return nil, err
+			}
 			seen, err := look(ctx, configuration)
 			return seen.services, err
 		},
 		CheckMedia: func() error {
+			configuration, err := m.store.Load()
+			if err != nil {
+				return err
+			}
 			return media.CheckMounted(configuration.Media, configuration.MediaID)
 		},
 		LastChoice: func() (servarr.Choice, error) {
