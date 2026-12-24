@@ -86,6 +86,8 @@ If the user named an indexer, find its exact name and read the ACCOUNT column:
 With `no`, run `add` yourself. With `needed`, the user runs it in their own terminal, where it asks
 for the account.
 
+If an indexer fails, give the cause and the command to try again. Once it works, say so and move on.
+
 ## 5. Finish
 
 Show the facts that the install printed, as it printed them: one per line, in aligned columns.
