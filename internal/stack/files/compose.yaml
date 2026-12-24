@@ -123,7 +123,7 @@ services:
             if seconds == 5 and caller.co_name == "migrate_apikey_to_oauth":
                 return
             if seconds == 5 and caller.co_filename.endswith("/signalr_client.py"):
-                seconds = 0.5
+                seconds = 0.2
             sleep(seconds)
         time.sleep = shorter
         EOF

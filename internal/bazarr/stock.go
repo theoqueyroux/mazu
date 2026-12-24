@@ -13,8 +13,11 @@ import (
 const (
 	// settleTime is how long to wait for Bazarr to learn what Radarr and Sonarr have.
 	settleTime = 6 * time.Second
-	// quietPolls is how long Check may pause between learning that and its search.
-	quietPolls = 3
+	// quietTime is how long Check may pause between learning that and its search: it looks every
+	// taskPollInterval.
+	quietTime = taskPollInterval * 3 / 2
+	// lookInterval is short, as somebody waits for the answer.
+	lookInterval = taskPollInterval / 4
 )
 
 // Stock is the subtitles that a title has.
@@ -99,7 +102,8 @@ func (s *Stock) count(language Language, file bool) {
 // Radarr and Sonarr have, as it does when it wakes and before each search.
 func (b *Bazarr) Searching(ctx context.Context) (bool, error) {
 	deadline := time.Now().Add(settleTime)
-	for quiet := quietPolls; ; quiet++ {
+	var active time.Time // When a job was last seen.
+	for {
 		var jobs struct {
 			Data []struct {
 				Name   string `json:"job_name"`
@@ -117,9 +121,9 @@ func (b *Bazarr) Searching(ctx context.Context) (bool, error) {
 				strings.HasPrefix(job.Name, "Downloading missing subtitles") {
 				return true, nil
 			}
-			quiet = 0
+			active = time.Now()
 		}
-		if quiet >= quietPolls {
+		if time.Since(active) >= quietTime {
 			return false, nil
 		}
 		if time.Now().After(deadline) {
@@ -128,7 +132,7 @@ func (b *Bazarr) Searching(ctx context.Context) (bool, error) {
 		select {
 		case <-ctx.Done():
 			return false, ctx.Err()
-		case <-time.After(taskPollInterval):
+		case <-time.After(lookInterval):
 		}
 	}
 }

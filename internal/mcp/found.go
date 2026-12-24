@@ -28,12 +28,14 @@ const (
 const tellSubtitles = "Tell the user in which languages the subtitles are there and in which " +
 	"they are not. Bazarr looks for missing ones again every 12 hours, but nobody can promise them."
 
-// stock tells what subtitles a title really has, and whether Bazarr looks for more now. The ID is
-// that of Radarr or Sonarr, and Bazarr must be awake.
+// stock tells what subtitles a title really has, and whether Bazarr looks for more now, as it does
+// if a search was just started. The ID is that of Radarr or Sonarr, and Bazarr must be awake.
 func (s *server) stock(
-	ctx context.Context, from catalog, titleID int,
+	ctx context.Context, from catalog, titleID int, started bool,
 ) (stock bazarr.Stock, searching bool, err error) {
-	searching, err = s.Bazarr.Searching(ctx) // First, or what it finds meanwhile looks missing.
+	if searching = started; !started {
+		searching, err = s.Bazarr.Searching(ctx) // First, or what it finds meanwhile looks missing.
+	}
 	if err == nil {
 		stock, err = s.Bazarr.Stock(ctx, from.subtitles(), titleID)
 	}

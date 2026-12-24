@@ -122,12 +122,12 @@ func (s *server) withStock(
 	ctx context.Context, from catalog, titleID int, languages bazarr.Set, started bool,
 	out subtitlesOutput,
 ) (subtitlesOutput, error) {
-	stock, searching, err := s.stock(ctx, from, titleID)
+	stock, searching, err := s.stock(ctx, from, titleID, started)
 	if err != nil {
 		return subtitlesOutput{}, err
 	}
 	out.Languages = languages.String()
-	out.Subtitles = compare(languages, stock, searching || started)
+	out.Subtitles = compare(languages, stock, searching)
 	return out, nil
 }
 
