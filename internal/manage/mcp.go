@@ -47,6 +47,15 @@ func (m *Manager) List(ctx context.Context, text string) error {
 	return mcp.List(ctx, services, contents, text, m.out)
 }
 
+// Subtitles shows and changes the subtitles of a title in the library.
+func (m *Manager) Subtitles(ctx context.Context, order mcp.SubtitleOrder) error {
+	services, err := m.requests()
+	if err != nil {
+		return err
+	}
+	return mcp.Subtitles(ctx, services, order, m.out, newPrompt(m.out).choose)
+}
+
 // requests is what it takes to find and download titles.
 func (m *Manager) requests() (mcp.Services, error) {
 	configuration, err := m.store.Load()

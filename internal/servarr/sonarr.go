@@ -132,6 +132,13 @@ func (s *Sonarr) FindSeries(ctx context.Context, tvdbID int) (Series, error) {
 	return found[0], nil
 }
 
+// AllSeries returns every series of the library.
+func (s *Sonarr) AllSeries(ctx context.Context) ([]Series, error) {
+	var series []Series
+	err := s.api.Get(ctx, "/series", &series)
+	return series, err
+}
+
 // Series returns a series of the library.
 func (s *Sonarr) Series(ctx context.Context, seriesID int) (Series, error) {
 	var series Series
@@ -181,8 +188,8 @@ func (s *Sonarr) Missing(ctx context.Context) (int, error) {
 // expected returns the series that can get new episodes, and when the next monitored one airs,
 // which is zero when none is announced.
 func (s *Sonarr) expected(ctx context.Context) (followed []int, next time.Time, err error) {
-	var series []Series
-	if err := s.api.Get(ctx, "/series", &series); err != nil {
+	series, err := s.AllSeries(ctx)
+	if err != nil {
 		return nil, time.Time{}, err
 	}
 	for _, candidate := range series {

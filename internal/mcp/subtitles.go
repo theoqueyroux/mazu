@@ -24,14 +24,36 @@ type subtitlesOutput struct {
 	Languages string            `json:"languages" jsonschema:"all to look for, there or not"`
 	Subtitles []subtitles       `json:"subtitles" jsonschema:"what is really there"`
 	Next      string            `json:"next"`
+
+	change subtitleChange
+	untold bool // Which subtitles are there is unknown.
+}
+
+// subtitleChange is what follows from a change of the languages.
+type subtitleChange int
+
+const (
+	noChange       subtitleChange = iota
+	changeWaits                   // For the video.
+	changeSearches                // Bazarr looks for them now.
+	changeSaved                   // The search did not start.
+)
+
+// languages reads what to add and remove. Both are nil if the user only asks what is there.
+func (in subtitlesInput) languages() (added, removed bazarr.Set, err error) {
+	added, removed = bazarr.Parse(in.Add), bazarr.Parse(in.Remove)
+	if in.Add != "" && added == nil || in.Remove != "" && removed == nil {
+		return nil, nil, unknownSubtitles("")
+	}
+	return added, removed, nil
 }
 
 // changeSubtitles adds languages to a title of the library or removes some. It asks nothing, as it
 // can be undone: no file is deleted. With neither, it only tells what the title has.
 func (s *server) changeSubtitles(ctx context.Context, in subtitlesInput) (subtitlesOutput, error) {
-	added, removed := bazarr.Parse(in.Add), bazarr.Parse(in.Remove)
-	if in.Add != "" && added == nil || in.Remove != "" && removed == nil {
-		return subtitlesOutput{}, unknownSubtitles("")
+	added, removed, err := in.languages()
+	if err != nil {
+		return subtitlesOutput{}, err
 	}
 	from := s.catalogs[in.Kind]
 	done, err := s.wakeEach(ctx, from.service(), "bazarr")
@@ -65,19 +87,21 @@ func (s *server) changeSubtitles(ctx context.Context, in subtitlesInput) (subtit
 	languages = languages.With(added).Without(removed)
 	if len(languages) == 0 {
 		return subtitlesOutput{}, problem("nothing was changed, as no language would be left; add " +
-			"another one in the same call")
+			"another one at the same time")
 	}
 	if err := s.setLanguages(ctx, from, found.id, languages); err != nil {
 		return subtitlesOutput{}, err
 	}
+	out.change = changeWaits
 	out.Next = "Tell the user all the languages. Bazarr looks for them once the video is in the " +
 		"library, and may find none."
 	if imported {
+		out.change = changeSearches
 		out.Next = "Tell the user all the languages, and which are there. Bazarr looks for the " +
 			"missing ones now, which takes some minutes, and may find none: call subtitles again " +
 			"without add and remove to see. Files that are there stay."
 		if err := supervisor.Check(ctx, "bazarr"); err != nil {
-			imported = false
+			imported, out.change = false, changeSaved
 			out.Next = "Tell the user all the languages, and which are there. They are saved, but " +
 				"Bazarr did not start to look for them; it does with the next download."
 		}
@@ -85,7 +109,7 @@ func (s *server) changeSubtitles(ctx context.Context, in subtitlesInput) (subtit
 	told, err := s.withStock(ctx, from, found.id, languages, imported, out)
 	if err != nil {
 		// An error would hide that the languages are saved.
-		out.Languages, out.Subtitles = languages.String(), []subtitles{}
+		out.Languages, out.Subtitles, out.untold = languages.String(), []subtitles{}, true
 		out.Next += " The languages are saved, but mazu cannot tell yet which subtitles are there: " +
 			"say so, and call subtitles again without add and remove to see."
 		return out, nil

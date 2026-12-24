@@ -65,6 +65,13 @@ func (r *Radarr) FindMovie(ctx context.Context, tmdbID int) (Movie, error) {
 	return found[0], nil
 }
 
+// Movies returns every film of the library.
+func (r *Radarr) Movies(ctx context.Context) ([]Movie, error) {
+	var movies []Movie
+	err := r.api.Get(ctx, "/movie", &movies)
+	return movies, err
+}
+
 // Movie returns a film of the library.
 func (r *Radarr) Movie(ctx context.Context, movieID int) (Movie, error) {
 	var movie Movie

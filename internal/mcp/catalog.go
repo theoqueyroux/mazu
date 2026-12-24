@@ -66,6 +66,8 @@ type catalog interface {
 	subtitles() bazarr.Library
 	// find returns up to maxMatches titles.
 	find(ctx context.Context, text string) ([]match, error)
+	// all returns every title of the library, with or without video.
+	all(ctx context.Context) ([]match, error)
 	// known returns a title of the library by the ID that search gives, or servarr.ErrNoTitle.
 	known(ctx context.Context, id int) (title, error)
 	// open adds the title to the library unless it is there.
@@ -104,6 +106,15 @@ type films struct{ *servarr.Radarr }
 func (films) service() string { return "radarr" }
 
 func (films) subtitles() bazarr.Library { return bazarr.Films }
+
+func (f films) all(ctx context.Context) ([]match, error) {
+	movies, err := f.Movies(ctx)
+	matches := make([]match, len(movies))
+	for i, movie := range movies {
+		matches[i] = match{Kind: film, ID: movie.TMDBID, Year: movie.Year, Title: movie.Title}
+	}
+	return matches, err
+}
 
 func (f films) known(ctx context.Context, id int) (title, error) {
 	movie, err := f.FindMovie(ctx, id)
@@ -210,6 +221,15 @@ type shows struct{ *servarr.Sonarr }
 func (shows) service() string { return "sonarr" }
 
 func (shows) subtitles() bazarr.Library { return bazarr.Shows }
+
+func (s shows) all(ctx context.Context) ([]match, error) {
+	shows, err := s.AllSeries(ctx)
+	matches := make([]match, len(shows))
+	for i, show := range shows {
+		matches[i] = match{Kind: series, ID: show.TVDBID, Year: show.Year, Title: show.Title}
+	}
+	return matches, err
+}
 
 func (s shows) known(ctx context.Context, id int) (title, error) {
 	show, err := s.FindSeries(ctx, id)

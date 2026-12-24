@@ -7,6 +7,7 @@ const usage = `usage: mazu <command> [options]
   install    set up or repair every service
   get        download a film or series
   ls         show the library and what is downloading
+  subtitles  show or change the subtitles of a title
   indexer    manage where to look for releases
   status     show each service and its address
   up         start services on demand
@@ -66,6 +67,18 @@ It reads the files, so services only wake for a download that is paused or waits
 
 examples    mazu ls
             mazu ls friday
+`,
+	"subtitles": `usage: mazu subtitles <title> [options]
+
+Show which subtitles a title of the library has and which are missing.
+The options change its languages and keep the others. No file is deleted.
+
+  --add <languages>     one or several, such as "English, French"
+  --remove <languages>  stop looking for these
+
+examples    mazu subtitles His Girl Friday
+            mazu subtitles His Girl Friday --add French
+            mazu subtitles The Beverly Hillbillies --add "English, French" --remove German
 `,
 	"indexer": `usage: mazu indexer <command>
 

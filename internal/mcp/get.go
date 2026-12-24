@@ -113,14 +113,7 @@ func (s *server) identify(
 	matches, clear := rank(found.Matches, order.Text)
 	index := 0
 	if !clear || len(found.Problems) > 0 {
-		labels := make([]string, len(matches))
-		for i, m := range matches {
-			labels[i] = m.label()
-			if slices.Contains(labels[:i], labels[i]) {
-				labels[i] += fmt.Sprintf(" [%d]", m.ID)
-			}
-		}
-		if index, err = choose(ctx, "Which one do you mean?", labels); err != nil {
+		if index, err = choose(ctx, "Which one do you mean?", labels(matches)); err != nil {
 			return target{}, err
 		}
 	}
@@ -140,6 +133,18 @@ func (s *server) identify(
 
 func (m match) label() string {
 	return titled(string(m.Title), m.Year) + ", " + string(m.Kind)
+}
+
+// labels tells apart titles with the same label by their ID.
+func labels(matches []match) []string {
+	labels := make([]string, len(matches))
+	for i, m := range matches {
+		labels[i] = m.label()
+		if slices.Contains(labels[:i], labels[i]) {
+			labels[i] += fmt.Sprintf(" [%d]", m.ID)
+		}
+	}
+	return labels
 }
 
 // titled leaves out a year that nobody knows yet.

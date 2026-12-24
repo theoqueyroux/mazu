@@ -59,7 +59,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 | --- | --- |
 | `internal/cli` | arguments and usage text |
 | `internal/manage` | every operation: install, update, uninstall, access, hold, run, indexer, get |
-| `internal/mcp` | the MCP server, and `get` and `ls`, which make the same requests |
+| `internal/mcp` | the MCP server, and `get`, `ls` and `subtitles`, which make the same requests |
 | `internal/stack` | the services; `files/` has the Compose file, images and unit templates |
 | `internal/supervisor` | starts, holds, schedules and stops services; the rest of mazu asks here |
 | `internal/agent` | what systemd does on Linux, for macOS: doors, holds and checks |

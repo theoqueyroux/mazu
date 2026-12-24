@@ -57,6 +57,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if args[0] == "ls" {
 		return withAnswer(list(ctx, manager, args[1:]))
 	}
+	if args[0] == "subtitles" {
+		return withAnswer(subtitles(ctx, manager, args[1:]))
+	}
 	if args[0] == "indexer" {
 		return withAnswer(manager.Indexer(ctx, args[1:]))
 	}
@@ -140,6 +143,30 @@ func list(ctx context.Context, manager *manage.Manager, args []string) error {
 		return err
 	}
 	return manager.List(ctx, text)
+}
+
+func subtitles(ctx context.Context, manager *manage.Manager, args []string) error {
+	var add, remove []string
+	collect := func(languages *[]string) func(string) error {
+		return func(text string) error {
+			*languages = append(*languages, text)
+			return nil
+		}
+	}
+	flags := flag.NewFlagSet("subtitles", flag.ContinueOnError)
+	flags.Func("add", "", collect(&add))
+	flags.Func("remove", "", collect(&remove))
+	text, err := parseTitle(flags, args)
+	if err != nil {
+		return err
+	}
+	if text == "" {
+		return errors.New("subtitles: name a film or series, such as: " +
+			`mazu subtitles "His Girl Friday" --add French`)
+	}
+	return manager.Subtitles(ctx, mcp.SubtitleOrder{
+		Text: text, Add: strings.Join(add, ", "), Remove: strings.Join(remove, ", "),
+	})
 }
 
 func uninstall(ctx context.Context, manager *manage.Manager, args []string) error {
