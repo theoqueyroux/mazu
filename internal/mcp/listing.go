@@ -25,26 +25,6 @@ type titleInput struct {
 	Episodes []int `json:"episodes,omitempty" jsonschema:"their numbers; omit for the whole season"`
 }
 
-func (s *server) target(in titleInput) (target, error) {
-	wanted := target{kind: in.Kind, id: in.ID}
-	if in.Kind == film {
-		return wanted, nil
-	}
-	if in.Season != nil {
-		wanted.season = *in.Season
-	} else {
-		found, _ := s.matches.get(wanted)
-		seasons := slices.DeleteFunc(slices.Clone(found.Seasons), func(n int) bool { return n == 0 })
-		if len(seasons) != 1 {
-			return target{}, problem(fmt.Sprintf("this series needs a season, one of %v; if the user "+
-				"did not say which, let them choose with choose_title", seasons))
-		}
-		wanted.season = seasons[0]
-	}
-	wanted.episodes = joinEpisodes(in.Episodes)
-	return wanted, nil
-}
-
 type release struct {
 	Quality    string   `json:"quality"`
 	SizeBytes  int64    `json:"size_bytes"`

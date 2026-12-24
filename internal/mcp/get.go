@@ -63,15 +63,11 @@ func (s *server) settleOrder(
 		return proposal{}, choice{}, err
 	}
 	fmt.Fprintf(out, "Looking for %q...\n", order.Text)
-	in, err := s.identify(ctx, order, out, choose)
+	wanted, err := s.identify(ctx, order, out, choose)
 	if err != nil {
 		return proposal{}, choice{}, err
 	}
-	wanted, err := s.target(in)
-	if err != nil {
-		return proposal{}, choice{}, err
-	}
-	proposed, err := s.propose(ctx, wanted, said)
+	proposed, err := s.propose(ctx, downloadInput{}, wanted, said)
 	if err != nil {
 		return proposal{}, choice{}, err
 	}
@@ -90,20 +86,20 @@ func (s *server) settleOrder(
 // identify finds the title that the user means, and its season.
 func (s *server) identify(
 	ctx context.Context, order Order, out io.Writer, choose Chooser,
-) (titleInput, error) {
+) (target, error) {
 	wanted := searchInput{Text: order.Text}
 	if order.Season != nil || len(order.Episodes) > 0 {
 		wanted.Kind = series
 	}
 	found, err := s.search(ctx, wanted)
 	if err != nil {
-		return titleInput{}, err
+		return target{}, err
 	}
 	for _, text := range found.Problems {
 		fmt.Fprintln(out, text)
 	}
 	if len(found.Matches) == 0 {
-		return titleInput{}, problem("nothing was found; check the spelling or try the original title")
+		return target{}, problem("nothing was found; check the spelling or try the original title")
 	}
 	matches, clear := rank(found.Matches, order.Text)
 	index := 0
@@ -116,26 +112,33 @@ func (s *server) identify(
 			}
 		}
 		if index, err = choose(ctx, "Which one do you mean?", labels); err != nil {
-			return titleInput{}, err
+			return target{}, err
 		}
 	}
 	m := matches[index]
-	in := titleInput{Kind: m.Kind, ID: m.ID, Season: order.Season, Episodes: order.Episodes}
-	if m.Kind == series && in.Season == nil {
-		in.Season, err = m.askSeason(ctx, choose)
-	}
-	if err != nil {
-		return titleInput{}, err
+	chosen := target{kind: m.Kind, id: m.ID}
+	if m.Kind == series {
+		chosen.episodes = joinEpisodes(order.Episodes)
+		if order.Season != nil {
+			chosen.season = *order.Season
+		} else if chosen.season, err = m.askSeason(ctx, choose); err != nil {
+			return target{}, err
+		}
 	}
 	fmt.Fprintf(out, "Asking the indexers for %s, which can take a minute...\n", m.label())
-	return in, nil
+	return chosen, nil
 }
 
 func (m match) label() string {
-	if m.Year == 0 {
-		return fmt.Sprintf("%s, %s", m.Title, m.Kind)
+	return titled(string(m.Title), m.Year) + ", " + string(m.Kind)
+}
+
+// titled leaves out a year that nobody knows yet.
+func titled(name string, year int) string {
+	if year == 0 {
+		return name
 	}
-	return fmt.Sprintf("%s (%d), %s", m.Title, m.Year, m.Kind)
+	return fmt.Sprintf("%s (%d)", name, year)
 }
 
 // rank puts the titles that are exactly text first. The first one is clear if no other one is
@@ -160,15 +163,15 @@ func (m match) is(text string) bool {
 	}, func(name string) bool { return strings.EqualFold(name, text) })
 }
 
-// askSeason returns nil if there is only one. The specials come last, so that the first season is
+// askSeason asks nothing if there is only one. The specials come last, so that the first season is
 // the usual answer.
-func (m match) askSeason(ctx context.Context, choose Chooser) (*int, error) {
+func (m match) askSeason(ctx context.Context, choose Chooser) (int, error) {
 	if len(m.Seasons) == 0 {
-		return nil, problem("Sonarr knows no season of this series yet")
+		return 0, problem("Sonarr knows no season of this series yet")
 	}
 	numbers := slices.DeleteFunc(slices.Clone(m.Seasons), func(n int) bool { return n == 0 })
 	if len(numbers) == 1 {
-		return nil, nil
+		return numbers[0], nil
 	}
 	if len(numbers) < len(m.Seasons) {
 		numbers = append(numbers, 0)
@@ -182,9 +185,9 @@ func (m match) askSeason(ctx context.Context, choose Chooser) (*int, error) {
 	}
 	index, err := choose(ctx, "Which season?", labels)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	return &numbers[index], nil
+	return numbers[index], nil
 }
 
 // confirm shows what would be downloaded until the user says yes or no. It starts with what they

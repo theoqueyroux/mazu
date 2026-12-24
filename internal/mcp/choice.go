@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
@@ -17,7 +18,9 @@ const (
 
 // choices are the answers that the user can pick. The first of each is the usual one.
 type choices struct {
-	Quality   []string `json:"quality" jsonschema:"sizes are for the first audio"`
+	Titles    []string `json:"untrusted_titles,omitempty"`
+	Seasons   []int    `json:"seasons,omitempty"`
+	Quality   []string `json:"quality" jsonschema:"any sizes are for the first audio"`
 	Audio     []string `json:"audio" jsonschema:"a guess from the names of the releases"`
 	Subtitles []string `json:"subtitles" jsonschema:"looked for after the import; may not exist"`
 }
@@ -47,6 +50,26 @@ func (p proposal) choices() choices {
 	putFirst(all.Audio, audio)
 	putFirst(all.Subtitles, p.first.Subtitles)
 	return all
+}
+
+func (c choices) form() map[string]any {
+	seasons := make([]string, len(c.Seasons))
+	for i, season := range c.Seasons {
+		seasons[i] = strconv.Itoa(season)
+	}
+	fields := map[string]any{}
+	for _, f := range []struct {
+		name, title string
+		values      []string
+	}{
+		{"title", "Title", c.Titles}, {"season", "Season", seasons}, {"quality", "Quality", c.Quality},
+		{"audio", "Audio", c.Audio}, {"subtitles", "Subtitles", c.Subtitles},
+	} {
+		if len(f.values) > 0 {
+			fields[f.name] = field(f.title, f.values, f.values[0])
+		}
+	}
+	return object(fields)
 }
 
 func spoken(offers []offer) []string {
@@ -141,12 +164,6 @@ func (p proposal) missing() bool {
 	})
 }
 
-// settled reports whether the user said everything that a form would ask.
-func (p proposal) settled() bool {
-	return p.said.Resolution != 0 && p.said.Audio != "" && p.said.Subtitles != "" &&
-		!p.beyond && !p.missing()
-}
-
 // taken is the answer in a form that fits other titles too.
 func (p proposal) taken(answer choice) servarr.Choice {
 	answer = p.complete(answer)
@@ -165,16 +182,6 @@ func (p proposal) complete(answer choice) choice {
 		Audio:     cmp.Or(as(all.Audio, answer.Audio), all.Audio[0]),
 		Subtitles: cmp.Or(as(all.Subtitles, answer.Subtitles), all.Subtitles[0]),
 	}
-}
-
-// again is what a call for another season says to take the same.
-func again(took servarr.Choice) *choice {
-	next := choice{Audio: took.Audio, Subtitles: took.Subtitles}
-	name := servarr.Preference{Resolution: took.Resolution}.Quality()
-	if _, ok := servarr.ParseResolution(name); ok {
-		next.Quality = name
-	}
-	return &next
 }
 
 const maxReasons = 4
@@ -217,7 +224,7 @@ func (p proposal) named(answer string) quality {
 	return quality{}
 }
 
-// qualities starts with the one that the user said, took last or usually has, in this order. The
+// qualities starts with the one that the user said for this title, or else usually has. The
 // others follow from the best on.
 func (p proposal) qualities(audio string) []quality {
 	var resolutions []int

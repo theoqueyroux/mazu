@@ -111,7 +111,9 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - `--tailscale` publishes only Jellyfin; `--requests` adds Radarr and Sonarr.
 
 **MCP**
-- At most one form per title, never a list of releases, and nothing that deletes media.
+- One short form before every download, even if the user said everything: title, quality, audio
+  and subtitles. None after it if that exists, and one for several seasons together.
+- Never show a list of releases, and offer nothing that deletes media.
 - Add titles unmonitored, or Radarr and Sonarr download more without asking. Only `follow`, when the
   user asks for it, monitors a series, and only what airs from then on.
 - Refuse what the library has: an import deletes the video it replaces.

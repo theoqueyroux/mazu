@@ -169,14 +169,14 @@ func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
 	}}
 	all := servarr.Choice{Resolution: 1080, Audio: "English", Subtitles: "French"}
 	tests := []struct {
-		name             string
-		said, last       servarr.Choice
-		resolution       int
-		audio            string
-		settled, missing bool
+		name       string
+		said, last servarr.Choice
+		resolution int
+		audio      string
+		missing    bool
 	}{
 		{name: "nothing known", resolution: 1080, audio: anyAudio},
-		{name: "all said", said: all, resolution: 1080, audio: "English", settled: true},
+		{name: "all said", said: all, resolution: 1080, audio: "English"},
 		{name: "taken last", last: all, resolution: 1080, audio: "English"},
 		{
 			name: "last audio only in another quality", resolution: 1080, audio: anyAudio,
@@ -197,8 +197,8 @@ func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
 			if test.said != (servarr.Choice{}) {
 				p.first = test.said
 			}
-			if p.settled() != test.settled || p.missing() != test.missing {
-				t.Errorf("got settled %v and missing %v", p.settled(), p.missing())
+			if p.missing() != test.missing {
+				t.Errorf("got missing %v", p.missing())
 			}
 			got := p.taken(choice{})
 			if got.Resolution != test.resolution || got.Audio != test.audio {
@@ -212,11 +212,11 @@ func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
 }
 
 func TestOnlyTheExactProposalStarts(t *testing.T) {
-	wanted := target{kind: film, id: 1}
+	wanted := downloadInput{Kind: film, ID: 1}
 	exact := confirmation{Proposal: "p", Title: "Film"}
 	s := &server{} // It has no services, so starting anything would panic.
 	s.proposals.Store("p", proposal{
-		id: "p", wanted: wanted, title: title{name: "Film"},
+		id: "p", asked: wanted.String(), title: title{name: "Film"},
 		offers: []offer{newOffer("Film.1080p", false, 0)},
 	})
 	tampered := map[string]func(*confirmation){
@@ -227,12 +227,12 @@ func TestOnlyTheExactProposalStarts(t *testing.T) {
 	for name, tamper := range tampered {
 		confirm := exact
 		tamper(&confirm)
-		if _, err := s.downloadConfirmed(t.Context(), wanted, confirm); err == nil {
+		if _, err := s.downloadConfirmed(t.Context(), wanted.String(), confirm); err == nil {
 			t.Errorf("started with another %s", name)
 		}
 	}
-	other := target{kind: film, id: 2}
-	if _, err := s.downloadConfirmed(t.Context(), other, exact); err == nil {
+	other := downloadInput{Kind: film, ID: 2}
+	if _, err := s.downloadConfirmed(t.Context(), other.String(), exact); err == nil {
 		t.Error("started for another film")
 	}
 }
