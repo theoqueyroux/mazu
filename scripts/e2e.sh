@@ -88,6 +88,7 @@ step 'a: request, download, import and play a film' guest film
 step 'b: everything stops when idle' guest wait_for_sleep
 step 'b: a slow download keeps its services up' guest stay_awake
 step 'b: everything stops after the import' guest wait_for_sleep
-step 'c: missing media disk' missing_disk
-step 'd: uninstall keeps the media' guest uninstall
-step 'd: uninstall --all deletes the videos and nothing else' guest uninstall_all
+step 'c: a failed update brings the settings back' guest failed_update
+step 'd: missing media disk' missing_disk
+step 'e: uninstall keeps the media' guest uninstall
+step 'e: uninstall --all deletes the videos and nothing else' guest uninstall_all

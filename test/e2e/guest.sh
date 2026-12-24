@@ -270,6 +270,45 @@ proxies_stopped() {
   done
 }
 
+# --- Update ---
+
+# Lets only Radarr have a new version, which loses its database and then does not start.
+break_new_version() {
+  cat << EOF
+#!/usr/bin/env bash
+if [[ \$1 == pull && \$* != */radarr:* ]]; then
+  exit 1
+fi
+"$(command -v docker)" "\$@" || exit
+if [[ " \$* " == *' up '*' radarr '* ]] && ! grep -q 'radarr:$1@' '$data/images.json'; then
+  "$(command -v docker)" exec $PRODUCT-radarr-1 sh -c 'rm /config/*.db'
+  exit 1
+fi
+EOF
+}
+
+failed_update() {
+  local old=7.0.0.1 programs output
+  programs=$(mktemp -d)
+  open_page radarr
+  api radarr POST /api/v3/tag '{"label": "kept"}' > /dev/null
+  # The same image under a lower version, so that there always is an update.
+  sed -Ei "s|(/radarr):[^@]+@|\1:$old@|" "$data/images.json"
+  break_new_version "$old" > "$programs/docker"
+  chmod +x "$programs/docker"
+  if output=$(PATH=$programs:$PATH product update 2>&1); then
+    fail "the update did not fail: $output"
+  fi
+  printf '%s\n' "$output"
+  grep -q 'radarr .* did not start; the old version runs again' <<< "$output" \
+    || fail 'Radarr did not return to its old version'
+  grep -q "/radarr:$old@" "$data/images.json" || fail 'Radarr keeps the new version'
+  [[ ! -e $data/update.json ]] || fail 'the update is still pending'
+  open_page radarr
+  api radarr GET /api/v3/tag | jq -e 'any(.label == "kept")' > /dev/null \
+    || fail 'the settings of Radarr are not back'
+}
+
 # --- Media disk ---
 
 media_services() { printf '%s\n' "${!ports[@]}" | grep -vx prowlarr; }
