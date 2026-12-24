@@ -261,10 +261,12 @@ stay_awake() {
 # An unfinished download lives in the incomplete folder, so this needs no connection.
 downloading() { [[ -n $(find "$media/downloads/incomplete" -name '*.mkv*' -size +0) ]]; }
 
+# The gate of FlareSolverr does not count: Prowlarr keeps it up for about two minutes after its last
+# request, and it holds neither Sonarr nor qBittorrent.
 proxies_stopped() {
   local unit
   for unit in "$units/$PRODUCT"-*-proxy.service; do
-    ! is_active "${unit##*/}" || return
+    [[ $unit == *-flaresolverr-* ]] || ! is_active "${unit##*/}" || return
   done
 }
 
