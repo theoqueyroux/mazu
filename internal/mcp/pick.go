@@ -252,5 +252,9 @@ func (s *server) picked(ctx context.Context, in downloadInput, p pick) (download
 	if err != nil {
 		return downloadOutput{}, err
 	}
-	return s.downloadChosen(ctx, in, wanted, said, true)
+	out, err := s.downloadChosen(ctx, in, wanted, said, true)
+	if err == nil {
+		s.picks.Delete(in.Confirm.Proposal) // One yes is for one title. After an error it can try again.
+	}
+	return out, err
 }
