@@ -215,7 +215,8 @@ func (m *Manager) ReleaseDocker(ctx context.Context) error {
 		return err
 	}
 	// Waiting here would deadlock: systemd stops docker.service after the caller's unit.
-	return systemd.Run(ctx, "stop", "--no-block", "docker.service")
+	// It fails if a service asked for the daemon meanwhile, whose start it would cancel.
+	return systemd.Run(ctx, "stop", "--no-block", "--job-mode=fail", "docker.service")
 }
 
 // overview is every service and the address on the tailnet of each port that is published there.
