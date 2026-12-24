@@ -15,7 +15,11 @@ import (
 	"github.com/theoqueyroux/mazu/internal/api"
 )
 
-const commandPollInterval = 500 * time.Millisecond
+// Most commands take some milliseconds, and some minutes, so each wait doubles up to the longest.
+const (
+	firstCommandPoll = 25 * time.Millisecond
+	maxCommandPoll   = 500 * time.Millisecond
+)
 
 // Login is a username and its password.
 type Login struct{ Username, Password string }
@@ -78,12 +82,14 @@ func (a *app) runToEnd(ctx context.Context, name string, arguments map[string]an
 	if err != nil {
 		return err
 	}
+	wait := firstCommandPoll
 	for current.Status == commandQueued || current.Status == commandStarted {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(commandPollInterval):
+		case <-time.After(wait):
 		}
+		wait = min(2*wait, maxCommandPoll)
 		path := "/command/" + strconv.Itoa(current.ID)
 		if err := a.api.Get(ctx, path, &current); err != nil {
 			return err
