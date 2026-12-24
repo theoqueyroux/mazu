@@ -98,7 +98,7 @@ func (m *Manager) addIndexer(ctx context.Context, clients clients, name string) 
 	}
 	id, err := clients.prowlarr.AddIndexer(ctx, indexer, account)
 	if err != nil {
-		return fmt.Errorf("%s was not added: %w", indexer.Name, err)
+		return m.explainTest(indexer, "was not added", "add", err)
 	}
 	users, err := servarr.ShareIndexer(ctx, clients.prowlarr, clients.sonarr, clients.radarr, id)
 	if err != nil {
@@ -142,7 +142,7 @@ func (m *Manager) testIndexer(ctx context.Context, clients clients, name string)
 		return err
 	}
 	if err := clients.prowlarr.TestIndexer(ctx, indexer); err != nil {
-		return fmt.Errorf("%s does not work now: %w", indexer.Name, err)
+		return m.explainTest(indexer, "does not work now", "test", err)
 	}
 	_, err = fmt.Fprintf(m.out, "%s works.\n", indexer.Name)
 	return err
@@ -170,4 +170,16 @@ func findAdded(ctx context.Context, clients clients, name string) (servarr.Index
 		return indexer, fmt.Errorf("%w; `mazu indexer list` shows those that you added", err)
 	}
 	return indexer, nil
+}
+
+// explainTest says what the user can do about a site that the DNS does not find.
+func (m *Manager) explainTest(
+	indexer servarr.Indexer, outcome, command string, err error,
+) error {
+	err = fmt.Errorf("%s %s: %w", indexer.Name, outcome, err)
+	if _, ok := errors.AsType[*servarr.SiteNotFoundError](err); !ok {
+		return err
+	}
+	return fmt.Errorf("%w\n\ncheck       the DNS of this machine or of the router\n"+
+		"try again   %s indexer %s %s", err, m.command(), command, indexer.Definition)
 }

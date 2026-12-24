@@ -112,6 +112,11 @@ func (s *server) addIndexer(ctx context.Context, in addIndexerInput) (addIndexer
 	if errors.Is(err, servarr.ErrAlreadyAdded) {
 		return addIndexerOutput{}, problem("the user has this indexer already")
 	}
+	if missing, ok := errors.AsType[*servarr.SiteNotFoundError](err); ok {
+		return addIndexerOutput{}, problem("the DNS of the server did not find " + missing.Host +
+			", so the indexer was not added; the user can check the DNS of the server or of the " +
+			"router, then ask for it again")
+	}
 	if refused(err) {
 		return addIndexerOutput{}, problem("the site did not pass Prowlarr's test, so it was not " +
 			"added; it may be down or blocked here. To see why, the user can run on the server: " +

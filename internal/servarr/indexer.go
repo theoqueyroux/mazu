@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/theoqueyroux/mazu/internal/api"
 )
 
 // Indexer is a site that Prowlarr can search, whether or not the user added it.
@@ -163,9 +166,32 @@ func (p *Prowlarr) prepare(ctx context.Context, entry providerEntry) error {
 	return nil
 }
 
+// SiteNotFoundError means that the DNS did not find the site of an indexer.
+type SiteNotFoundError struct{ Host string }
+
+func (e *SiteNotFoundError) Error() string { return "the DNS did not find " + e.Host }
+
 // TestIndexer makes Prowlarr search the site.
 func (p *Prowlarr) TestIndexer(ctx context.Context, indexer Indexer) error {
-	return p.api.Do(ctx, http.MethodPost, "/indexer/test", indexer.entry, nil)
+	err := p.api.Do(ctx, http.MethodPost, "/indexer/test", indexer.entry, nil)
+	status, ok := errors.AsType[*api.StatusError](err)
+	if !ok || !slices.ContainsFunc(nameFailures, func(failure string) bool {
+		return strings.Contains(status.Body, failure)
+	}) {
+		return err
+	}
+	address, _ := indexer.entry.field("baseUrl")["value"].(string)
+	site, parseErr := url.Parse(address)
+	if parseErr != nil || site.Host == "" {
+		return err
+	}
+	return &SiteNotFoundError{site.Host}
+}
+
+// nameFailures is what the system in Prowlarr's container says when it cannot resolve a name.
+// Prowlarr passes that text on, and no code.
+var nameFailures = []string{
+	"Name or service not known", "Name does not resolve", "Resource temporarily unavailable",
 }
 
 // RemoveIndexer takes it out of Prowlarr, and out of Sonarr and Radarr, which must be awake.
