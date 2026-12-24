@@ -113,7 +113,7 @@ func (s *server) changeFollowing(
 
 func (s *server) startFollowing(
 	ctx context.Context, wanted target, resolution int,
-) (servarr.Series, error) {
+) (_ servarr.Series, err error) {
 	from := shows{s.Sonarr}
 	if err := s.checkIndexers(ctx, from); err != nil {
 		return servarr.Series{}, err
@@ -122,6 +122,11 @@ func (s *server) startFollowing(
 		return servarr.Series{}, err
 	}
 	show, opened, err := from.add(ctx, wanted)
+	defer func() {
+		if err != nil {
+			s.forget(ctx, from, proposal{wanted: wanted, title: opened})
+		}
+	}()
 	if errors.Is(err, servarr.ErrNoTitle) {
 		err = problem("no series has this id; search gives the right one")
 	}
@@ -129,7 +134,6 @@ func (s *server) startFollowing(
 		err = problem("this series has ended, so there is nothing to follow; download gets its seasons")
 	}
 	if err != nil {
-		s.forget(ctx, from, proposal{wanted: wanted, title: opened})
 		return show, err
 	}
 	if err := s.Sonarr.SetResolution(ctx, show.ID, resolution); err != nil {
