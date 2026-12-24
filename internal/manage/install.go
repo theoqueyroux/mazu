@@ -16,6 +16,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/stack"
 	"github.com/theoqueyroux/mazu/internal/systemd"
+	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
 
 // InstallOptions are the choices the user makes on the command line.
@@ -92,13 +93,31 @@ func (m *Manager) finish(ctx context.Context, hasIndexer bool, remaining string)
 	binary := underHome(m.paths.binary)
 	m.printFact("connect", "claude mcp add --scope user mazu -- "+binary+" mcp")
 	m.printFact("", "codex mcp add mazu -- "+binary+" mcp")
-	next := " get <title>"
-	if !hasIndexer {
-		next = " indexer add <name>"
-	}
-	m.printFact("next", underHome(m.command())+next)
+	m.printNext(configuration, hasIndexer)
 	_, err = fmt.Fprint(m.out, remaining)
 	return err
+}
+
+// printNext lists the commands that the user may want now. Those that they need no more are left
+// out: whoever chose a login or opened the tailnet knows how.
+func (m *Manager) printNext(configuration config.Config, hasIndexer bool) {
+	var steps [][2]string
+	if configuration.Login.Generated() {
+		steps = append(steps, [2]string{"install --login", "choose your own password"})
+	}
+	if !configuration.UsesTailnet() && tailscale.Installed() {
+		steps = append(steps, [2]string{"install --tailscale", "optional: jellyfin on your tailnet"})
+	}
+	if hasIndexer {
+		steps = append(steps, [2]string{"get <title>", "download a film or series"})
+	} else {
+		steps = append(steps, [2]string{"indexer add <name>", "where to look for releases"})
+	}
+	label := "next"
+	for _, step := range steps {
+		m.printFact(label, fmt.Sprintf("%s %-21s%s", underHome(m.command()), step[0], step[1]))
+		label = ""
+	}
 }
 
 // printAccess lists the pages that the user opened, the videos and the login.
@@ -108,17 +127,21 @@ func (m *Manager) printAccess(ctx context.Context, configuration config.Config) 
 		pages = append(pages, "radarr", "sonarr")
 	}
 	tailnet, _ := servedOnTailnet(ctx) // Without an answer, only the addresses there are missing.
+	private := !configuration.UsesTailnet() && configuration.LANAddress == "" && len(tailnet) == 0
 	for _, name := range pages {
 		label := name
 		for _, address := range addresses(configuration, stack.ByName(name), tailnet) {
+			if private {
+				address += "  (only on this machine)"
+			}
 			m.printFact(label, address)
 			label = ""
 		}
 	}
 	m.printFact("videos", configuration.Media)
 	m.printFact("user", configuration.Login.Username)
-	if configuration.Login.MayBeGenerated() {
-		m.printFact("password", underHome(m.store.PasswordFile()))
+	if configuration.Login.Generated() {
+		m.printFact("password", "cat "+underHome(m.store.PasswordFile()))
 	}
 }
 

@@ -93,6 +93,8 @@ If an indexer fails, give the cause and the command to try again. Once it works,
 Show the facts that the install printed, as it printed them: one per line, in aligned columns.
 Leave out what is done, such as `connect`. Keep every warning and every step it left to the user,
 such as a `sudo tailscale` command or the line for the PATH, complete. Do not sum up your work.
+The `password` line and `mazu install --login` are for the user's own terminal: show them, never run
+them. Show `mazu install --tailscale` as optional if it is there, and do not ask about it.
 
 End with what comes next: open a new chat with the assistant and ask mazu for a film or series, or
 for an indexer first if there is none. From then on the MCP server guides the assistant.

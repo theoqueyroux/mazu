@@ -155,11 +155,12 @@ What commands print, and what the guides tell an agent to say:
 ```
 mazu is ready
 
-jellyfin    http://127.0.0.1:8096
+jellyfin    http://127.0.0.1:8096  (only on this machine)
 videos      /mnt/hdd/mazu
-password    ~/.local/share/mazu/password
+password    cat ~/.local/share/mazu/password
 
-next        mazu indexer add <name>
+next        mazu install --login      choose your own password
+            mazu indexer add <name>   where to look for releases
 ```
 
 ## Changing code

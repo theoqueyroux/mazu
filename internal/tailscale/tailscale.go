@@ -21,6 +21,12 @@ type Published struct {
 	Renaming string `json:",omitempty"`
 }
 
+// Installed reports whether this machine has Tailscale, on a tailnet or not.
+func Installed() bool {
+	_, err := exec.LookPath("tailscale")
+	return !errors.Is(err, exec.ErrNotFound)
+}
+
 // Check returns what mazu can publish of ports under the name of this machine. It fails
 // when it cannot publish there, or when Tailscale uses one of them for anything else.
 func Check(ctx context.Context, published Published, ports []int) (Published, error) {
@@ -65,7 +71,7 @@ func Withdraw(ctx context.Context, published Published) (changed []int, err erro
 		return nil, nil
 	}
 	// An uninstalled Tailscale serves nothing and must not block mazu.
-	if _, err := exec.LookPath("tailscale"); errors.Is(err, exec.ErrNotFound) {
+	if !Installed() {
 		return nil, nil
 	}
 	name, err := machineName(ctx)

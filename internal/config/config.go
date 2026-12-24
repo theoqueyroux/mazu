@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/theoqueyroux/mazu/internal/files"
 	"github.com/theoqueyroux/mazu/internal/servarr"
@@ -22,9 +23,11 @@ const defaultUsername = "mazu"
 // Login opens every service.
 type Login struct{ Username, Password string }
 
-// MayBeGenerated reports whether the user may have never seen the password. They can also choose
-// the name that comes with a generated one.
-func (l Login) MayBeGenerated() bool { return l.Username == defaultUsername }
+// generatedPassword matches what rand.Text returns, which nobody types.
+var generatedPassword = regexp.MustCompile(`^[A-Z2-7]{26}$`)
+
+// Generated reports whether mazu made the password, so that the user may have never seen it.
+func (l Login) Generated() bool { return generatedPassword.MatchString(l.Password) }
 
 // Config survives every rerun of install. It holds secrets, so only its owner may read it.
 type Config struct {
