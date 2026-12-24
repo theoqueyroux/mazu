@@ -124,7 +124,8 @@ func (m *Manager) setUpServices(
 	ctx context.Context, configuration config.Config, login *config.Login, plan access,
 ) (result setup, err error) {
 	fmt.Fprintln(m.out, "Downloading the services...")
-	if err := m.compose(ctx, nil, "pull"); err != nil {
+	// Their digests are pinned, so one that is here needs no question to its registry.
+	if err := m.compose(ctx, nil, "pull", "--policy", "missing"); err != nil {
 		return result, err
 	}
 	if err := m.applyChanges(ctx); err != nil {
