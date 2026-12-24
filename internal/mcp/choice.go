@@ -39,15 +39,12 @@ func audioName(answer string) string {
 
 func (p proposal) choices() choices {
 	all := choices{Audio: []string{anyAudio}, Subtitles: subtitles()}
-	for _, quality := range p.shown() {
+	shown, audio := p.shown()
+	for _, quality := range shown {
 		all.Quality = append(all.Quality, quality.label)
 	}
 	all.Audio = append(all.Audio, spoken(p.offers)...)
-	audio := p.usualAudio()
 	putFirst(all.Audio, audio)
-	if spoken := p.qualities(audioName(audio)); !p.offered(p.qualities("")[0], audio) {
-		putFirst(all.Quality, spoken[0].label)
-	}
 	putFirst(all.Subtitles, p.first.Subtitles)
 	return all
 }
@@ -73,28 +70,33 @@ func as(list []string, value string) string {
 	return value
 }
 
-// usualAudio is what the form has first. It has to exist together with the first quality, so that
-// a yes to the form is enough; if the user said it, the quality follows instead.
-func (p proposal) usualAudio() string {
-	if p.offered(p.qualities("")[0], p.first.Audio) {
-		return p.first.Audio
+// shown has every quality, described by the releases with the usual audio where there are any, and
+// that audio. The first of both have to exist together, so that a yes to the form is enough: if
+// the user said the audio, the quality follows, and otherwise any audio will do.
+func (p proposal) shown() ([]quality, string) {
+	all := p.qualities("")
+	audio := p.first.Audio
+	spoken := p.qualities(audioName(audio))
+	if len(spoken) == 0 {
+		return all, anyAudio
 	}
-	if p.said.Audio != "" && len(p.qualities(p.said.Audio)) > 0 {
-		return p.said.Audio
+	first := slices.IndexFunc(all, func(q quality) bool {
+		return q.resolution == spoken[0].resolution
+	})
+	if first > 0 {
+		if p.said.Audio == "" {
+			return all, anyAudio
+		}
+		copy(all[1:first+1], all[:first])
+		all[0] = spoken[0]
 	}
-	return anyAudio
-}
-
-// shown has every quality, described by the releases with the usual audio where there are any.
-func (p proposal) shown() []quality {
-	all, spoken := p.qualities(""), p.qualities(audioName(p.usualAudio()))
 	for i, q := range all {
 		at := slices.IndexFunc(spoken, func(s quality) bool { return s.resolution == q.resolution })
 		if at >= 0 {
 			all[i] = spoken[at]
 		}
 	}
-	return all
+	return all, audio
 }
 
 func subtitles() []string {
@@ -103,13 +105,6 @@ func subtitles() []string {
 		all = append(all, language.Name)
 	}
 	return all
-}
-
-// offered reports whether the resolution of q exists with that audio too.
-func (p proposal) offered(q quality, audio string) bool {
-	return slices.ContainsFunc(p.qualities(audioName(audio)), func(other quality) bool {
-		return other.resolution == q.resolution
-	})
 }
 
 // putFirst leaves list alone if value is not in it.
@@ -212,7 +207,8 @@ type quality struct {
 // label for their own question.
 func (p proposal) named(answer string) quality {
 	resolution, _ := servarr.ParseResolution(answer)
-	for _, q := range p.shown() {
+	shown, _ := p.shown()
+	for _, q := range shown {
 		if answer == q.label || strings.EqualFold(answer, q.name) ||
 			resolution > 0 && resolution == q.resolution {
 			return q
