@@ -47,11 +47,16 @@ func (l *library) Tag(ctx context.Context, titleID int, prefix string) (string, 
 	return "", nil
 }
 
-// SetTag gives a title the tag in place of any other that starts with prefix.
+// SetTag gives a title the tag in place of any other that starts with prefix. An empty label only
+// removes those.
 func (l *library) SetTag(ctx context.Context, titleID int, prefix, label string) error {
-	id, err := l.tag(ctx, label)
-	if err != nil {
-		return err
+	var added []int
+	if label != "" {
+		id, err := l.tag(ctx, label)
+		if err != nil {
+			return err
+		}
+		added = append(added, id)
 	}
 	var known []tag
 	if err := l.api.Get(ctx, "/tag", &known); err != nil {
@@ -67,5 +72,5 @@ func (l *library) SetTag(ctx context.Context, titleID int, prefix, label string)
 			return t.ID == current && strings.HasPrefix(t.Label, prefix)
 		})
 	})
-	return l.merge(ctx, path, map[string]any{"tags": append(kept, id)})
+	return l.merge(ctx, path, map[string]any{"tags": append(kept, added...)})
 }

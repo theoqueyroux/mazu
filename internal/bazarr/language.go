@@ -252,7 +252,23 @@ func (b *Bazarr) defaultProfile(ctx context.Context, library Library) (int, erro
 // Assign gives a title the profile now. The tag alone does it only for titles that Bazarr does not
 // know yet: for others it changes the profile, but not the list of what is missing.
 func (b *Bazarr) Assign(ctx context.Context, library Library, titleID, profileID int) error {
+	return b.assign(ctx, library, titleID, strconv.Itoa(profileID))
+}
+
+// AssignDefault gives a title the profile of new ones, or none if they get no subtitles.
+func (b *Bazarr) AssignDefault(ctx context.Context, library Library, titleID int) error {
+	id, err := b.defaultProfile(ctx, library)
+	if err != nil {
+		return err
+	}
+	if id == 0 {
+		return b.assign(ctx, library, titleID, "null")
+	}
+	return b.Assign(ctx, library, titleID, id)
+}
+
+func (b *Bazarr) assign(ctx context.Context, library Library, titleID int, profile string) error {
 	return b.post(ctx, library.path, url.Values{
-		library.idField: {strconv.Itoa(titleID)}, "profileid": {strconv.Itoa(profileID)},
+		library.idField: {strconv.Itoa(titleID)}, "profileid": {profile},
 	})
 }

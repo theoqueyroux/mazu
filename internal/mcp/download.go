@@ -439,11 +439,9 @@ func (s *server) start(
 		problems = append(problems, "the download runs, but the quality was not saved for later "+
 			"episodes: "+err.Error())
 	}
-	if subtitles != nil {
-		if err := s.wantSubtitles(ctx, from, agreed, subtitles); err != nil {
-			problems = append(problems, "the download runs, but the subtitle languages were not "+
-				"saved: "+err.Error())
-		}
+	if err := s.wantSubtitles(ctx, from, agreed, subtitles); err != nil {
+		problems = append(problems, "the download runs, but the subtitle languages were not "+
+			"saved: "+err.Error())
 	}
 	next := "Tell the user what was chosen, with its size and seeders. Call status to follow the " +
 		"download."

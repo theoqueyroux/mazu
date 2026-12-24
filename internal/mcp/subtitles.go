@@ -100,10 +100,20 @@ func (s *server) languages(
 	return languages, known, nil
 }
 
-// wantSubtitles sets the languages of a title that was just started.
+// wantSubtitles sets the languages of a title that was just started. Without any, the title gets
+// what is set in Bazarr, which only needs a change if mazu gave it others before.
 func (s *server) wantSubtitles(
 	ctx context.Context, from catalog, agreed proposal, languages bazarr.Set,
 ) error {
+	if len(languages) == 0 {
+		tag, err := from.Tag(ctx, agreed.title.id, bazarr.TagPrefix)
+		if err != nil {
+			return failed(from.service(), "tell the languages of the title", err)
+		}
+		if tag == "" {
+			return nil
+		}
+	}
 	done, err := s.wake(ctx, "bazarr")
 	if err != nil {
 		return err
@@ -114,7 +124,22 @@ func (s *server) wantSubtitles(
 		return err
 	}
 	defer unlock()
+	if len(languages) == 0 {
+		return s.resetLanguages(ctx, from, agreed.title.id)
+	}
 	return s.setLanguages(ctx, from, agreed.title.id, languages)
+}
+
+// resetLanguages takes back what setLanguages did. The tag goes last, so that a later try still
+// finds what an interrupted one left.
+func (s *server) resetLanguages(ctx context.Context, from catalog, titleID int) error {
+	if err := s.Bazarr.AssignDefault(ctx, from.subtitles(), titleID); err != nil {
+		return failed("bazarr", "change the title", err)
+	}
+	if err := from.SetTag(ctx, titleID, bazarr.TagPrefix, ""); err != nil {
+		return failed(from.service(), "remove the mark of the title", err)
+	}
+	return nil
 }
 
 // setLanguages marks the title with a tag, which Bazarr follows once the title is in the library,
