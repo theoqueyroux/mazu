@@ -4,39 +4,23 @@ Give this page to an agent that can run commands on the Linux machine that will 
 such as Claude Code or Codex, and say: "Follow docs/agent-install.md to install mazu." The rest is
 written to the agent.
 
+Check the machine, ask everything once, then install without asking again at each step.
+
 ## Rules
 
-- Before a command with `sudo`, any other change to the system or deleting anything, show it, say
-  what it does and wait for a yes.
+- Be short and professional, in the user's language. Judge how technical they are from how they
+  write and what the machine has; never ask. An expert gets only the questions and the result, a
+  newcomer also one plain sentence for each choice. Explain more only if asked: see the
+  [glossary](#glossary).
+- Before `sudo`, a change to the system that they have not agreed to yet or deleting anything, show
+  the command and wait for a yes.
 - Never ask for a password, API key or indexer account in the chat, and never read
-  `~/.local/share/mazu`, which holds them. The user types them in their own terminal.
+  `~/.local/share/mazu`, which holds them. The user types and reads them in their own terminal.
 - Do not suggest or name indexers. mazu includes none; the user chooses.
-- Do not answer mazu's prompts for the user or pipe answers into them.
 - If a command fails, show its message, which usually has the command that fixes it.
 - If this page and `mazu --help` differ, `mazu --help` is right.
-- Write in the user's language. Before each step, say in one or two plain sentences what it does and
-  why, and explain a [term](#glossary) when it first comes up. Leave the explanations out for a user
-  who knows the subject.
 
-## Ask first
-
-Ask these together, and skip what the user already said:
-
-- **Folder** for downloads and videos: an absolute path on ext4, XFS or Btrfs. There is no
-  default, and mazu never moves it later (`--media <path>`).
-  A disk mounted by hand also needs a line in `/etc/fstab`.
-- **Other devices** that will watch: on the home network (`--lan`), on their tailnet
-  (`--tailscale`), both or, by default, neither.
-- With `--tailscale`: whether to open Radarr and Sonarr there too, to request titles without an
-  assistant (`--requests`). The default is no.
-- **Best quality** (720p, 1080p or 4K) and **largest film** (1 to 100 GB; episodes get a share by
-  length). The default is 1080p and 15 GB.
-
-## Steps
-
-### 1. Check the requirements
-
-These commands change nothing:
+## 1. Check, without a report
 
 ```sh
 docker compose version
@@ -44,72 +28,71 @@ systemctl --user cat docker.service      # rootless Docker
 ls /var/lib/systemd/linger               # should list the user
 grep "^$USER:" /etc/subuid /etc/subgid   # at least 65536 IDs in each
 uname -m                                 # x86_64 or aarch64
-df -hT <media folder or its parent>      # filesystem and free space
+df -hT -x tmpfs -x devtmpfs              # disks: ext4, XFS or Btrfs
+tailscale status --peers=false           # is there a tailnet?
+"$SHELL" -lic 'echo $PATH'               # is ~/.local/bin in it?
 ```
 
-Propose a fix for what is missing; `mazu install` checks again and prints the exact commands. On
-NixOS, use the options in the [README](../README.md#requirements). If other people have accounts on
-this machine, warn that one could take a sleeping service's port and get the password mazu sends.
+Tell the user only what blocks the install, with the commands that fix it. On NixOS, use the options
+in the [README](../README.md#requirements).
 
-### 2. Install
+## 2. Ask once
 
-Give the user this command, with the options they chose at the end, to run in their own terminal:
+Ask all of this in one message, with the defaults filled in, so that "ok" is a full answer:
+
+- **Folder** for downloads and videos. Propose one on the disk with the most space, and name the
+  disk. mazu never moves it later. A disk mounted by hand also needs a line in `/etc/fstab`.
+- **Other devices** that will watch: on the home network (`--lan`) or, if there is one, on their
+  tailnet (`--tailscale`). Default: neither.
+- With a tailnet: open Radarr and Sonarr there too, to request titles without an assistant
+  (`--requests`)? Default: no.
+- **Best quality** (720p, 1080p or 4K) and **largest film** (1 to 100 GB). Default: 1080p, 15 GB.
+- **Password** for every service: mazu generates one, which they read in a file, or they run the
+  install themselves and type their own. Default: generated.
+- **Indexers** to add, if they know which. Default: later.
+- May you connect mazu to their assistant and, if needed, add `~/.local/bin` to the PATH of their
+  shell? Default: yes.
+
+If other people have accounts on this machine, warn that one could take a sleeping service's port
+and get the password mazu sends.
+
+## 3. Install
+
+Create the folder with `mkdir -p` if it is missing, and run this with the options they chose at the
+end. It can take several minutes. `setsid` keeps it from waiting for answers in a terminal:
 
 ```sh
-curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh -s -- --media <path>
+curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | setsid -w sh -s -- --media <path>
 ```
 
-It downloads the newest release, compares it with its checksum and runs `mazu install`, which asks
-for one user name and one password, of at least 12 characters, for every service.
+In a clone of mazu, `setsid -w ./install.sh --media <path> < /dev/null` builds that clone instead.
+For a password of their own, give the user the command without `setsid -w` to run themselves.
 
-Then run `~/.local/bin/mazu status`, which lists each service with its address. Sleeping is normal:
-services start on the first connection. Ask whether the install printed anything left to do, such as
-a `sudo tailscale` command or a firewall rule.
-
-### 3. Make `mazu` a command
+Then do the rest of what they agreed to:
 
 ```sh
-"$SHELL" -lic 'command -v mazu'    # should print ~/.local/bin/mazu, with the full path
+~/.local/bin/mazu quality 1080p 15GB                        # if not the default
+claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp   # for Claude Code
+codex mcp add mazu -- ~/.local/bin/mazu mcp                 # for Codex
+~/.local/bin/mazu indexer search <text>                     # finds the name to add
+~/.local/bin/mazu indexer add <name>                        # tests it first
+~/.local/bin/mazu status                                    # addresses
 ```
 
-If it does not, the install printed the line that fixes it for this shell, or the option for NixOS.
-Add it after a yes; the user then opens a new terminal. In your own shell, run
-`export PATH="$HOME/.local/bin:$PATH"` if needed.
+- For the PATH, use the line that the install printed, or its option for NixOS.
+- If the assistant runs on another machine, the part after `--` is `ssh <server> .local/bin/mazu
+  mcp`, and SSH must log in without asking anything. It cannot be added by URL.
+- If the ACCOUNT column of an indexer says `needed`, the user runs `add` in their own terminal.
 
-If the user chose another quality or size, run, for example, `mazu quality 4K 30GB`.
+## 4. Finish
 
-### 4. Connect the MCP server
+Say in a few lines:
 
-Use the command for the user's assistant, with the full path:
-
-```sh
-claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp
-codex mcp add mazu -- ~/.local/bin/mazu mcp
-```
-
-From another machine, the part after `--` is `ssh <server> .local/bin/mazu mcp`, and SSH must log in
-without asking anything. There is no public address, so it cannot be added by URL.
-
-### 5. Add an indexer
-
-Ask which indexer the user wants, then:
-
-```sh
-mazu indexer search <text>
-mazu indexer add <name>    # tests it first
-```
-
-If the ACCOUNT column says `needed`, the user runs `add` in their own terminal and types the
-account there.
-
-### 6. Request a title and watch
-
-The tools appear in a new chat. Ask the user to open one and say, for example, "download" and a
-title. One form asks for quality, audio and subtitles; "how is the download going?" shows the
-progress. When it is in the library, they open Jellyfin at the address from `mazu status` and sign
-in with the login from step 2.
-
-Finish by saying what was installed, the address of Jellyfin and anything still left to do.
+- the address of Jellyfin and the user name, which is `mazu` with a generated password. To read that
+  password: `cat ~/.local/share/mazu/password`, in their own terminal;
+- what the install left to do, such as a `sudo tailscale` command or a firewall rule;
+- how to go on: in a new chat, where the tools appear, ask to add an indexer, if there is none, or
+  to download a title. When it is in the library, watch it in Jellyfin.
 
 ## Ready answers
 
@@ -135,18 +118,14 @@ Settings are in Docker volumes and `~/.local/share/mazu`.
 The assistant cannot. The space is only free once the copy in `downloads` is gone too, because both
 are the same file on disk.
 
-**How do I stop a download?** Ask the assistant to cancel it; that deletes the partial data.
-
 **A file looks suspicious. What now?** Do not open it; mazu does not scan for malware. Cancel the
 download or, if it is complete, remove it with its files in qBittorrent.
-
-**How do I manage indexers?** With `mazu indexer list`, `test <name>` and `remove <name>`.
 
 **How do I change the password, or what if I forgot it?** Run `mazu install` in a terminal and
 type `new` when it asks about the login. The current one is in `~/.local/share/mazu/password`.
 
 **How do I update?** `mazu update` updates the services and skips those in use. To upgrade mazu
-itself, run the command from step 2 again.
+itself, run the command from step 3 again.
 
 **How do I uninstall?** `mazu uninstall` keeps your videos and downloads. `--all` deletes them for
 good: first ask if every video may go. The user runs it in their own terminal and confirms there.
