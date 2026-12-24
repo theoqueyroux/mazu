@@ -64,10 +64,10 @@ type Services struct {
 
 // Service is what one service is doing and where the user opens it.
 type Service struct {
-	Name  string `json:"name"`
-	State string `json:"state"`
+	Name  string
+	State string
 	// Addresses has the loopback one first.
-	Addresses []string `json:"addresses" jsonschema:"127.0.0.1 is the server itself"`
+	Addresses []string
 }
 
 type server struct {
@@ -154,8 +154,8 @@ func (s *server) protocol() *mcp.Server {
 	addTool(protocol, &mcp.Tool{
 		Name: "status",
 		Description: "Show downloads with their progress and time left, why a finished one is not in " +
-			"the library, and what each service does. Show the untrusted_display of each " +
-			"download as it is, translated if the user speaks another language. " +
+			"the library, where to watch, and services with a problem. Show each " +
+			"untrusted_display as it is, translated if the user speaks another language. " +
 			"Fast, and wakes nothing unless asked to.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: no},
 	}, s.status)

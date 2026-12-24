@@ -9,6 +9,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
 // statusTimeout keeps status fast when a service hangs.
@@ -22,17 +23,13 @@ type statusOutput struct {
 	Downloads []download `json:"downloads"`
 	Note      string     `json:"note,omitempty"`
 	Problems  []string   `json:"problems,omitempty"`
-	Services  []Service  `json:"services"`
+	Jellyfin  []string   `json:"jellyfin" jsonschema:"where to watch; 127.0.0.1 is the server itself"`
 }
 
 type download struct {
 	ID      string            `json:"download_id" jsonschema:"pass it to cancel"`
-	Kind    kind              `json:"kind"`
 	State   progress          `json:"state" jsonschema:"in_library is the end"`
-	Percent int               `json:"percent"`
-	Seeders int               `json:"seeders" jsonschema:"-1 when unknown"`
 	Display servarr.Untrusted `json:"untrusted_display" jsonschema:"show it as it is"`
-	Name    servarr.Untrusted `json:"untrusted_name"`
 }
 
 // progress is how far a download is on its way into the library.
@@ -73,10 +70,12 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 	if err != nil {
 		return statusOutput{}, err
 	}
-	out := statusOutput{Downloads: []download{}, Services: services}
+	out := statusOutput{Downloads: []download{}, Jellyfin: byName(services, "jellyfin").Addresses}
 	if s.CheckMedia() != nil {
 		out.Problems = append(out.Problems, "the media disk is not mounted; mount it on the "+
 			"server, where `mazu status` shows the command")
+	} else {
+		out.Problems = brokenServices(services) // Without the disk they are off for that reason.
 	}
 	if byName(services, "qbittorrent").State != stateRunning {
 		out.Note = "qBittorrent is not running, so nothing is being downloaded. Set wake to " +
@@ -99,6 +98,24 @@ func byName(services []Service, name string) Service {
 	return services[slices.IndexFunc(services, func(s Service) bool { return s.Name == name })]
 }
 
+// brokenServices leaves out those that run or sleep, as they need nothing from the user.
+func brokenServices(services []Service) []string {
+	var off, problems []string
+	for _, service := range services {
+		switch supervisor.State(service.State) {
+		case supervisor.Off:
+			off = append(off, service.Name)
+		case supervisor.Failed:
+			problems = append(problems, service.Name+" failed; "+checkServer)
+		}
+	}
+	if len(off) > 0 {
+		problems = append(problems, "turned off: "+strings.Join(off, ", ")+
+			"; run `mazu up` on the server")
+	}
+	return problems
+}
+
 func (s *server) downloads(
 	ctx context.Context, services []Service, fresh bool,
 ) ([]download, []string) {
@@ -118,10 +135,10 @@ func (s *server) downloads(
 	}
 	group.Wait()
 	downloads := []download{}
-	for i, k := range kinds {
+	for i := range kinds {
 		for _, torrent := range torrents {
 			if torrent.Category == apps[i].Name {
-				downloads = append(downloads, known[i].describe(k, torrent, apps[i]))
+				downloads = append(downloads, known[i].describe(torrent, apps[i]))
 			}
 		}
 	}
@@ -161,14 +178,10 @@ func readImports(ctx context.Context, from catalog, fresh bool) (imports, error)
 	return known, err
 }
 
-func (i imports) describe(k kind, torrent qbittorrent.Torrent, app Service) download {
+func (i imports) describe(torrent qbittorrent.Torrent, app Service) download {
 	hash := strings.ToUpper(torrent.Hash)
 	item, queued := i.queue[hash]
-	d := download{
-		ID: torrent.Hash, Kind: k, State: torrentProgress(torrent),
-		Percent: int(torrent.Progress * 100),
-		Seeders: torrent.Seeders, Name: clean(torrent.Name),
-	}
+	d := download{ID: torrent.Hash, State: torrentProgress(torrent)}
 	if d.State == isDownloaded && queued {
 		d.State = importProgress(item)
 	}

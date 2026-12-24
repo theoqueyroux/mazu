@@ -47,13 +47,17 @@ func display(torrent qbittorrent.Torrent, state progress) servarr.Untrusted {
 	return servarr.Untrusted(strings.Join(lines, "\n"))
 }
 
-// amount tells speed and time only while data arrives: at other times they mean nothing.
+// amount tells speed and time only while data arrives: at other times they mean nothing. Seeders
+// tell whether a stalled download can go on.
 func amount(torrent qbittorrent.Torrent, state progress) string {
 	if torrent.Progress >= 1 {
 		return formatSize(torrent.Size)
 	}
 	done := int64(torrent.Progress * float64(torrent.Size))
 	text := formatSize(done) + " of " + formatSize(torrent.Size)
+	if state == isStalled && torrent.Seeders >= 0 {
+		return text + fmt.Sprintf(", seeders: %d", torrent.Seeders)
+	}
 	if state != isDownloading || torrent.Speed <= 0 {
 		return text
 	}
