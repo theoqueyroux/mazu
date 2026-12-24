@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"unicode/utf8"
 
 	"github.com/theoqueyroux/mazu/internal/config"
 )
@@ -54,7 +55,7 @@ func askLoginOnce(
 	if err != nil {
 		return config.Login{}, err
 	}
-	if len(password) < minPasswordLength {
+	if utf8.RuneCountInString(password) < minPasswordLength {
 		return config.Login{}, mistake(fmt.Sprintf(
 			"use a password of at least %d characters", minPasswordLength))
 	}
