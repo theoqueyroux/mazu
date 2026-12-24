@@ -58,3 +58,22 @@ func (c *Client) CheckNameFree(ctx context.Context, from, to string) error {
 	}
 	return nil
 }
+
+// SetUp creates the administrator of a new server, which it must have before anyone reaches it.
+func SetUp(ctx context.Context, baseURL, username, password string) error {
+	client := newAPI(baseURL, "")
+	// Jellyfin makes the account when it is asked for.
+	if err := client.Get(ctx, "/Startup/User", nil); err != nil {
+		return err
+	}
+	account := map[string]string{"Name": username, "Password": password}
+	if err := client.Do(ctx, http.MethodPost, "/Startup/User", account, nil); err != nil {
+		return err
+	}
+	return client.Do(ctx, http.MethodPost, "/Startup/Complete", nil, nil)
+}
+
+// Refresh looks for new files in every library. It does not wait.
+func (c *Client) Refresh(ctx context.Context) error {
+	return c.api.Do(ctx, http.MethodPost, "/Library/Refresh", nil, nil)
+}

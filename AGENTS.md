@@ -61,6 +61,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 | `internal/mcp` | the MCP server, and `mazu get`, which makes the same requests |
 | `internal/stack` | the services; `files/` has the Compose file, images and unit templates |
 | `internal/supervisor` | starts, holds, schedules and stops services; the rest of mazu asks here |
+| `internal/agent` | what systemd does on Linux, for macOS: doors, holds and checks |
 | `internal/systemd`, `docker`, `host` | the machine: units, the rootless daemon, requirements |
 | `internal/servarr` | Sonarr, Radarr and Prowlarr |
 | `internal/jellyfin`, `qbittorrent`, `bazarr` | the other services |
@@ -98,6 +99,17 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Prowlarr shares its indexers again whenever Sonarr or Radarr wakes, as they sleep through changes.
 - Commands that change the installation take `lockOperation`; whatever starts or replaces one
   container takes `lockService`.
+
+**macOS** (in progress: nothing for users says that it works until it does)
+- Files that end in `_darwin.go` and `_linux.go` hold what differs; everything else is for both.
+  `check.sh` compiles for both, and only a Mac can run the rest.
+- launchd starts one agent, `mazu agent`, which listens and starts services. Commands ask it through
+  a socket that only the user can open. A new version takes over once nobody is connected.
+- Jellyfin runs outside Docker, for the video hardware, in a sandbox that cannot write to the media
+  or read mazu's secrets. It outlives the agent; the lock on `jellyfin/running` tells if it is up.
+- Its version is in `native_darwin.go`, next to `images.json`: raise both together.
+- mazu opens Docker Desktop when a service needs it and never closes it. If the user closes it,
+  nothing opens it again until somebody connects.
 
 **Secrets and untrusted text**
 - `config.json`, `password` and `secrets/*.env` have mode 0600. No secret goes into git, the Compose

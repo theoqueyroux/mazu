@@ -10,9 +10,13 @@ module=github.com/theoqueyroux/mazu
 release=https://$module/releases/latest/download
 
 main() {
-  [ "$(uname -s)" = Linux ] || fail 'mazu needs Linux'
   [ "$(id -u)" != 0 ] || fail 'run this as your own user, not as root'
-  docker compose version > /dev/null 2>&1 || explain_docker
+  system=$(uname -s)
+  case $system in
+    Linux) docker compose version > /dev/null 2>&1 || explain_docker ;;
+    Darwin) check_mac ;;
+    *) fail 'mazu needs Linux or macOS' ;;
+  esac
 
   # Not in /tmp, where some systems allow no programs.
   directory=$(mktemp -d "$HOME/.mazu-install.XXXXXX")
@@ -47,18 +51,29 @@ find_clone() {
 }
 
 download() {
-  case $(uname -m) in
-    x86_64 | amd64) name='mazu-linux-amd64' ;;
-    aarch64 | arm64) name='mazu-linux-arm64' ;;
-    *) fail "there is no release for $(uname -m); in a clone, ./install.sh builds mazu instead" ;;
+  case $system-$(uname -m) in
+    Linux-x86_64 | Linux-amd64) name='mazu-linux-amd64' ;;
+    Linux-aarch64 | Linux-arm64) name='mazu-linux-arm64' ;;
+    Darwin-arm64) name='mazu-darwin-arm64' ;;
+    *)
+      fail "there is no release for $system on $(uname -m); in a clone, ./install.sh builds mazu"
+      ;;
   esac
   fetch SHA256SUMS "$directory/SHA256SUMS"
   fetch "$name" "$mazu"
   expected=$(sed -n "s/^\([0-9a-f]\{64\}\)  $name\$/\1/p" "$directory/SHA256SUMS")
-  actual=$(sha256sum "$mazu" | cut -d ' ' -f 1)
+  actual=$(checksum "$mazu" | cut -d ' ' -f 1)
   [ -n "$expected" ] && [ "$actual" = "$expected" ] ||
     fail "$name does not match its checksum, so nothing was installed; try again later"
   chmod 755 "$mazu"
+}
+
+checksum() {
+  if [ "$system" = Darwin ]; then
+    shasum -a 256 "$1"
+  else
+    sha256sum "$1"
+  fi
 }
 
 fetch() {
@@ -67,7 +82,7 @@ fetch() {
 }
 
 build() {
-  if command -v nix > /dev/null; then
+  if [ "$system" = Linux ] && command -v nix > /dev/null; then
     # Nix leaves files out that git does not track yet, unless they are outside a clone.
     mkdir "$directory/source" &&
       (cd "$clone" &&
@@ -79,7 +94,7 @@ build() {
     (cd "$clone" && GOTOOLCHAIN=auto CGO_ENABLED=0 GOOS='' GOARCH='' \
       go build -trimpath -ldflags '-s -w' -o "$mazu" .)
   else
-    fail 'building a clone needs Nix, or Go 1.21 or newer from https://go.dev/dl'
+    fail "building a clone needs Nix on Linux, or Go 1.21 or newer from https://go.dev/dl"
   fi
 }
 
@@ -89,6 +104,35 @@ has_go() {
   minor=$(go env GOVERSION | sed -n 's/^go1\.\([0-9]*\).*/\1/p')
   [ "${minor:-0}" -ge 21 ]
 }
+
+check_mac() {
+  [ "$(uname -m)" = arm64 ] || fail 'mazu needs a Mac with Apple silicon'
+  # New terminals of a fresh Homebrew or Docker know these, the one that is open may not.
+  PATH=$PATH:/opt/homebrew/bin:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin
+  docker compose version > /dev/null 2>&1 && return
+  if [ -e /Applications/Docker.app ]; then
+    fail 'Docker Desktop has not been set up. Open it, accept its terms, and run this again:
+
+  open -a Docker'
+  fi
+  if command -v brew > /dev/null; then
+    fail "Docker Desktop is missing. I${docker_steps#Then i}"
+  fi
+  # The command is for the user to run, so nothing expands here.
+  # shellcheck disable=SC2016
+  fail 'Docker Desktop is missing, and Homebrew, which installs it. Install Homebrew first:
+
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+'"Do what it says at its end about your PATH. $docker_steps"
+}
+
+docker_steps='Then install Docker, open it once and accept its terms:
+
+  brew install --cask docker-desktop
+  open -a Docker
+
+Then run this again.'
 
 explain_docker() {
   if [ -e /etc/NIXOS ]; then

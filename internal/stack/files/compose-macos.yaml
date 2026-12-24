@@ -1,0 +1,25 @@
+# What differs on macOS, where Docker Desktop runs the containers in a virtual machine.
+services:
+  # It reaches FlareSolverr through the agent on the host, which wakes it, and needs no relay.
+  prowlarr:
+    entrypoint: !reset null
+    networks: !override [default]
+    volumes: !override
+      - prowlarr:/config
+
+  # Docker Desktop knows no device of the host, so the downloads are not mounted as noexec here.
+  qbittorrent:
+    devices: !reset []
+    volumes: !override
+      - { type: volume, source: qbittorrent, target: /config, volume: { nocopy: true } }
+      - type: bind
+        source: ${MAZU_MEDIA:?}/downloads
+        target: /media/downloads
+        bind: { create_host_path: false }
+
+  flaresolverr:
+    ports: ["127.0.0.1:18191:8191"]
+
+  # Runs outside Docker, which has no hardware to convert videos with.
+  jellyfin: !reset null
+  jellyfin-setup: !reset null
