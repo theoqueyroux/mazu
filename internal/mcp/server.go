@@ -79,7 +79,7 @@ type server struct {
 	proposals store[string, proposal]
 	picks     store[string, pick]               // Requests that several titles or seasons fit.
 	agreed    store[target, servarr.Choice]     // Seasons that the user agreed to with another.
-	questions sync.Map                          // What agree asked, by ID.
+	asked     sync.Map                          // The indexers that the user was asked about.
 	claims    store[target, func() (last bool)] // The titles in use, without a season.
 	starting  sync.WaitGroup                    // Downloads that must not be cut off half way.
 }
@@ -171,11 +171,6 @@ func (s *server) protocol() *mcp.Server {
 			"by name, language or description.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: no},
 	}, s.indexers)
-	addTool(protocol, &mcp.Tool{
-		Name:        "test_indexer",
-		Description: "Check that an added indexer answers. Can take a minute.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: yes},
-	}, s.testIndexer)
 	addTool(protocol, &mcp.Tool{
 		Name: "add_indexer",
 		Description: "Test an indexer that Prowlarr knows and add it for Radarr and Sonarr. " +

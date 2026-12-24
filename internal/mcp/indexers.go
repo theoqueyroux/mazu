@@ -34,17 +34,16 @@ type indexersOutput struct {
 	Omitted  int       `json:"omitted,omitempty" jsonschema:"search for something narrower"`
 }
 
-type indexerInput struct {
-	ID string `json:"id" jsonschema:"id from indexers"`
-}
-
 type addIndexerInput struct {
-	indexerInput
-	Confirm *consent `json:"confirm,omitempty" jsonschema:"only after the user agreed"`
+	ID     string `json:"id" jsonschema:"id from indexers"`
+	Agreed bool   `json:"agreed,omitempty" jsonschema:"only after the user said yes to the question"`
 }
 
-type testOutput struct {
-	Works bool `json:"works"`
+type addIndexerOutput struct {
+	State    downloadState `json:"state"`
+	Question string        `json:"question,omitempty"`
+	Next     string        `json:"next,omitempty"`
+	Result   string        `json:"result,omitempty"`
 }
 
 func (s *server) indexers(ctx context.Context, in indexersInput) (indexersOutput, error) {
@@ -73,27 +72,7 @@ func (s *server) indexers(ctx context.Context, in indexersInput) (indexersOutput
 	return out, nil
 }
 
-func (s *server) testIndexer(ctx context.Context, in indexerInput) (testOutput, error) {
-	done, err := s.wake(ctx, "prowlarr")
-	if err != nil {
-		return testOutput{}, err
-	}
-	defer done()
-	found, err := findIndexer(ctx, s.Prowlarr.AddedIndexers, in.ID)
-	if err != nil {
-		return testOutput{}, err
-	}
-	err = s.Prowlarr.TestIndexer(ctx, found)
-	if refused(err) {
-		return testOutput{Works: false}, nil
-	}
-	if err != nil {
-		return testOutput{}, failed("prowlarr", "test the indexer", err)
-	}
-	return testOutput{Works: true}, nil
-}
-
-func (s *server) addIndexer(ctx context.Context, in addIndexerInput) (changeOutput, error) {
+func (s *server) addIndexer(ctx context.Context, in addIndexerInput) (addIndexerOutput, error) {
 	// Adding finishes even if the client leaves: it can take longer than clients wait.
 	s.starting.Add(1)
 	defer s.starting.Done()
@@ -101,61 +80,58 @@ func (s *server) addIndexer(ctx context.Context, in addIndexerInput) (changeOutp
 	defer cancel()
 	done, err := s.wakeEach(ctx, "prowlarr", "radarr", "sonarr")
 	if err != nil {
-		return changeOutput{}, err
+		return addIndexerOutput{}, err
 	}
 	defer done()
-	found, err := findIndexer(ctx, s.Prowlarr.AvailableIndexers, in.ID)
+	known, err := s.Prowlarr.AvailableIndexers(ctx)
 	if err != nil {
-		return changeOutput{}, err
+		return addIndexerOutput{}, failed("prowlarr", "list indexers", err)
+	}
+	found, err := servarr.FindIndexer(known, in.ID)
+	if err != nil {
+		return addIndexerOutput{}, problem("no indexer has this id; the tool indexers gives the " +
+			"right one")
 	}
 	if !found.Public() {
-		return changeOutput{}, problem(fmt.Sprintf("this indexer needs the user's account. "+
+		return addIndexerOutput{}, problem(fmt.Sprintf("this indexer needs the user's account. "+
 			"Never ask for it here; the user runs this in a terminal on the server: "+
 			"mazu indexer add %q", found.Definition))
 	}
-	text := fmt.Sprintf(
-		"Add the indexer %q, so that Radarr and Sonarr search it?", found.Definition)
-	if out, err := s.agree(text, in.Confirm); err != nil {
-		return out, unsettled(err)
+	// One yes adds one indexer once, and only after the question about it.
+	if _, asked := s.asked.LoadAndDelete(found.Definition); !in.Agreed || !asked {
+		s.asked.Store(found.Definition, true)
+		return addIndexerOutput{
+			State: needsConfirmation,
+			Question: fmt.Sprintf(
+				"Add the indexer %q, so that Radarr and Sonarr search it?", found.Definition),
+			Next: "Nothing was changed. Ask the user this question, with yes and no. " + askYourself +
+				" Only if they agree, call again with agreed.",
+		}, nil
 	}
 	id, err := s.Prowlarr.AddIndexer(ctx, found, nil)
 	if errors.Is(err, servarr.ErrAlreadyAdded) {
-		return changeOutput{}, problem("the user has this indexer already")
+		return addIndexerOutput{}, problem("the user has this indexer already")
 	}
 	if refused(err) {
-		return changeOutput{}, problem("the site did not pass Prowlarr's test, so it was not " +
+		return addIndexerOutput{}, problem("the site did not pass Prowlarr's test, so it was not " +
 			"added; it may be down or blocked here. To see why, the user can run on the server: " +
 			"mazu indexer add " + found.Definition)
 	}
 	if err != nil {
-		return changeOutput{}, failed("prowlarr", "add the indexer", err)
+		return addIndexerOutput{}, failed("prowlarr", "add the indexer", err)
 	}
 	users, err := servarr.ShareIndexer(ctx, s.Prowlarr, s.Sonarr, s.Radarr, id)
 	if err != nil {
-		return changeOutput{}, failed("prowlarr", "share the new indexer", err)
+		return addIndexerOutput{}, failed("prowlarr", "share the new indexer", err)
 	}
 	if len(users) == 0 {
-		return changeOutput{}, problem("Prowlarr has the indexer now, but neither Radarr nor " +
+		return addIndexerOutput{}, problem("Prowlarr has the indexer now, but neither Radarr nor " +
 			"Sonarr took it; it may have neither films nor series")
 	}
-	return changeOutput{
+	return addIndexerOutput{
 		State:  changed,
 		Result: "The indexer works. These search it now: " + strings.Join(users, ", ") + ".",
 	}, nil
-}
-
-func findIndexer(
-	ctx context.Context, list func(context.Context) ([]servarr.Indexer, error), id string,
-) (servarr.Indexer, error) {
-	known, err := list(ctx)
-	if err != nil {
-		return servarr.Indexer{}, failed("prowlarr", "list indexers", err)
-	}
-	found, err := servarr.FindIndexer(known, id)
-	if err != nil {
-		return found, problem("no indexer has this id; the tool indexers gives the right one")
-	}
-	return found, nil
 }
 
 // refused reports whether Prowlarr's own test failed.
