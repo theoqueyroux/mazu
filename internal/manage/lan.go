@@ -72,9 +72,3 @@ func (m *Manager) explainLAN() {
 		"Give this machine a fixed address in your router,\n"+
 		"or run `mazu install` again when it changes.\n")
 }
-
-// explainStreaming warns about what Jellyfin has no setting against.
-func (m *Manager) explainStreaming() {
-	fmt.Fprint(m.out, "\nAnyone who can reach Jellyfin and knows the long ID of a video can "+
-		"stream it without login.\n")
-}

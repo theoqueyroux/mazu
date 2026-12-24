@@ -194,9 +194,6 @@ func (m *Manager) openAccess(ctx context.Context, plan access) error {
 		}
 		m.explainFirewall(configuration.Port("jellyfin"))
 	}
-	if !plan.isPrivate() {
-		m.explainStreaming()
-	}
 	return nil
 }
 
