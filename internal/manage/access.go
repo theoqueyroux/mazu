@@ -49,9 +49,9 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 	}
 	plan := access{requests: cmp.Or(options.Requests, saved.TailnetRequests)}
 	if choose(options.Tailscale, saved.UsesTailnet()) {
-		if err := m.planTailnet(ctx, saved, &plan); err != nil {
-			return access{}, err
-		}
+		published, problem := tailscale.Check(
+			ctx, saved.Tailnet, tailnetPorts(choose(plan.requests, false)))
+		plan.tailnetName, plan.tailnetProblem = published.Name, problem
 	} else if choose(options.Requests, false) {
 		return access{}, errors.New("--requests only works together with --tailscale")
 	}
@@ -63,27 +63,6 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 		}
 	}
 	return plan, nil
-}
-
-// planTailnet asks about Radarr and Sonarr once, and only if something can be published at all.
-func (m *Manager) planTailnet(ctx context.Context, saved config.Config, plan *access) error {
-	check := func() {
-		published, problem := tailscale.Check(
-			ctx, saved.Tailnet, tailnetPorts(choose(plan.requests, false)))
-		plan.tailnetName, plan.tailnetProblem = published.Name, problem
-	}
-	check()
-	if plan.requests != nil || plan.tailnetProblem != nil || !isTerminal() {
-		return nil
-	}
-	agreed, err := m.agree(ctx, "Also open Radarr and Sonarr on your tailnet, to request titles "+
-		"without an\nAI assistant? [y/N] ")
-	if err != nil {
-		return err
-	}
-	plan.requests = &agreed
-	check()
-	return nil
 }
 
 func choose(flag *bool, saved bool) bool {
@@ -225,6 +204,10 @@ func (m *Manager) openTailnet(ctx context.Context, plan access) string {
 	if err != nil {
 		return fmt.Sprintf("\nEverything works on this machine, but the tailnet is not set up:\n"+
 			"%v\nThen run `%s install --tailscale`.\n", err, m.command())
+	}
+	if plan.usesTailnet() && plan.requests == nil {
+		return fmt.Sprintf("\nRadarr and Sonarr stay closed to your tailnet. To open them, run:\n"+
+			"  %s install --requests\n", underHome(m.command()))
 	}
 	return ""
 }

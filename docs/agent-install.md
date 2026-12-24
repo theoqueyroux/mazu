@@ -4,7 +4,7 @@ Give this page to an agent that can run commands on the Linux machine that will 
 such as Claude Code or Codex, and say: "Follow docs/agent-install.md to install mazu." The rest is
 written to the agent.
 
-Check the machine, ask everything once, then install without asking again at each step.
+Check the machine, ask two things, then install without asking again.
 
 ## Rules
 
@@ -29,7 +29,6 @@ ls /var/lib/systemd/linger               # should list the user
 grep "^$USER:" /etc/subuid /etc/subgid   # at least 65536 IDs in each
 uname -m                                 # x86_64 or aarch64
 df -hT -x tmpfs -x devtmpfs              # disks: ext4, XFS or Btrfs
-tailscale status --peers=false           # is there a tailnet?
 "$SHELL" -lic 'echo $PATH'               # is ~/.local/bin in it?
 ```
 
@@ -38,43 +37,35 @@ in the [README](../README.md#requirements).
 
 ## 2. Ask once
 
-Ask all of this in one message, with the defaults filled in, so that "ok" is a full answer:
+Ask only this, in one short message:
 
 - **Folder** for downloads and videos. Propose one on the disk with the most space, and name the
   disk. mazu never moves it later. A disk mounted by hand also needs a line in `/etc/fstab`.
-- **Other devices** that will watch: on the home network (`--lan`) or, if there is one, on their
-  tailnet (`--tailscale`). Default: neither.
-- With a tailnet: open Radarr and Sonarr there too, to request titles without an assistant
-  (`--requests`)? Default: no.
-- **Password** for every service: mazu generates one, which they read in a file, or they run the
-  install themselves and type their own. Default: generated.
-- **Indexers** to add, if they know which. Default: later.
-- May you connect mazu to their assistant and, if needed, add `~/.local/bin` to the PATH of their
-  shell? Default: yes.
+- **Indexer** to add. They may answer "later".
 
-If other people have accounts on this machine, warn that one could take a sleeping service's port
-and get the password mazu sends.
+Say in the same message that you will connect mazu to their assistant and put it on their PATH. Do
+not ask about anything else: use an option of `mazu install` only if they brought it up. If other
+people have accounts on this machine, warn that one could take a sleeping service's port and get
+the password mazu sends.
 
 ## 3. Install
 
-Create the folder with `mkdir -p` if it is missing, and run this with the options they chose at the
-end. It can take several minutes. `setsid` keeps it from waiting for answers in a terminal:
+Create the folder with `mkdir -p` if it is missing, then run this. It can take several minutes.
+`setsid` keeps it from waiting for answers in a terminal, so mazu generates the password:
 
 ```sh
 curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | setsid -w sh -s -- --media <path>
 ```
 
 In a clone of mazu, `setsid -w ./install.sh --media <path> < /dev/null` builds that clone instead.
-For a password of their own, give the user the command without `setsid -w` to run themselves.
 
-Then do the rest of what they agreed to:
+Then connect the assistant and add the indexer:
 
 ```sh
 claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp   # for Claude Code
 codex mcp add mazu -- ~/.local/bin/mazu mcp                 # for Codex
 ~/.local/bin/mazu indexer search <text>                     # finds the name to add
 ~/.local/bin/mazu indexer add <name>                        # tests it first
-~/.local/bin/mazu status                                    # addresses
 ```
 
 - For the PATH, use the line that the install printed, or its option for NixOS.
@@ -84,13 +75,21 @@ codex mcp add mazu -- ~/.local/bin/mazu mcp                 # for Codex
 
 ## 4. Finish
 
-Say in a few lines:
+End with the facts that the install printed, in the same aligned columns: one per line, lowercase
+labels, no emoji, no summary of what you did. Leave out what is done already, such as `connect`.
 
-- the address of Jellyfin and the user name, which is `mazu` with a generated password. To read that
-  password: `cat ~/.local/share/mazu/password`, in their own terminal;
-- what the install left to do, such as a `sudo tailscale` command or a firewall rule;
-- how to go on: in a new chat, where the tools appear, ask to add an indexer, if there is none, or
-  to download a title. When it is in the library, watch it in Jellyfin.
+```
+jellyfin    http://127.0.0.1:8096
+videos      /mnt/hdd/mazu
+user        mazu
+password    ~/.local/share/mazu/password
+
+next        open a new chat and ask for a film or series
+change      mazu install (password), --lan (TV), --tailscale (anywhere)
+```
+
+Without an indexer, `next` is to ask for one first. Add what the install left to do, if anything,
+such as a `sudo tailscale` command, with its command in full.
 
 ## Ready answers
 

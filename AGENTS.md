@@ -134,6 +134,27 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Binaries come only from the release workflow, for a tag such as `v0.1.0`. Never upload one by
   hand. Keep its actions pinned by commit and its permissions minimal.
 
+## Output
+
+What commands print, and what the guides tell an agent to say:
+
+- One idea per screen. Say what happened and what comes next, then stop.
+- Lowercase labels, aligned columns, one fact per line.
+- Show a command rather than explain it.
+- Ask only what has no safe default. Fill in the rest, and let the user type what to change.
+- No emoji, banners, slogans or exclamation marks.
+- Never shorten a warning so far that the risk or the command is lost.
+
+```
+mazu is ready
+
+jellyfin    http://127.0.0.1:8096
+videos      /mnt/hdd/mazu
+password    ~/.local/share/mazu/password
+
+next        mazu indexer add <name>
+```
+
 ## Changing code
 
 - Look at every caller of what you change, and fix the same bug in all of them.

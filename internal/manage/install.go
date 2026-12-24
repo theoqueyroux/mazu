@@ -75,43 +75,62 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	return m.finish(ctx, result.hasIndexer, remaining)
 }
 
-// finish says how to go on, and last what the user still has to do.
+// finish says where to watch and how to go on, and last what the user still has to do.
 func (m *Manager) finish(ctx context.Context, hasIndexer bool, remaining string) error {
 	configuration, err := m.store.Load()
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "\nReady. Sign in to Jellyfin as %s.\n", configuration.Login.Username)
-	if configuration.Login.MayBeGenerated() {
-		fmt.Fprintf(m.out, "The password is in %s\n", m.store.PasswordFile())
+	fmt.Fprint(m.out, "\nmazu is ready\n\n")
+	m.printAccess(ctx, configuration)
+	fmt.Fprintln(m.out)
+	binary := underHome(m.paths.binary)
+	m.printFact("connect", "claude mcp add --scope user mazu -- "+binary+" mcp")
+	m.printFact("", "codex mcp add mazu -- "+binary+" mcp")
+	next := " get <title>"
+	if !hasIndexer {
+		next = " indexer add <name>"
 	}
-	fmt.Fprintf(m.out, "\n%s\n", m.nextSteps(ctx, hasIndexer, configuration.OpensRequests()))
-	if err := m.Status(ctx); err != nil {
-		return err
-	}
+	m.printFact("next", underHome(m.command())+next)
 	_, err = fmt.Fprint(m.out, remaining)
 	return err
 }
 
-func (m *Manager) nextSteps(ctx context.Context, hasIndexer, opensRequests bool) string {
-	pages := " Radarr for films and Sonarr for series."
-	tailnet, _ := servedOnTailnet(ctx) // Without an answer, only the addresses are missing.
-	radarr, sonarr := tailnet[stack.ByName("radarr").Port], tailnet[stack.ByName("sonarr").Port]
-	if opensRequests && radarr != "" && sonarr != "" {
-		pages = fmt.Sprintf("\n  Radarr for films:   %s\n  Sonarr for series:  %s", radarr, sonarr)
+// printAccess lists the pages that the user opened, the videos and the login.
+func (m *Manager) printAccess(ctx context.Context, configuration config.Config) {
+	pages := []string{"jellyfin"}
+	if configuration.UsesTailnet() && configuration.OpensRequests() {
+		pages = append(pages, "radarr", "sonarr")
 	}
-	request, byHand := "download a film or a series", ""
-	if !hasIndexer {
-		request = "add an indexer and " + request
-		byHand = fmt.Sprintf("add an indexer with `%s indexer`, then ", m.command())
+	tailnet, _ := servedOnTailnet(ctx) // Without an answer, only the addresses there are missing.
+	for _, name := range pages {
+		label := name
+		for _, address := range addresses(configuration, stack.ByName(name), tailnet) {
+			m.printFact(label, address)
+			label = ""
+		}
 	}
-	return fmt.Sprintf("Connect your AI assistant to mazu, once:\n"+
-		"  claude mcp add --scope user mazu -- %[1]s mcp\n"+
-		"  codex mcp add mazu -- %[1]s mcp\n"+
-		"From another machine, put `ssh <server>` before the path.\n\n"+
-		"Then, in a new chat, ask it to %[2]s.\nWatch in Jellyfin.\n\n"+
-		"Without an assistant: %[3]suse `%[4]s get <title>`.\nTo browse, use%[5]s\n",
-		m.paths.binary, request, byHand, m.command(), pages)
+	m.printFact("videos", configuration.Media)
+	m.printFact("user", configuration.Login.Username)
+	if configuration.Login.MayBeGenerated() {
+		m.printFact("password", underHome(m.store.PasswordFile()))
+	}
+}
+
+func (m *Manager) printFact(label, value string) {
+	fmt.Fprintf(m.out, "%-12s%s\n", label, value)
+}
+
+// underHome shortens a path for the user to read or paste into a shell.
+func underHome(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	if inside, ok := strings.CutPrefix(path, home+"/"); ok {
+		return "~/" + inside
+	}
+	return path
 }
 
 // setup is what the user has to know once the services are set up.
@@ -123,7 +142,7 @@ type setup struct {
 func (m *Manager) setUpServices(
 	ctx context.Context, configuration config.Config, login *config.Login, plan access,
 ) (result setup, err error) {
-	fmt.Fprintln(m.out, "Downloading the services...")
+	fmt.Fprintln(m.out, "downloading services")
 	// Their digests are pinned, so one that is here needs no question to its registry.
 	if err := m.compose(ctx, nil, "pull", "--policy", "missing"); err != nil {
 		return result, err
@@ -131,12 +150,12 @@ func (m *Manager) setUpServices(
 	if err := m.applyChanges(ctx); err != nil {
 		return result, err
 	}
-	fmt.Fprintln(m.out, "Creating the accounts and starting the services...")
+	fmt.Fprintln(m.out, "starting services")
 	release, err := m.startServices(ctx, configuration)
 	if err != nil {
 		return result, err
 	}
-	fmt.Fprintln(m.out, "Connecting the services to each other...")
+	fmt.Fprintln(m.out, "connecting services")
 	connect := func() error {
 		if err := m.wire(ctx, configuration); err != nil {
 			return err
@@ -339,7 +358,7 @@ func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
 		return "", errNoMediaPath
 	}
 	return newPrompt(m.out).ask(
-		ctx, "Directory for downloads and videos, such as /mnt/hdd/media: ")
+		ctx, "Folder for downloads and videos, such as /mnt/hdd/media: ")
 }
 
 func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) error {
