@@ -82,21 +82,26 @@ func (s *server) wake(ctx context.Context, service string) (done func(), err err
 	return func() { s.keeper.letGo(service, release) }, nil
 }
 
-// wakeEach wakes several services and keeps them up until done is called.
+// wakeEach wakes several services at once and keeps them up until done is called.
 func (s *server) wakeEach(ctx context.Context, services ...string) (done func(), err error) {
-	var release []func()
+	releases, failures := make([]func(), len(services)), make([]error, len(services))
+	var group sync.WaitGroup
+	for i, service := range services {
+		group.Go(func() { releases[i], failures[i] = s.wake(ctx, service) })
+	}
+	group.Wait()
 	done = func() {
-		for _, letGo := range release {
-			letGo()
+		for _, release := range releases {
+			if release != nil {
+				release()
+			}
 		}
 	}
-	for _, service := range services {
-		letGo, err := s.wake(ctx, service)
-		if err != nil {
+	for _, failure := range failures {
+		if failure != nil {
 			done()
-			return nil, err
+			return nil, failure
 		}
-		release = append(release, letGo)
 	}
 	return done, nil
 }

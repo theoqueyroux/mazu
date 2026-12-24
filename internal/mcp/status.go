@@ -63,7 +63,7 @@ type imports struct {
 
 func (s *server) status(ctx context.Context, in statusInput) (statusOutput, error) {
 	if in.Wake {
-		done, err := s.wakeAll(ctx)
+		done, err := s.wakeEach(ctx, "radarr", "sonarr")
 		if err != nil {
 			return statusOutput{}, err
 		}
@@ -95,30 +95,6 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 			"stays the same, Radarr or Sonarr sleeps; set wake to ask them."
 	}
 	return out, nil
-}
-
-func (s *server) wakeAll(ctx context.Context) (done func(), err error) {
-	var releases [2]func()
-	var failures [2]error
-	var group sync.WaitGroup
-	for i, service := range []string{"radarr", "sonarr"} {
-		group.Go(func() { releases[i], failures[i] = s.wake(ctx, service) })
-	}
-	group.Wait()
-	done = func() {
-		for _, release := range releases {
-			if release != nil {
-				release()
-			}
-		}
-	}
-	for _, failure := range failures {
-		if failure != nil {
-			done()
-			return nil, failure
-		}
-	}
-	return done, nil
 }
 
 func byName(services []Service, name string) Service {
