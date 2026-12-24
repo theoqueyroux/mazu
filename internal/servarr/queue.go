@@ -139,18 +139,21 @@ func (l *library) FreshQueue(ctx context.Context) ([]QueueItem, error) {
 // eventImported is how the history of both apps numbers a finished import.
 const eventImported = "3"
 
-// Imported returns the downloads that reached the library, by DownloadID.
-func (l *library) Imported(ctx context.Context) (map[string]bool, error) {
+// Imported returns the ID of the title of each download that reached the library, by DownloadID.
+func (l *library) Imported(ctx context.Context) (map[string]int, error) {
 	query := url.Values{
 		"eventType": {eventImported}, "sortKey": {"date"}, "sortDirection": {"descending"},
 	}
-	events, err := all[struct{ DownloadID string }](ctx, &l.app, "/history", query)
+	events, err := all[struct {
+		DownloadID        string
+		MovieID, SeriesID int // One of them is zero.
+	}](ctx, &l.app, "/history", query)
 	if err != nil {
 		return nil, err
 	}
-	imported := make(map[string]bool, len(events))
+	imported := make(map[string]int, len(events))
 	for _, event := range events {
-		imported[event.DownloadID] = true
+		imported[event.DownloadID] = event.MovieID + event.SeriesID
 	}
 	return imported, nil
 }

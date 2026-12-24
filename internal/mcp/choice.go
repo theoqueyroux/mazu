@@ -43,7 +43,7 @@ func (p proposal) question() question {
 		about += ", " + part(p.wanted.season, nil)
 	}
 	rows = append(rows, row{"quality", p.limited(first.Quality) + "  " + about},
-		row{"audio", first.Audio}, row{"subtitles", p.shownSubtitles(first.Subtitles)})
+		row{"audio", first.Audio}, row{"subtitles", ifFound(p.shownSubtitles(first.Subtitles))})
 	if seeders < fewSeeders {
 		rows = append(rows, row{"seeders", fmt.Sprintf(
 			"%d, so it can be slow or never finish", seeders)})
@@ -124,6 +124,7 @@ func languageNames(languages bazarr.Set) []string {
 // namedSubtitles writes one or several languages in the words of mazu, or returns nothing if it
 // does not know one.
 func namedSubtitles(text string) string {
+	text = strings.TrimSuffix(text, foundOnly) // Of a question that was copied.
 	if strings.EqualFold(text, usualSubtitles) {
 		return usualSubtitles
 	}

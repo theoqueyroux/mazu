@@ -21,7 +21,8 @@ type subtitlesInput struct {
 type subtitlesOutput struct {
 	Title     servarr.Untrusted `json:"untrusted_title"`
 	Year      int               `json:"year,omitempty"`
-	Languages string            `json:"languages" jsonschema:"all that the title has now"`
+	Languages string            `json:"languages" jsonschema:"all to look for, there or not"`
+	Subtitles []subtitles       `json:"subtitles" jsonschema:"what is really there"`
 	Next      string            `json:"next"`
 }
 
@@ -58,8 +59,8 @@ func (s *server) changeSubtitles(ctx context.Context, in subtitlesInput) (subtit
 	}
 	out := subtitlesOutput{Title: found.name, Year: found.year}
 	if added == nil && removed == nil {
-		out.Languages, out.Next = languages.String(), "Tell the user. Nothing was changed."
-		return out, nil
+		out.Next = "Nothing was changed. " + tellSubtitles
+		return s.withStock(ctx, from, found.id, languages, false, out)
 	}
 	languages = languages.With(added).Without(removed)
 	if len(languages) == 0 {
@@ -69,17 +70,32 @@ func (s *server) changeSubtitles(ctx context.Context, in subtitlesInput) (subtit
 	if err := s.setLanguages(ctx, from, found.id, languages); err != nil {
 		return subtitlesOutput{}, err
 	}
-	out.Languages = languages.String()
 	out.Next = "Tell the user all the languages. Bazarr looks for them once the video is in the " +
-		"library."
+		"library, and may find none."
 	if imported {
-		out.Next = "Tell the user all the languages. Bazarr looks for the missing ones now, which " +
-			"takes some minutes, and again every 12 hours. Files that are there stay."
+		out.Next = "Tell the user all the languages, and which are there. Bazarr looks for the " +
+			"missing ones now, which takes some minutes, and may find none: call subtitles again " +
+			"without add and remove to see. Files that are there stay."
 		if err := supervisor.Check(ctx, "bazarr"); err != nil {
-			out.Next = "Tell the user all the languages. They are saved, but Bazarr did not start to " +
-				"look for them; it does with the next download."
+			imported = false
+			out.Next = "Tell the user all the languages, and which are there. They are saved, but " +
+				"Bazarr did not start to look for them; it does with the next download."
 		}
 	}
+	return s.withStock(ctx, from, found.id, languages, imported, out)
+}
+
+// withStock adds which subtitles are there. A search that was just started counts as running.
+func (s *server) withStock(
+	ctx context.Context, from catalog, titleID int, languages bazarr.Set, started bool,
+	out subtitlesOutput,
+) (subtitlesOutput, error) {
+	stock, searching, err := s.stock(ctx, from, titleID)
+	if err != nil {
+		return subtitlesOutput{}, err
+	}
+	out.Languages = languages.String()
+	out.Subtitles = compare(languages, stock, searching || started)
 	return out, nil
 }
 
@@ -194,7 +210,7 @@ func (s *server) usualLanguages(ctx context.Context, kind kind, titleID int) str
 	if err != nil {
 		return ""
 	}
-	return cmp.Or(languages.String(), "None")
+	return cmp.Or(languages.String(), noSubtitles)
 }
 
 // shownSubtitles puts the languages in place of words that only say where they are set.

@@ -91,7 +91,7 @@ type catalog interface {
 	Indexers(ctx context.Context) (int, error)
 	Queue(ctx context.Context) ([]servarr.QueueItem, error)
 	FreshQueue(ctx context.Context) ([]servarr.QueueItem, error)
-	Imported(ctx context.Context) (map[string]bool, error)
+	Imported(ctx context.Context) (map[string]int, error)
 }
 
 const (

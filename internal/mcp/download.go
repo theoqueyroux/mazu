@@ -518,6 +518,10 @@ func (s *server) start(
 	}
 	next := "Tell the user what was chosen, with its size and seeders. Call status to follow the " +
 		"download."
+	if len(subtitles) > 0 || namedSubtitles(agreed.usualSubtitles) != "" {
+		next += " Bazarr looks for the subtitles only once the video is in the library, and may find " +
+			"none: do not promise them."
+	}
 	s.agreed.Delete(agreed.wanted)
 	if len(agreed.more) > 0 {
 		for _, season := range agreed.more {

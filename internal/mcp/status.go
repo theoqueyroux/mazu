@@ -53,7 +53,7 @@ const (
 // imports is what Radarr or Sonarr know about their downloads, by hash in capitals.
 type imports struct {
 	queue map[string]servarr.QueueItem
-	done  map[string]bool
+	done  map[string]int // The ID of the title.
 }
 
 func (s *server) status(ctx context.Context, in statusInput) (statusOutput, error) {
@@ -63,6 +63,10 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 			return statusOutput{}, err
 		}
 		defer done()
+		// Without Bazarr, status can still tell the rest, and it does say what it cannot.
+		if done, err := s.wake(ctx, "bazarr"); err == nil {
+			defer done()
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
@@ -85,13 +89,21 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 	var problems []string
 	out.Downloads, problems = s.downloads(ctx, services, in.Wake)
 	out.Problems = append(out.Problems, problems...)
-	if slices.ContainsFunc(out.Downloads, func(d download) bool {
-		return d.State == isDownloaded
-	}) {
-		out.Note = "A downloaded video reaches the library within about a minute. If its state " +
-			"stays the same, Radarr or Sonarr sleeps; set wake to ask them."
+	var notes []string
+	if out.has(isDownloaded) {
+		notes = append(notes, "A downloaded video reaches the library within about a minute. "+
+			"If its state stays the same, Radarr or Sonarr sleeps; set wake to ask them.")
 	}
+	if out.has(isImported) && byName(services, "bazarr").State != stateRunning {
+		notes = append(notes, "Bazarr sleeps, so this does not tell whether the subtitles are there. "+
+			"Do not say that they are; the tool subtitles tells, and so does wake.")
+	}
+	out.Note = strings.Join(notes, " ")
 	return out, nil
+}
+
+func (o statusOutput) has(state progress) bool {
+	return slices.ContainsFunc(o.Downloads, func(d download) bool { return d.State == state })
 }
 
 func byName(services []Service, name string) Service {
@@ -135,11 +147,23 @@ func (s *server) downloads(
 	}
 	group.Wait()
 	downloads := []download{}
-	for i := range kinds {
+	asks := byName(services, "bazarr").State == stateRunning
+	searching := sync.OnceValues(func() (bool, error) { return s.Bazarr.Searching(ctx) })
+	for i, k := range kinds {
+		lines := map[int]string{} // Several seasons can be of one series.
 		for _, torrent := range torrents {
-			if torrent.Category == apps[i].Name {
-				downloads = append(downloads, known[i].describe(torrent, apps[i]))
+			if torrent.Category != apps[i].Name {
+				continue
 			}
+			d := known[i].describe(torrent, apps[i])
+			if asks && d.State == isImported {
+				id := known[i].title(torrent)
+				if _, told := lines[id]; !told {
+					lines[id] = s.subtitlesLine(ctx, s.catalogs[k], id, searching)
+				}
+				d.Display += servarr.Untrusted(lines[id])
+			}
+			downloads = append(downloads, d)
 		}
 	}
 	var problems []string
@@ -185,7 +209,7 @@ func (i imports) describe(torrent qbittorrent.Torrent, app Service) download {
 	if d.State == isDownloaded && queued {
 		d.State = importProgress(item)
 	}
-	if d.State == isDownloaded && i.done[hash] {
+	if _, done := i.done[hash]; d.State == isDownloaded && done {
 		d.State = isImported
 	}
 	d.Display = display(torrent, d.State)
@@ -194,6 +218,15 @@ func (i imports) describe(torrent qbittorrent.Torrent, app Service) download {
 		d.Display += servarr.Untrusted("\n- Why: " + why + "\n- What to do: " + remedy)
 	}
 	return d
+}
+
+// title is the ID in Radarr or Sonarr of a download that is in the library.
+func (i imports) title(torrent qbittorrent.Torrent) int {
+	hash := strings.ToUpper(torrent.Hash)
+	if id := i.done[hash]; id > 0 {
+		return id
+	}
+	return i.queue[hash].MovieID + i.queue[hash].SeriesID
 }
 
 func torrentProgress(torrent qbittorrent.Torrent) progress {

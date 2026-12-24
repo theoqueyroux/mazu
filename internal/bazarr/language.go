@@ -187,11 +187,11 @@ func (s Set) profile(id int) profile {
 }
 
 // Library is the part of Bazarr that follows Radarr or Sonarr.
-type Library struct{ path, idField, defaults string }
+type Library struct{ path, videos, idField, defaults string }
 
 var (
-	Films = Library{"/movies", "radarrid", "movie_default_"}
-	Shows = Library{"/series", "seriesid", "serie_default_"}
+	Films = Library{"/movies", "/movies", "radarrid", "movie_default_"}
+	Shows = Library{"/series", "/episodes", "seriesid", "serie_default_"}
 )
 
 // Languages returns what a title gets subtitles in, and whether Bazarr knows the title already.

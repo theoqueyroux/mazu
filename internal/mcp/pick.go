@@ -165,7 +165,8 @@ func (p pick) questions() []question {
 	}
 	rows = append(rows,
 		row{"quality", p.shown.Quality()},
-		row{"audio", p.shown.Audio}, row{"subtitles", cmp.Or(p.usualSubtitles, p.shown.Subtitles)})
+		row{"audio", p.shown.Audio},
+		row{"subtitles", ifFound(cmp.Or(p.usualSubtitles, p.shown.Subtitles))})
 	if len(p.titles) > 1 {
 		which := question{
 			Question: card(name, rows, "Download which one? To change something, type it."),

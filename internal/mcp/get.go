@@ -49,6 +49,9 @@ func Get(
 	}
 	fmt.Fprintf(out, "It will be in Jellyfin when it is complete. Until then, %s shows its progress, "+
 		"at the address in `mazu status`.\n", s.catalogs[agreed.wanted.kind].service())
+	if agreed.shownSubtitles(answer.Subtitles) != noSubtitles {
+		fmt.Fprintln(out, "Bazarr looks for the subtitles after that, and may find none.")
+	}
 	if len(begun.Problems) > 0 {
 		return problem(strings.Join(begun.Problems, "\n"))
 	}
