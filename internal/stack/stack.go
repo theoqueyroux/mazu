@@ -32,6 +32,9 @@ type Service struct {
 	NeedsMedia bool
 	// Needs names the services this one calls; they start with it and stay up for it.
 	Needs []string
+	// Meanwhile names those of Needs that this one starts next to instead of after: it does not
+	// call them while it starts. It only counts as started once they have.
+	Meanwhile []string
 	// Client names the only service that can reach this one, which then has no port on the host, no
 	// login and no configuration to keep.
 	Client string
@@ -43,11 +46,11 @@ var Services = []Service{
 	{Name: "qbittorrent", Port: 8080, NeedsMedia: true},
 	{
 		Name: "sonarr", Port: 8989, NeedsMedia: true,
-		Needs: []string{"prowlarr", "qbittorrent"},
+		Needs: []string{"prowlarr", "qbittorrent"}, Meanwhile: []string{"prowlarr"},
 	},
 	{
 		Name: "radarr", Port: 7878, NeedsMedia: true,
-		Needs: []string{"prowlarr", "qbittorrent"},
+		Needs: []string{"prowlarr", "qbittorrent"}, Meanwhile: []string{"prowlarr"},
 	},
 	{
 		Name: "bazarr", Port: 6767, NeedsMedia: true,
@@ -63,6 +66,9 @@ func (s Service) Solvers() []Service {
 		return other.Client != s.Name
 	})
 }
+
+// StartsAfter reports whether need has to be up before this service starts.
+func (s Service) StartsAfter(need string) bool { return !slices.Contains(s.Meanwhile, need) }
 
 // ContainerPort is the loopback port Docker publishes for the socket proxy.
 func (s Service) ContainerPort() int { return s.Port + 10000 }

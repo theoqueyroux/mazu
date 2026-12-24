@@ -4,7 +4,9 @@ Requires=mazu-docker.service
 After=mazu-docker.service
 {{- range .Service.Needs}}
 Wants=mazu-{{.}}.service
+{{- if $.Service.StartsAfter .}}
 After=mazu-{{.}}.service
+{{- end}}
 {{- end}}
 {{- range .Service.Solvers}}
 Wants={{.Socket}}

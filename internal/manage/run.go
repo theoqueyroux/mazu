@@ -23,6 +23,9 @@ func (m *Manager) Run(ctx context.Context, service string) error {
 	if err := m.startAlone(ctx, service); err != nil {
 		return err
 	}
+	if err := m.waitForNeeds(ctx, service); err != nil {
+		return err
+	}
 	if err := systemd.NotifyReady(); err != nil {
 		return err
 	}
@@ -88,6 +91,36 @@ func (m *Manager) startAlone(ctx context.Context, service string) error {
 		return err
 	}
 	return m.confirm(service)
+}
+
+// waitForNeeds waits for what started next to service. Like Wants= in its unit, it goes on
+// without one that fails.
+func (m *Manager) waitForNeeds(ctx context.Context, service string) error {
+	needs := stack.ByName(service).Meanwhile
+	if len(needs) == 0 {
+		return nil
+	}
+	units := []string{"start", "--job-mode=fail"} // It must not cancel a stop.
+	for _, need := range needs {
+		units = append(units, stack.ByName(need).Unit())
+	}
+	for {
+		if err := systemd.NotifyWaiting(startExtension); err != nil {
+			return err
+		}
+		// Joins the starts that are under way, which an update may hold up for long.
+		attempt, cancel := context.WithTimeout(ctx, startExtension/2)
+		err := systemd.Run(attempt, units...)
+		late := attempt.Err() != nil
+		cancel()
+		if err == nil || ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !late {
+			fmt.Fprintf(m.out, "%s goes on without all it needs: %v\n", service, err)
+			return nil
+		}
+	}
 }
 
 // checkMedia catches what the mount unit cannot see, such as another disk in the same place.
