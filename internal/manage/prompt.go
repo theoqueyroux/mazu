@@ -101,10 +101,10 @@ func (p prompt) askSecret(ctx context.Context, question string) (secret string, 
 // askSecretTwice also makes sure that they typed what they meant.
 func (p prompt) askSecretTwice(ctx context.Context, question string) (string, error) {
 	secret, err := p.askSecret(ctx, question)
-	if err != nil || !isTerminal() {
+	if err != nil || secret == "" || !isTerminal() {
 		return secret, err
 	}
-	repeated, err := p.askSecret(ctx, question+" again")
+	repeated, err := p.askSecret(ctx, "            the same again")
 	if err == nil && repeated != secret {
 		err = mistake("the two answers differ")
 	}

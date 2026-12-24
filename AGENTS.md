@@ -135,8 +135,9 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 **Scope**
 - Never suggest or include an indexer, and add no VPN support.
 - `install --media <path>` asks nothing, so that an assistant can run it or hand it over. By hand,
-  `install` asks for the folder. Every other choice is a default or an option, and a rerun keeps it.
-  If the disk of the folder may not be mounted, the first refuses and the second asks.
+  `install` asks once for the folder, the login and, with Tailscale there, whether to use it;
+  Enter takes the default. Every other choice is an option, and a rerun keeps them all. If the disk
+  of the folder may not be mounted, the first refuses and the second asks.
 - `install` never installs Docker and never edits a shell file; it prints the command instead.
 - Binaries come only from the release workflow, for a tag such as `v0.1.0`. Never upload one by
   hand. Keep its actions pinned by commit and its permissions minimal.

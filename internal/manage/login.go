@@ -40,21 +40,25 @@ func (m *Manager) changeLogin(ctx context.Context, login config.Login) error {
 }
 
 func askLoginOnce(
-	ctx context.Context, prompt prompt, current string,
+	ctx context.Context, prompt prompt, current config.Login,
 ) (config.Login, error) {
-	username, err := prompt.ask(ctx, fmt.Sprintf("User name, or Enter for %s: ", current))
+	username, err := prompt.ask(ctx, fmt.Sprintf("user        [%s] ", current.Username))
 	if err != nil {
 		return config.Login{}, err
 	}
-	username = cmp.Or(username, current)
+	username = cmp.Or(username, current.Username)
 	if !plainName.MatchString(username) {
 		return config.Login{}, mistake("use only letters, digits, '.', '_' and '-' in the name")
 	}
-	password, err := prompt.askSecretTwice(ctx, fmt.Sprintf(
-		"Password, at least %d characters", minPasswordLength))
+	question := fmt.Sprintf("password    at least %d characters", minPasswordLength)
+	if current.Password != "" {
+		question += ", or enter for a generated one"
+	}
+	password, err := prompt.askSecretTwice(ctx, question)
 	if err != nil {
 		return config.Login{}, err
 	}
+	password = cmp.Or(password, current.Password)
 	if utf8.RuneCountInString(password) < minPasswordLength {
 		return config.Login{}, mistake(fmt.Sprintf(
 			"use a password of at least %d characters", minPasswordLength))
@@ -62,8 +66,8 @@ func askLoginOnce(
 	return config.Login{Username: username, Password: password}, nil
 }
 
-// askLogin asks until the answers fit.
-func (m *Manager) askLogin(ctx context.Context, current string) (config.Login, error) {
+// askLogin asks until the answers fit. Enter keeps what current has.
+func (m *Manager) askLogin(ctx context.Context, current config.Login) (config.Login, error) {
 	for {
 		login, err := askLoginOnce(ctx, newPrompt(m.out), current)
 		wrong, ok := errors.AsType[mistake](err)

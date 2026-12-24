@@ -26,6 +26,8 @@ type InstallOptions struct {
 	Tailscale, Requests, LAN *bool
 	// Login asks for a user name and password, instead of generating or keeping them.
 	Login bool
+	// byHand is a person without --media or --login, who is asked once for what has a default too.
+	byHand bool
 }
 
 // Install checks the host, writes every file, downloads the images, wires the services
@@ -42,6 +44,11 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	defer lock.Close()
+	saved, err := m.store.Load()
+	if err != nil && !errors.Is(err, config.ErrNotInstalled) {
+		return err
+	}
+	options.byHand = options.Media == "" && !options.Login && !saved.Asked && isTerminal()
 	plan, err := m.planAccess(ctx, options)
 	if err != nil {
 		return err
@@ -49,6 +56,16 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	login, err := m.configure(ctx, options)
 	if err != nil {
 		return err
+	}
+	if options.byHand && options.Tailscale == nil && !saved.UsesTailnet() && tailscale.Installed() {
+		wanted, err := m.agree(ctx, "tailscale   open jellyfin on your tailnet? [y/N] ")
+		if err != nil {
+			return err
+		}
+		options.Tailscale = &wanted
+		if plan, err = m.planAccess(ctx, options); err != nil {
+			return err
+		}
 	}
 	configuration, err := m.closeAccess(ctx, plan)
 	if err != nil {
@@ -76,9 +93,24 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err := m.openAccess(ctx, plan); err != nil {
 		return err
 	}
+	// Only now, so that an install that was interrupted asks again.
+	if options.byHand {
+		if err := m.saveAsked(); err != nil {
+			return err
+		}
+	}
 	remaining := m.openTailnet(ctx, plan) + m.stillPublished(ctx) + result.solverProblem +
 		m.explainPath()
 	return m.finish(ctx, result.hasIndexer, remaining)
+}
+
+func (m *Manager) saveAsked() error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	configuration.Asked = true
+	return m.store.Save(configuration)
 }
 
 // finish says where to watch and how to go on, and last what the user still has to do.
@@ -261,11 +293,17 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (*confi
 	if err := m.store.Save(saved); err != nil {
 		return nil, err
 	}
-	if !options.Login {
+	current := saved.Login
+	if options.Login {
+		current.Password = "" // They asked for another one, so Enter is no answer.
+	} else if !options.byHand || !current.Generated() {
 		return nil, nil
 	}
-	login, err := m.askLogin(ctx, saved.Login.Username)
-	return &login, err
+	login, err := m.askLogin(ctx, current)
+	if err != nil || login == saved.Login {
+		return nil, err
+	}
+	return &login, nil
 }
 
 // checkDisk returns the location of the media directory. It also accepts one that the user emptied,
@@ -429,8 +467,8 @@ func (m *Manager) createConfiguration(ctx context.Context, options InstallOption
 	if err != nil {
 		return err
 	}
-	if options.Login {
-		created.Login, err = m.askLogin(ctx, created.Login.Username)
+	if options.byHand || options.Login {
+		created.Login, err = m.askLogin(ctx, created.Login)
 		if err != nil {
 			return err
 		}
@@ -446,7 +484,7 @@ func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
 		return "", errNoMediaPath
 	}
 	return newPrompt(m.out).ask(
-		ctx, "Folder for downloads and videos, such as /mnt/hdd/media: ")
+		ctx, "videos      folder, such as /mnt/hdd/media: ")
 }
 
 func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) error {

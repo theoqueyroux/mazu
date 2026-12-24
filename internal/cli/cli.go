@@ -20,7 +20,7 @@ import (
 const usage = `Usage: mazu <command>
 
   install    set up every service: install [--media <path>]
-             With --media it asks nothing; without, it asks for the folder.
+             With --media it asks nothing; without, it asks once, and Enter takes the default.
              --login      type your own user name and password, now or later
              --tailscale  publish Jellyfin on your tailnet
              --requests   with it, also Radarr and Sonarr, to use mazu without AI

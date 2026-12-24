@@ -51,6 +51,8 @@ type Config struct {
 	TailnetRequests bool
 	// LANAddress is where Jellyfin listens for the local network, if anywhere.
 	LANAddress string
+	// Asked is set once somebody at a terminal answered what install asks besides the folder.
+	Asked bool
 	// Preference is the quality for all titles, which versions before each title had its own saved.
 	// While it is there, their profiles and limits still have to be replaced.
 	Preference json.RawMessage `json:",omitempty"`

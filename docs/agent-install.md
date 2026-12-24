@@ -21,8 +21,9 @@ df -hT -x tmpfs -x devtmpfs
 ```
 
 If mazu is installed, skip step 2 and run step 3 without `--media`: that repairs or upgrades it and
-keeps every choice. Do not check the other requirements, because the install does so before it
-changes anything.
+keeps every choice. In a terminal it may ask for a login or the tailnet: press Enter, which changes
+nothing. Do not check the other requirements, because the install does so before it changes
+anything.
 
 ## 2. Ask once
 
