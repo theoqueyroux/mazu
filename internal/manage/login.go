@@ -13,8 +13,8 @@ import (
 
 const minPasswordLength = 6
 
-// plainName matches the user names that every service accepts.
-var plainName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+// plainName matches the user names that every service accepts. qBittorrent needs three characters.
+var plainName = regexp.MustCompile(`^[A-Za-z0-9._-]{3,64}$`)
 
 // changeLogin gives every service another login, after wire has finished an interrupted change.
 // A rerun of wire completes it.
@@ -50,7 +50,8 @@ func askLoginOnce(
 		return config.Login{}, mistake("type a user name")
 	}
 	if !plainName.MatchString(username) {
-		return config.Login{}, mistake("use only letters, digits, '.', '_' and '-' in the name")
+		return config.Login{}, mistake(
+			"use at least 3 characters in the name, only letters, digits, '.', '_' and '-'")
 	}
 	question := fmt.Sprintf("password    at least %d characters", minPasswordLength)
 	if generated != "" {
