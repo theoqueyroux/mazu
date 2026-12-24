@@ -1,152 +1,108 @@
 # Installing mazu with an AI agent
 
-Give this page to an agent that can run commands on the Linux machine that will hold the videos,
-such as Claude Code or Codex, and say: "Follow docs/agent-install.md to install mazu." The rest is
-written to the agent.
-
-Check the machine, ask two things, then install with one command that asks nothing.
+You are the agent. The goal is a working mazu on the Linux machine that will hold the videos,
+connected to the user's assistant over MCP. Run the commands there, as the user's own account.
 
 ## Rules
 
-- Be short and professional, in the user's language. Judge how technical they are from how they
-  write and what the machine has; never ask. An expert gets only the questions and the result, a
-  newcomer also one plain sentence for each choice. Explain more only if asked: see the
-  [glossary](#glossary).
-- Before `sudo`, a change to the system that they have not agreed to yet or deleting anything, show
-  the command and wait for a yes.
-- Never ask for a password, API key or indexer account in the chat, and never read
-  `~/.local/share/mazu`, which holds them. The user types and reads them in their own terminal.
-- Do not suggest or name indexers. mazu includes none; the user chooses.
-- If a command fails, show its message, which usually has the command that fixes it.
-- If this page and `mazu --help` differ, `mazu --help` is right.
+- Never run `sudo` or install Docker. Show the user the exact command, wait until they have run it,
+  then go on.
+- Passwords, API keys and indexer accounts never go through the chat or a command line. Never open
+  the files in `~/.local/share/mazu`, which hold them.
+- mazu includes no indexer. Do not suggest or name one; the user chooses.
+- Never ask again what the user already said. Ask nothing that step 2 does not list.
+- If a command fails, its message usually has the fix. Pass on that fix, without any secret in it.
 
-## 1. Check, without a report
+## 1. Look
 
 ```sh
-docker compose version
-systemctl --user cat docker.service      # rootless Docker
-ls /var/lib/systemd/linger               # should list the user
-grep "^$USER:" /etc/subuid /etc/subgid   # at least 65536 IDs in each
-uname -m                                 # x86_64 or aarch64
-df -hT -x tmpfs -x devtmpfs              # disks: ext4, XFS or Btrfs
-"$SHELL" -lic 'echo $PATH'               # is ~/.local/bin in it?
+test -f ~/.local/share/mazu/config.json && echo installed
+df -hT -x tmpfs -x devtmpfs
 ```
 
-Tell the user only what blocks the install, with the commands that fix it. On NixOS, use the options
-in the [README](../README.md#requirements).
+If mazu is installed, skip step 2 and run step 3 without `--media`: that repairs or upgrades it and
+keeps every choice. Do not check the other requirements, because the install does so before it
+changes anything.
 
 ## 2. Ask once
 
-Ask only this, in one short message, and leave out what they already said. If mazu is installed
-already (`~/.local/bin/mazu` exists), ask nothing and run step 3 without `--media`:
+Send one short message with only what is still open:
 
-- **Folder** for downloads and videos. Propose one on the disk with the most space, and name the
-  disk. mazu never moves it later. A disk mounted by hand also needs a line in `/etc/fstab`.
-- **Indexer** to add. They may answer "later".
+- **Folder** for downloads and videos. Propose an absolute path on the ext4, XFS or Btrfs disk with
+  the most space, and name the disk. mazu never moves it later.
+- **Indexer** to add. "Later" is an answer.
 
-Say in the same message that you will connect mazu to their assistant and put it on their PATH. Do
-not ask about anything else, such as Tailscale, the password or whether they use an assistant. Add
-an option of `mazu install` only if they asked for what it does; what they do not want is off
-already. If other people have accounts on this machine, warn that one could take a sleeping
-service's port and get the password mazu sends.
+Also say in it that you will connect mazu to their assistant, and that mazu has no VPN and does not
+check for one: other peers see this machine's public IP address, and using a VPN is up to them.
+If other people have accounts on this machine, warn that one could take a sleeping service's port
+and get the password mazu sends.
 
 ## 3. Install
 
-Run this yourself. It can take several minutes, creates the folder and generates the password:
+First make sure that the disk is mounted, even if the user gave the path: `--media` creates a
+missing folder without asking, on the system disk if the right one is absent. Then run one of
+these yourself, with the real path. It asks nothing, generates the password and can take several
+minutes, so allow for that. After an interruption, run it again.
 
 ```sh
-curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh -s -- --media <path>
+# the newest release
+curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh -s -- --media /mnt/hdd/mazu
+
+# in a clone of mazu, which it builds
+./install.sh --media /mnt/hdd/mazu
 ```
 
-In a clone of mazu, `./install.sh --media <path>` builds that clone instead. If you cannot run it,
-give the user this same line with the path filled in: it asks nothing, so do not announce questions.
+If you cannot run commands there, give the user that one line, complete.
 
-Then connect the assistant and add the indexer:
+Add an option only if the user asked for what it does. A later install without it keeps the choice,
+and `=false` turns it off:
+
+- `--lan` opens Jellyfin to the local network, such as for a TV.
+- `--tailscale` publishes Jellyfin on their tailnet. Radarr and Sonarr stay closed there unless you
+  add `--requests`.
+- `--login` lets them type their own password, so only they can run it, in their own terminal:
+  `~/.local/bin/mazu install --login`.
+
+## 4. Connect
+
+Run the line for the user's assistant, on the machine where the assistant runs:
 
 ```sh
-claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp   # for Claude Code
-codex mcp add mazu -- ~/.local/bin/mazu mcp                 # for Codex
-~/.local/bin/mazu indexer search <text>                     # finds the name to add
-~/.local/bin/mazu indexer add <name>                        # tests it first
+claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp
+codex mcp add mazu -- ~/.local/bin/mazu mcp
 ```
 
-- For the PATH, use the line that the install printed, or its option for NixOS.
-- If the assistant runs on another machine, the part after `--` is `ssh <server> .local/bin/mazu
-  mcp`, and SSH must log in without asking anything. It cannot be added by URL.
-- If the ACCOUNT column of an indexer says `needed`, the user runs `add` in their own terminal.
+If that is another machine, the part after `--` is `ssh <server> .local/bin/mazu mcp`, and SSH must
+log in without asking anything. mazu has no URL to connect to.
 
-## 4. Finish
+If the user named an indexer, find its exact name and read the ACCOUNT column:
 
-End with the facts that the install printed, in the same aligned columns: one per line, lowercase
-labels, no emoji, no summary of what you did. Leave out what is done already, such as `connect`.
-
-```
-jellyfin    http://127.0.0.1:8096
-videos      /mnt/hdd/mazu
-user        mazu
-password    ~/.local/share/mazu/password
-
-next        open a new chat and ask for a film or series
-change      mazu install --login (password), --lan (TV), --tailscale (anywhere)
+```sh
+~/.local/bin/mazu indexer search <text>
+~/.local/bin/mazu indexer add <name>
 ```
 
-Without an indexer, `next` is to ask for one first. Add what the install left to do, if anything,
-such as a `sudo tailscale` command, with its command in full.
+With `no`, run `add` yourself. With `needed`, the user runs it in their own terminal, where it asks
+for the account.
 
-## Ready answers
+## 5. Finish
 
-**Do I need a VPN?** mazu does not include, configure or check one. Without one, other peers see
-the public IP address of this machine, as with any torrent client. Whether to use one, and what
-the law allows where you live, is your responsibility.
+Show the facts that the install printed, as it printed them: one per line, in aligned columns.
+Leave out what is done, such as `connect`. Keep every warning and every step it left to the user,
+such as a `sudo tailscale` command or the line for the PATH, complete. Do not sum up your work.
 
-**What does Tailscale do here?** It lets devices on your tailnet open Jellyfin and, with
-`--requests`, Radarr and Sonarr. It must already be running, with MagicDNS on. To undo it, run
-`mazu install --tailscale=false`, or `--requests=false` for Radarr and Sonarr alone.
+End with what comes next: open a new chat with the assistant and ask mazu for a film or series, or
+for an indexer first if there is none. From then on the MCP server guides the assistant.
 
-**Which quality do I get?** The one you choose for each film or series, 720p, 1080p or 4K, with its
-size next to it. New episodes of a series keep to it.
+## If the user asks later
 
-**How do I open the other services?** Through an SSH tunnel, such as `ssh -L 9696:127.0.0.1:9696
-<server>` for Prowlarr. `mazu status` shows the ports. Keep the same port on both sides.
+`~/.local/bin/mazu --help` lists every command. It does not say that:
 
-**How do I watch on a TV?** Run `mazu install --lan` and type the address from `mazu status` in the
-Jellyfin app of the TV. If it cannot connect, allow TCP port 8096 in the firewall. Whoever can reach
-Jellyfin and knows the long ID of a video can stream it without a login.
-
-**Where are my files?** Videos are in `library` and downloads in `downloads`, in the media folder.
-Settings are in Docker volumes and `~/.local/share/mazu`.
-
-**How do I delete a film or a series?** In Radarr or Sonarr, with the option to delete its files.
-The assistant cannot. The space is only free once the copy in `downloads` is gone too, because both
-are the same file on disk.
-
-**A file looks suspicious. What now?** Do not open it; mazu does not scan for malware. Cancel the
-download or, if it is complete, remove it with its files in qBittorrent.
-
-**How do I change the password, or what if I forgot it?** Run `mazu install --login` in a
-terminal. The current one is in `~/.local/share/mazu/password`.
-
-**How do I update?** `mazu update` updates the services and skips those in use. To upgrade mazu
-itself, run the command from step 3 again, without `--media`.
-
-**How do I uninstall?** `mazu uninstall` keeps your videos and downloads. `--all` deletes them for
-good: first ask if every video may go. The user runs it in their own terminal and confirms there.
-Like `mazu down`, it stops everything at once, even while somebody is watching.
-
-## Glossary
-
-- **Torrent**: a way to share files in which people send each other pieces of them.
-- **Peer**: a computer that takes part in sharing a torrent.
-- **Seeder**: a peer that has the complete file; more of them usually mean a faster download.
-- **Indexer**: a site that lists torrents and can be searched; it does not hold the videos.
-- **Release**: one published version of a title, with its own quality, size and audio.
-- **Quality**: the resolution, from 720p to 4K; higher is sharper and takes more space.
-- **Library**: the films and series that are ready to watch.
-- **Jellyfin**: where you watch, like a streaming site of your own.
-- **Radarr** and **Sonarr**: find and organize films (Radarr) and series (Sonarr).
-- **Prowlarr**: searches your indexers for them; **FlareSolverr** helps with sites that block it.
-- **qBittorrent** downloads the torrents, and **Bazarr** looks for subtitles.
-- **Docker**: runs each service in a container, apart from the system; **rootless** means without
-  administrator rights.
-- **Tailnet**: your private network of devices in Tailscale.
-- **MCP**: how an AI assistant uses other programs, such as mazu.
+- Upgrading mazu itself is step 3 without `--media`; `mazu update` only updates the services.
+- The other services open through an SSH tunnel with the same port on both sides, such as
+  `ssh -L 9696:127.0.0.1:9696 <server>` for Prowlarr. `mazu status` shows the ports.
+- Films and series are deleted in Radarr or Sonarr, with their files. The space is free only once
+  the copy in `downloads` is gone too, because both are the same file on disk.
+- `mazu uninstall` and `mazu down` stop everything at once, even while somebody is watching.
+  `uninstall --all` deletes every video for good. The user runs `uninstall` in their own terminal
+  and confirms there.
