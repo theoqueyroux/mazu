@@ -8,7 +8,7 @@ connected to the user's assistant over MCP. Run the commands there, as the user'
 - Never run `sudo` or install Docker. Show the user the exact command, wait until they have run it,
   then go on.
 - Passwords, API keys and indexer accounts never go through the chat or a command line. Never open
-  the files in `~/.local/share/mazu`, which hold them.
+  the files in `~/.local/share/mazu`, which hold them; the command in step 1 shows only the folder.
 - mazu includes no indexer. Do not suggest or name one; the user chooses.
 - Never ask again what the user already said. Ask nothing that step 2 does not list.
 - If a command fails, its message usually has the fix. Pass on that fix, without any secret in it.
@@ -16,14 +16,14 @@ connected to the user's assistant over MCP. Run the commands there, as the user'
 ## 1. Look
 
 ```sh
-test -f ~/.local/share/mazu/config.json && echo installed
+sed -n 's/^  "Media": "\(.*\)",$/\1/p' ~/.local/share/mazu/config.json 2> /dev/null
 df -hT -x tmpfs -x devtmpfs
 ```
 
-If mazu is installed, skip step 2 and run step 3 without `--media`: that repairs or upgrades it and
-keeps every choice. In a terminal it asks for what the user has not chosen yet, so run it as
-`setsid -w ./install.sh < /dev/null`, or with `| setsid -w sh`, which asks nothing. Do not check the
-other requirements, because the install does so before it changes anything.
+If the first line prints a folder, mazu is installed and keeps its videos there. Then skip step 2
+and run step 3 with that folder, which repairs or upgrades mazu and keeps every choice.
+
+Do not check the other requirements, because the install does so before it changes anything.
 
 ## 2. Ask once
 
@@ -104,7 +104,7 @@ for an indexer first if there is none. From then on the MCP server guides the as
 
 `~/.local/bin/mazu --help` lists every command. It does not say that:
 
-- Upgrading mazu itself is step 3 without `--media`; `mazu update` only updates the services.
+- Upgrading mazu itself is steps 1 and 3; `mazu update` only updates the services.
 - The other services open through an SSH tunnel with the same port on both sides, such as
   `ssh -L 9696:127.0.0.1:9696 <server>` for Prowlarr. `mazu status` shows the ports.
 - Films and series are deleted in Radarr or Sonarr, with their files. The space is free only once
