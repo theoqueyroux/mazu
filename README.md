@@ -56,20 +56,6 @@ claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp
 codex mcp add mazu -- ~/.local/bin/mazu mcp
 ```
 
-Ask for "His Girl Friday in 1080p", a film in the public domain in the United States. The assistant
-asks once, with the title, quality, audio and subtitles filled in: say yes, or type what to change,
-such as "4K". Watch it in Jellyfin, at the address that `mazu status` shows. "Add French subtitles
-to His Girl Friday" works later too, also during the download.
-
-Without an AI, `mazu get "His Girl Friday"` does the same in the terminal. It shows the title,
-quality, audio and subtitles, and Enter starts the download.
-
-Services listen on loopback only, unless you install with `--lan` or `--tailscale`. Whoever can then
-reach Jellyfin and knows the ID of a video can stream it without a login.
-
-If other people have accounts on this machine, one of them could take the port of a sleeping service
-and get the password that mazu sends to it.
-
 To work on mazu, read [AGENTS.md](AGENTS.md).
 
 mazu is under the [MIT license](LICENSE).
