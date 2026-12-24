@@ -99,8 +99,8 @@ func (s *server) checkIndexers(ctx context.Context, from catalog) error {
 	}
 	if count == 0 {
 		return problem("Prowlarr has no indexer yet, so there is nowhere to look for releases. The " +
-			"user has to pick one. `mazu indexer search <text>` and `mazu indexer add <name>` find and " +
-			"add it, and so do the tools indexers and add_indexer")
+			"user has to pick one: first `mazu indexer search <text>` finds its name, then " +
+			"`mazu indexer add <name>` adds it. The tools indexers and add_indexer do the same")
 	}
 	if err := s.Prowlarr.SyncIndexers(ctx); err != nil {
 		return failed("prowlarr", "share its indexers", err)

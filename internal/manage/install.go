@@ -148,8 +148,21 @@ func (m *Manager) printNext(configuration config.Config, plan access, hasIndexer
 	if hasIndexer {
 		steps = append(steps, [2]string{mazu + " get <title>", "download a film or series"})
 	} else {
-		steps = append(steps, [2]string{mazu + " indexer add <name>", "where to look for releases"})
+		steps = append(steps, indexerSteps(mazu)...)
 	}
+	m.printSteps(steps)
+}
+
+// indexerSteps are for a user without any: they need the name before they can add one.
+func indexerSteps(mazu string) [][2]string {
+	return [][2]string{
+		{mazu + " indexer search <text>", "first: find an indexer and its name"},
+		{mazu + " indexer add <name>", "then: add it with that name"},
+	}
+}
+
+// printSteps shows each command that comes next, and what it is for.
+func (m *Manager) printSteps(steps [][2]string) {
 	width := 0
 	for _, step := range steps {
 		width = max(width, len(step[0]))
@@ -500,7 +513,7 @@ func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
 		return "", errNoMediaPath
 	}
 	return newPrompt(m.out).askFolder(
-		ctx, "videos      folder, such as /mnt/hdd/media: ")
+		ctx, "videos      folder for downloads and videos, such as /mnt/hdd/media: ")
 }
 
 func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) error {

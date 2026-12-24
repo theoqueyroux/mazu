@@ -56,7 +56,11 @@ func (m *Manager) Uninstall(ctx context.Context, videos bool) error {
 	if err := os.RemoveAll(m.paths.data); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(m.out, "Removed.")
+	kept := "kept in " + configuration.Media + ", with the downloads"
+	if videos {
+		kept = "deleted, with the downloads"
+	}
+	_, err = fmt.Fprintf(m.out, "\nmazu is removed\n\n%-12s%s\n", "videos", kept)
 	return err
 }
 

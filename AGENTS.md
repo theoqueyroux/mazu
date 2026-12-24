@@ -182,8 +182,9 @@ jellyfin    http://127.0.0.1:8096  (only on this machine)
 videos      /mnt/hdd/mazu
 password    cat ~/.local/share/mazu/password
 
-next        mazu install --login     choose your own password
-            mazu indexer add <name>  where to look for releases
+next        mazu install --login        choose your own password
+            mazu indexer search <text>  first: find an indexer and its name
+            mazu indexer add <name>     then: add it with that name
 ```
 
 ## Changing code

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -64,7 +65,6 @@ func (m *Manager) Update(ctx context.Context) error {
 		err = errors.Join(err, errors.New("some services were in use and were not updated; "+
 			"run `mazu update` again later"))
 	}
-	fmt.Fprintln(m.out, "Backups of the configuration are in", m.paths.backups())
 	return errors.Join(lookupErr, err)
 }
 
@@ -188,7 +188,8 @@ func (m *Manager) replaceIdle(
 			failures = append(failures, err)
 			continue
 		}
-		fmt.Fprintf(m.out, "%s now runs %s\n", s.Name, target.Version)
+		fmt.Fprintf(m.out, "%s now runs %s, with a backup of its settings in %s\n", s.Name,
+			target.Version, underHome(filepath.Join(m.paths.backups(), s.Name)))
 	}
 	return busy, errors.Join(failures...)
 }

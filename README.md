@@ -65,8 +65,14 @@ options of `mazu install`, such as `| sh -s -- --media /mnt/hdd/mazu`, which the
 
 If you type no password, mazu generates one. To change it, run `mazu install --login`.
 
-Before the first download, add an indexer, as mazu includes none: `mazu indexer search <text>` and
-`mazu indexer add <name>`. `mazu --help` has the rest.
+mazu includes no indexer, so add one before the first download. First find its name, then add it:
+
+```sh
+mazu indexer search <text>
+mazu indexer add <name>
+```
+
+`mazu --help` has the rest.
 
 ## Use
 

@@ -1,0 +1,121 @@
+package cli
+
+import "slices"
+
+const usage = `usage: mazu <command> [options]
+
+  install    set up or repair every service
+  get        download a film or series
+  indexer    manage where to look for releases
+  status     show each service and its address
+  up         start services on demand
+  down       stop every service
+  update     move every service to its newest version
+  mcp        connect an AI assistant
+  uninstall  remove mazu, but keep your videos
+             --all deletes them too
+
+mazu <command> --help shows options and examples
+`
+
+// help is what each command says about itself. The commands of units have none.
+var help = map[string]string{
+	"install": `usage: mazu install [options]
+
+Set up every service. Without options it asks once for what you have to choose.
+Run it again to repair mazu; it keeps your choices.
+
+  --media <folder>  for downloads and videos; with it, install asks nothing
+  --login           type your own user name and password, now or later
+  --lan             open Jellyfin to your local network
+  --tailscale       publish Jellyfin on your tailnet
+  --requests        with --tailscale, also Radarr and Sonarr, to use mazu without AI
+
+=false turns one of the last three off again.
+
+examples    mazu install --media /mnt/hdd/mazu
+            mazu install --login
+            mazu install --lan=false
+`,
+	"get": `usage: mazu get <title> [options]
+
+Download a film or series. It shows what it found and asks before it starts.
+
+  --quality <quality>      720p, 1080p or 4K
+  --audio <language>       such as English, or Any
+  --subtitles <languages>  one or several, such as "English, French", or "As set in Bazarr"
+  --season <number>        of a series; 0 has the specials
+  --episodes <numbers>     only these, such as 1,2
+  --codec <codec>          x265, which is smaller, or x264
+  --no-bluray              take no copy of a Blu-ray disc
+
+mazu remembers the codec and --no-bluray for the title.
+--codec Any and --no-bluray=false allow the others again.
+
+examples    mazu get His Girl Friday
+            mazu get His Girl Friday --quality 1080p --subtitles "English, French"
+            mazu get The Beverly Hillbillies --season 1 --codec x265 --no-bluray
+`,
+	"indexer": `usage: mazu indexer <command>
+
+Manage the sites where mazu looks for releases. To add one, take two steps:
+
+  1. mazu indexer search <text>  find an indexer and its name
+  2. mazu indexer add <name>     add it with that name; asks for your account if it needs one
+
+And for those that you added:
+
+  mazu indexer list              show them
+  mazu indexer test <name>       check that one still works
+  mazu indexer remove <name>     stop using one
+`,
+	"status": `usage: mazu status
+
+Show each service, its state and its address. It wakes none of them.
+`,
+	"up": `usage: mazu up
+
+Listen for connections and start services on demand, also after a reboot.
+`,
+	"down": `usage: mazu down
+
+Stop every service now, even while somebody is watching, and stop listening.
+mazu up turns them on again.
+`,
+	"update": `usage: mazu update
+
+Move every service to its newest version. Those in use keep theirs; run it again later.
+If a new version does not start, the old one comes back with its settings.
+`,
+	"mcp": `usage: mazu mcp
+
+Let an AI assistant search and download, over standard input and output.
+The assistant runs it; you only connect it once.
+
+examples    claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp
+            codex mcp add mazu -- ~/.local/bin/mazu mcp
+`,
+	"uninstall": `usage: mazu uninstall [--all]
+
+Remove mazu and everything it made except your downloads and videos. It asks first.
+
+  --all  delete those too
+`,
+}
+
+// helpFor returns the help that args ask for, or nothing if they are a command to run.
+func helpFor(args []string) string {
+	if len(args) == 0 || len(args) == 1 && args[0] == "help" {
+		return usage
+	}
+	asks := func(arg string) bool { return slices.Contains([]string{"-h", "-help", "--help"}, arg) }
+	switch {
+	case args[0] == "help":
+		return help[args[1]]
+	case asks(args[0]):
+		return usage
+	case slices.ContainsFunc(args[1:], asks):
+		return help[args[0]]
+	}
+	return ""
+}

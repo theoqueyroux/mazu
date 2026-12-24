@@ -10,13 +10,13 @@ import (
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
-const indexerUsage = "usage: mazu indexer search <text> | add <name> | list | test <name> | " +
-	"remove <name>"
+var errIndexerUsage = errors.New("indexer: use search <text>, add <name>, list, test <name> or " +
+	"remove <name>\ntry         mazu indexer --help")
 
 // Indexer manages the sites that Prowlarr searches for Sonarr and Radarr.
 func (m *Manager) Indexer(ctx context.Context, args []string) error {
 	if len(args) == 0 || (len(args) == 1) != (args[0] == "list") {
-		return errors.New(indexerUsage)
+		return errIndexerUsage
 	}
 	name := strings.Join(args[1:], " ")
 	awake := []string{"prowlarr"}
@@ -35,7 +35,7 @@ func (m *Manager) Indexer(ctx context.Context, args []string) error {
 		}
 		awake = append(awake, "sonarr", "radarr")
 	default:
-		return errors.New(indexerUsage)
+		return errIndexerUsage
 	}
 	clients, err := m.clients()
 	if err != nil {
@@ -49,8 +49,17 @@ func (m *Manager) searchIndexers(ctx context.Context, clients clients, text stri
 	if err != nil {
 		return err
 	}
-	return m.printIndexers(servarr.FilterIndexers(available, text),
-		"Prowlarr knows no such indexer.")
+	found := servarr.FilterIndexers(available, text)
+	if len(found) == 0 {
+		_, err := fmt.Fprintln(m.out, "Prowlarr knows no such indexer.")
+		return err
+	}
+	if err := m.printIndexers(found); err != nil {
+		return err
+	}
+	fmt.Fprintln(m.out)
+	m.printFact("next", underHome(m.command())+" indexer add <name>  with a name from the list")
+	return nil
 }
 
 func (m *Manager) listIndexers(ctx context.Context, clients clients, _ string) error {
@@ -58,14 +67,15 @@ func (m *Manager) listIndexers(ctx context.Context, clients clients, _ string) e
 	if err != nil {
 		return err
 	}
-	return m.printIndexers(added, "There is no indexer yet; `mazu indexer add <name>` adds one.")
+	if len(added) == 0 {
+		fmt.Fprint(m.out, "no indexer yet\n\n")
+		m.printSteps(indexerSteps(underHome(m.command())))
+		return nil
+	}
+	return m.printIndexers(added)
 }
 
-func (m *Manager) printIndexers(indexers []servarr.Indexer, none string) error {
-	if len(indexers) == 0 {
-		_, err := fmt.Fprintln(m.out, none)
-		return err
-	}
+func (m *Manager) printIndexers(indexers []servarr.Indexer) error {
 	table := tabwriter.NewWriter(m.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(table, "NAME\tACCOUNT\tLANGUAGE\tDESCRIPTION")
 	for _, indexer := range indexers {

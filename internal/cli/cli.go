@@ -18,36 +18,6 @@ import (
 	"github.com/theoqueyroux/mazu/internal/solver"
 )
 
-const usage = `Usage: mazu <command>
-
-  install    set up every service: install [--media <path>]
-             With --media it asks nothing; without, it asks once for what you have to choose.
-             --login      type your own user name and password, now or later
-             --tailscale  publish Jellyfin on your tailnet
-             --requests   with it, also Radarr and Sonarr, to use mazu without AI
-             --lan        open Jellyfin to your local network
-             A rerun repairs and keeps these choices;
-             =false after one turns it off, such as --lan=false.
-  update     move every service to its newest version
-  up         listen for connections and start services on demand
-  down       stop every service and stop listening
-  status     show each service, its state and its address
-  get        download a film or series, by title. Asks before it starts.
-             --quality    720p, 1080p or 4K
-             --codec      x265, which is smaller, or x264
-             --no-bluray  take no copy of a Blu-ray disc
-             --audio      a language, such as English
-             --subtitles  one or several, such as "English, French"
-             --season     of a series
-             --episodes   only these, such as 1,2
-             get "The Beverly Hillbillies" --season 1 --quality 1080p --codec x265 --no-bluray
-  indexer    manage where to look for releases:
-             search <text>, add <name>, list, test <name>, remove <name>
-  mcp        let an AI assistant search and download, over standard input and output
-  uninstall  remove mazu and everything it made except your downloads and videos
-             --all        delete those too
-`
-
 type command func(m *manage.Manager, ctx context.Context) error
 
 var commands = map[string]command{
@@ -60,8 +30,8 @@ var commands = map[string]command{
 
 // Run executes the command named by args and writes its output to stdout.
 func Run(ctx context.Context, args []string, stdout io.Writer) error {
-	if len(args) == 0 || slices.Contains([]string{"help", "-h", "--help"}, args[0]) {
-		_, err := io.WriteString(stdout, usage)
+	if text := helpFor(args); text != "" {
+		_, err := io.WriteString(stdout, text)
 		return err
 	}
 	// In a container, where there is nothing to manage.
@@ -91,8 +61,14 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 		return run(manager, ctx)
 	}
 	run, ok := commands[args[0]]
-	if !ok || len(args) != 1 {
-		return fmt.Errorf("unknown command %q\n%s", args, usage)
+	if !ok {
+		if args[0] == "help" {
+			args = args[1:]
+		}
+		return fmt.Errorf("unknown command %q\ntry         mazu --help", args[0])
+	}
+	if len(args) > 1 {
+		return wrong(args[0], fmt.Sprintf("unexpected argument %q", args[1]))
 	}
 	return withAnswer(run(manager, ctx))
 }
@@ -100,18 +76,16 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 func install(ctx context.Context, manager *manage.Manager, args []string) error {
 	var options manage.InstallOptions
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
-	flags.StringVar(&options.Media, "media", "", "directory for downloads and videos")
-	flags.BoolFunc("tailscale", "publish Jellyfin on your tailnet",
-		choice(&options.Tailscale))
-	flags.BoolFunc("requests", "with --tailscale, publish Radarr and Sonarr too",
-		choice(&options.Requests))
-	flags.BoolFunc("lan", "open Jellyfin to your local network", choice(&options.LAN))
-	flags.BoolVar(&options.Login, "login", false, "type your own user name and password")
-	if err := flags.Parse(args); err != nil {
+	flags.StringVar(&options.Media, "media", "", "")
+	flags.BoolFunc("tailscale", "", choice(&options.Tailscale))
+	flags.BoolFunc("requests", "", choice(&options.Requests))
+	flags.BoolFunc("lan", "", choice(&options.LAN))
+	flags.BoolVar(&options.Login, "login", false, "")
+	if err := parse(flags, args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
-		return fmt.Errorf("install: unexpected argument %q", flags.Arg(0))
+		return wrong(flags.Name(), fmt.Sprintf("unexpected argument %q", flags.Arg(0)))
 	}
 	return manager.Install(ctx, options)
 }
@@ -119,8 +93,8 @@ func install(ctx context.Context, manager *manage.Manager, args []string) error 
 func get(ctx context.Context, manager *manage.Manager, args []string) error {
 	var order mcp.Order
 	flags := flag.NewFlagSet("get", flag.ContinueOnError)
-	flags.StringVar(&order.Quality, "quality", "", "720p, 1080p or 4K")
-	flags.BoolFunc("no-bluray", "take no copy of a Blu-ray disc", func(text string) error {
+	flags.StringVar(&order.Quality, "quality", "", "")
+	flags.BoolFunc("no-bluray", "", func(text string) error {
 		no, err := strconv.ParseBool(text)
 		order.Source = servarr.Any
 		if no {
@@ -128,16 +102,15 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 		}
 		return err
 	})
-	flags.StringVar(&order.Codec, "codec", "", "x265, x264 or Any")
-	flags.StringVar(&order.Audio, "audio", "", "English name of a language, or Any")
-	flags.StringVar(&order.Subtitles, "subtitles", "",
-		"such as \"English, French\", or \"As set in Bazarr\"")
-	flags.Func("season", "number of a season; 0 has the specials", func(text string) error {
+	flags.StringVar(&order.Codec, "codec", "", "")
+	flags.StringVar(&order.Audio, "audio", "", "")
+	flags.StringVar(&order.Subtitles, "subtitles", "", "")
+	flags.Func("season", "", func(text string) error {
 		number, err := strconv.Atoi(text)
 		order.Season = &number
 		return err
 	})
-	flags.Func("episodes", "their numbers, such as 1,2", func(text string) error {
+	flags.Func("episodes", "", func(text string) error {
 		for part := range strings.SplitSeq(text, ",") {
 			number, err := strconv.Atoi(strings.TrimSpace(part))
 			if err != nil {
@@ -150,7 +123,7 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 	// The title can stand before the options, where flag stops, and does not need quotes.
 	var words []string
 	for {
-		if err := flags.Parse(args); err != nil {
+		if err := parse(flags, args); err != nil {
 			return err
 		}
 		if flags.NArg() == 0 {
@@ -168,14 +141,33 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 
 func uninstall(ctx context.Context, manager *manage.Manager, args []string) error {
 	flags := flag.NewFlagSet("uninstall", flag.ContinueOnError)
-	all := flags.Bool("all", false, "delete every download and video too")
-	if err := flags.Parse(args); err != nil {
+	all := flags.Bool("all", false, "")
+	if err := parse(flags, args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
-		return fmt.Errorf("uninstall: unexpected argument %q", flags.Arg(0))
+		return wrong(flags.Name(), fmt.Sprintf("unexpected argument %q", flags.Arg(0)))
 	}
 	return manager.Uninstall(ctx, *all)
+}
+
+// parse reads the options of a command, which help describes, and names a wrong one just once.
+func parse(flags *flag.FlagSet, args []string) error {
+	flags.SetOutput(io.Discard)
+	err := flags.Parse(args)
+	if err == nil {
+		return nil
+	}
+	text := err.Error()
+	if name, ok := strings.CutPrefix(text, "flag provided but not defined: -"); ok {
+		text = "unknown option --" + name
+	}
+	return wrong(flags.Name(), text)
+}
+
+// wrong tells what the user mistyped and where the command is explained.
+func wrong(command, text string) error {
+	return fmt.Errorf("%s: %s\ntry         mazu %s --help", command, text, command)
 }
 
 // choice stores a flag that was given, so that nil means it was not.
