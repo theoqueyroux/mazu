@@ -9,9 +9,11 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/theoqueyroux/mazu/internal/api"
 	"github.com/theoqueyroux/mazu/internal/manage"
+	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/solver"
 )
 
@@ -27,6 +29,9 @@ const usage = `Usage: mazu <command>
   up         listen for connections and start services on demand
   down       stop every service and stop listening
   status     show each service, its state and its address
+  get        download a film or series: get "Arrival" [--quality 1080p]
+             [--audio <language>] [--subtitles <language>], and for a series
+             [--season 1] [--episodes 1,2]. Asks before it starts.
   quality    show the best quality and size to download, or set it: quality 1080p 15GB
   indexer    manage where to look for releases:
              search <text>, add <name>, list, test <name>, remove <name>
@@ -81,6 +86,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if args[0] == "uninstall" {
 		return withAnswer(uninstall(ctx, manager, args[1:]))
 	}
+	if args[0] == "get" {
+		return withAnswer(get(ctx, manager, args[1:]))
+	}
 	if args[0] == "quality" {
 		return withAnswer(manager.Quality(ctx, args[1:]))
 	}
@@ -110,6 +118,45 @@ func install(ctx context.Context, manager *manage.Manager, args []string) error 
 		return fmt.Errorf("install: unexpected argument %q", flags.Arg(0))
 	}
 	return manager.Install(ctx, options)
+}
+
+func get(ctx context.Context, manager *manage.Manager, args []string) error {
+	var order mcp.Order
+	flags := flag.NewFlagSet("get", flag.ContinueOnError)
+	flags.StringVar(&order.Quality, "quality", "", "720p, 1080p or 4K")
+	flags.StringVar(&order.Audio, "audio", "", "English name of a language, or Any")
+	flags.StringVar(&order.Subtitles, "subtitles", "", "the same, or \"As set in Bazarr\"")
+	flags.Func("season", "number of a season; 0 has the specials", func(text string) error {
+		number, err := strconv.Atoi(text)
+		order.Season = &number
+		return err
+	})
+	flags.Func("episodes", "their numbers, such as 1,2", func(text string) error {
+		for part := range strings.SplitSeq(text, ",") {
+			number, err := strconv.Atoi(strings.TrimSpace(part))
+			if err != nil {
+				return err
+			}
+			order.Episodes = append(order.Episodes, number)
+		}
+		return nil
+	})
+	// The title can stand before the options, where flag stops, and does not need quotes.
+	var words []string
+	for {
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		words, args = append(words, flags.Arg(0)), flags.Args()[1:]
+	}
+	order.Text = strings.TrimSpace(strings.Join(words, " "))
+	if order.Text == "" {
+		return errors.New(`get: name a film or series, such as: mazu get "Arrival" --quality 1080p`)
+	}
+	return manager.Get(ctx, order)
 }
 
 func uninstall(ctx context.Context, manager *manage.Manager, args []string) error {

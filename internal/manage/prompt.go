@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -30,7 +32,9 @@ func newPrompt(out io.Writer) prompt {
 
 // ask returns one line, or an error as soon as the user interrupts it.
 func (p prompt) ask(ctx context.Context, question string) (string, error) {
-	fmt.Fprint(p.out, question)
+	if _, err := fmt.Fprint(p.out, question); err != nil {
+		return "", err // Nobody can answer what they did not see.
+	}
 	type answer struct {
 		line string
 		err  error
@@ -48,6 +52,35 @@ func (p prompt) ask(ctx context.Context, question string) (string, error) {
 			return "", errNoInput
 		}
 		return strings.TrimRight(given.line, "\r\n"), nil
+	}
+}
+
+// choose lists the options and returns the index of the one that the user takes, by its number or
+// its text. Enter takes the first.
+func (p prompt) choose(ctx context.Context, question string, options []string) (int, error) {
+	fmt.Fprintf(p.out, "\n%s\n", question)
+	for i, option := range options {
+		fmt.Fprintf(p.out, "  %2d  %s\n", i+1, option)
+	}
+	for {
+		answer, err := p.ask(ctx, "Number, or Enter for 1: ")
+		if err != nil {
+			return 0, err
+		}
+		answer = strings.TrimSpace(answer)
+		if answer == "" {
+			return 0, nil
+		}
+		if number, err := strconv.Atoi(answer); err == nil && number >= 1 && number <= len(options) {
+			return number - 1, nil
+		}
+		index := slices.IndexFunc(options, func(option string) bool {
+			return strings.EqualFold(option, answer)
+		})
+		if index >= 0 {
+			return index, nil
+		}
+		fmt.Fprintf(p.out, "Type a number from 1 to %d.\n", len(options))
 	}
 }
 

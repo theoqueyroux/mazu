@@ -51,6 +51,9 @@ codex mcp add mazu -- ~/.local/bin/mazu mcp
 Ask for "Arrival in 1080p". One form asks for what you did not say, such as audio and subtitles, and
 the download starts. Watch it in Jellyfin, at the address that `mazu status` shows.
 
+Without an AI, `mazu get "Arrival"` does the same in the terminal. It shows the title, quality,
+audio and subtitles, and Enter starts the download.
+
 Services listen on loopback only, unless you install with `--lan` or `--tailscale`. Whoever can then
 reach Jellyfin and knows the ID of a video can stream it without a login.
 

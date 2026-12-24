@@ -103,15 +103,15 @@ func (m *Manager) nextSteps(ctx context.Context, hasIndexer, opensRequests bool)
 	request, byHand := "download a film or a series", ""
 	if !hasIndexer {
 		request = "add an indexer and " + request
-		byHand = fmt.Sprintf("add an indexer with `%s indexer`, ", m.command())
+		byHand = fmt.Sprintf("add an indexer with `%s indexer`, then ", m.command())
 	}
 	return fmt.Sprintf("Connect your AI assistant to mazu, once:\n"+
 		"  claude mcp add --scope user mazu -- %[1]s mcp\n"+
 		"  codex mcp add mazu -- %[1]s mcp\n"+
 		"From another machine, put `ssh <server>` before the path.\n\n"+
-		"Then, in a new chat, ask it to %s.\nWatch in Jellyfin.\n\n"+
-		"Without an assistant: %suse%s\n",
-		m.paths.binary, request, byHand, pages)
+		"Then, in a new chat, ask it to %[2]s.\nWatch in Jellyfin.\n\n"+
+		"Without an assistant: %[3]suse `%[4]s get <title>`.\nTo browse, use%[5]s\n",
+		m.paths.binary, request, byHand, m.command(), pages)
 }
 
 // setup is what the user has to know once the services are set up.

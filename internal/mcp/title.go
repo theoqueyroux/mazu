@@ -61,7 +61,7 @@ func (s *server) labels(titles []titleInput) ([]string, error) {
 		if !ok {
 			return nil, problem("search did not find one of these; call search first")
 		}
-		label := fmt.Sprintf("%s (%d), %s", found.Title, found.Year, t.Kind)
+		label := found.label()
 		if t.Season != nil {
 			label += ", " + part(*t.Season, t.Episodes)
 		}

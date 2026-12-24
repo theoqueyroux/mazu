@@ -123,13 +123,13 @@ func (in downloadInput) said() (servarr.Choice, error) {
 	if in.Quality != "" {
 		resolution, ok := servarr.ParseResolution(in.Quality)
 		if !ok {
-			return said, problem("quality can be 720p, 1080p or 4K; leave it out for the user to choose")
+			return said, problem("quality can be 720p, 1080p or 4K; leave it out to be asked")
 		}
 		said.Resolution = resolution
 	}
 	if known := subtitles(); in.Subtitles != "" && !slices.Contains(known, said.Subtitles) {
 		return said, problem("subtitles can be: " + strings.Join(known, ", ") +
-			"; leave it out for the user to choose")
+			"; leave it out to be asked")
 	}
 	return said, nil
 }

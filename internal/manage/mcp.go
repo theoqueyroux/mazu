@@ -11,15 +11,33 @@ import (
 
 // MCP serves an AI assistant on standard input and output until it disconnects.
 func (m *Manager) MCP(ctx context.Context) error {
-	configuration, err := m.store.Load()
+	services, err := m.requests()
 	if err != nil {
 		return err
+	}
+	return mcp.Serve(ctx, services)
+}
+
+// Get downloads a film or series that the user names, once they confirm it.
+func (m *Manager) Get(ctx context.Context, order mcp.Order) error {
+	services, err := m.requests()
+	if err != nil {
+		return err
+	}
+	return mcp.Get(ctx, services, order, m.out, newPrompt(m.out).choose)
+}
+
+// requests is what it takes to find and download titles.
+func (m *Manager) requests() (mcp.Services, error) {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return mcp.Services{}, err
 	}
 	clients, err := newClients(configuration)
 	if err != nil {
-		return err
+		return mcp.Services{}, err
 	}
-	return mcp.Serve(ctx, mcp.Services{
+	return mcp.Services{
 		Radarr:   clients.radarr,
 		Sonarr:   clients.sonarr,
 		Prowlarr: clients.prowlarr,
@@ -58,7 +76,7 @@ func (m *Manager) MCP(ctx context.Context) error {
 			return func() { lock.Close() }, nil
 		},
 		Claim: claim,
-	})
+	}, nil
 }
 
 func (m *Manager) saveChoice(choice servarr.Choice) error {

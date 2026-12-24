@@ -1,6 +1,7 @@
 // Package mcp lets an AI assistant find and download films and series, over the Model Context
-// Protocol on standard input and output. Its tools cannot delete media. Nothing downloads, and
-// no indexer or preference changes, before the user agreed to exactly that.
+// Protocol on standard input and output. Get does the same for a user in the terminal. Nothing here
+// can delete media. Nothing downloads, and no indexer or preference changes, before the user agreed
+// to exactly that.
 package mcp
 
 import (
@@ -89,7 +90,17 @@ type server struct {
 func Serve(ctx context.Context, services Services) error {
 	// A lost connection must fail a write, not kill the process while a download starts.
 	signal.Ignore(syscall.SIGPIPE)
-	s := &server{
+	s := newServer(services)
+	err := s.protocol().Run(ctx, &mcp.StdioTransport{})
+	s.close()
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+func newServer(services Services) *server {
+	return &server{
 		Services: services,
 		catalogs: map[kind]catalog{
 			film:   films{services.Radarr},
@@ -97,13 +108,11 @@ func Serve(ctx context.Context, services Services) error {
 		},
 		keeper: keeper{last: map[string]lease{}},
 	}
-	err := s.protocol().Run(ctx, &mcp.StdioTransport{})
+}
+
+func (s *server) close() {
 	s.starting.Wait()
 	s.keeper.close()
-	if ctx.Err() != nil {
-		return nil
-	}
-	return err
 }
 
 func (s *server) protocol() *mcp.Server {

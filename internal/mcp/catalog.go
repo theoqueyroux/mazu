@@ -350,7 +350,7 @@ func checkAired(episodes []servarr.Episode) error {
 		return nil
 	}
 	return problem("this has not aired yet; it starts on " + first.Local().Format(time.DateOnly) +
-		". If the user wants it as soon as it is out, use follow")
+		". To get it as soon as it is out, monitor the series in Sonarr or use the tool follow")
 }
 
 func matchesSeason(release servarr.Release, wanted title) bool {

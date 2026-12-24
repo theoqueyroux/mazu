@@ -186,13 +186,17 @@ func (c choices) form() map[string]any {
 	})
 }
 
-// question quotes the title, so that it cannot pass for a part of the question.
-func (p proposal) question() string {
+// name quotes the title, so that it cannot pass for a part of the text around it.
+func (p proposal) name() string {
 	name := fmt.Sprintf("%q (%d)", p.title.name, p.title.year)
 	if p.wanted.kind == series {
 		name += ", " + part(p.wanted.season, p.title.episodes)
 	}
-	name += "?"
+	return name
+}
+
+func (p proposal) question() string {
+	name := p.name() + "?"
 	if p.beyond {
 		name += fmt.Sprintf(" Nothing fits your limits. Reasons: %q.", p.reasons())
 	}
