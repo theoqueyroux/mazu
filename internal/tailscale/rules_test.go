@@ -26,6 +26,10 @@ func TestClaim(t *testing.T) {
 			`"host.example.ts.net:8080":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8080"}}},` +
 			`"new.example.ts.net:8080":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}}}`,
 			ours, "new.example.ts.net", false},
+		"renaming": {ourRule,
+			Published{Name: "old.example.ts.net", Ports: []int{8080}, Renaming: name}, name, true},
+		"renamed, same by hand": {ourRule,
+			Published{Name: "old.example.ts.net", Ports: []int{8080}}, name, true},
 		"same as ours": {ourRule, Published{}, name, true},
 		"TCP forward":  {`{"TCP":{"8080":{"TCPForward":"127.0.0.1:22"}}}`, ours, name, false},
 		"foreground":   {`{"Foreground":{"a":` + ourRule + `}}`, ours, name, false},
@@ -43,8 +47,9 @@ func TestClaim(t *testing.T) {
 			if (err == nil) != test.free {
 				t.Errorf("got %v, want free %t", err, test.free)
 			}
-			if title == "same as ours" && len(claimed) > 0 {
-				t.Error("claims a rule that somebody else made")
+			byHand := title == "same as ours" || title == "renamed, same by hand"
+			if want := test.free && !byHand; (len(claimed) > 0) != want {
+				t.Errorf("claimed %v, want mazu's %v", claimed, want)
 			}
 		})
 	}

@@ -17,6 +17,8 @@ type Published struct {
 	// Name is the DNS name of the machine when the rules were made.
 	Name  string
 	Ports []int
+	// Renaming is the new name of the machine while the rules are made again under it.
+	Renaming string `json:",omitempty"`
 }
 
 // Check returns what mazu can publish of ports under the name of this machine. It fails
@@ -79,14 +81,13 @@ func Withdraw(ctx context.Context, published Published) (changed []int, err erro
 		if !current.uses(port) {
 			continue
 		}
-		renamed := name != published.Name
-		if !current.has(published.Name, port) || renamed && current.handles(name, port) {
+		if !current.keeps(published, name, port) {
 			changed = append(changed, port)
 			continue
 		}
 		// The CLI only finds rules under the current name of the machine, so after a rename the
 		// rule is made again first.
-		if renamed {
+		if !current.has(name, port) {
 			changes = append(changes, publish(port))
 		}
 		changes = append(changes, withdraw(port))

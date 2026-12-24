@@ -218,15 +218,24 @@ func (m *Manager) publish(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Saved first, so that an interrupted install still knows its rules.
+	// Saved first, so that an interrupted install still knows its rules. Until they exist under a
+	// new name of the machine, those under the old one count.
 	previous := configuration.Tailnet
 	saved := planned
 	saved.Ports = slices.Concat(planned.Ports, unwantedPorts(configuration))
+	renamed := len(previous.Ports) > 0 && previous.Name != planned.Name
+	if renamed {
+		saved.Name, saved.Renaming = previous.Name, planned.Name
+	}
 	configuration.Tailnet = saved
 	if err := m.store.Save(configuration); err != nil {
 		return err
 	}
-	return tailscale.Publish(ctx, previous, planned)
+	if err := tailscale.Publish(ctx, previous, planned); err != nil || !renamed {
+		return err
+	}
+	configuration.Tailnet.Name, configuration.Tailnet.Renaming = planned.Name, ""
+	return m.store.Save(configuration)
 }
 
 // withdraw takes back every rule of mazu. After a failure, or where only root may do that, they

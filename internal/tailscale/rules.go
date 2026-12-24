@@ -65,10 +65,14 @@ func (r rules) has(name string, port int) bool {
 	return listening && reflect.DeepEqual(handler, map[string]any{"Proxy": target(port)})
 }
 
-// keeps reports whether the rule mazu made under the name old is still the only one at the root of
-// port. After a rename, the user may have made another under the new name.
-func (r rules) keeps(old, name string, port int) bool {
-	return r.has(name, port) || r.has(old, port) && !r.handles(name, port)
+// keeps reports whether the rule at the root of port is still the one of published, now that the
+// machine is called name. After a rename, the user may have made one under the new name, even the
+// same, which is not mazu's unless mazu was about to make it.
+func (r rules) keeps(published Published, name string, port int) bool {
+	if r.handles(name, port) {
+		return r.has(name, port) && (name == published.Name || name == published.Renaming)
+	}
+	return r.has(published.Name, port)
 }
 
 func (r rules) handles(name string, port int) bool {
@@ -86,7 +90,7 @@ func (r rules) claim(ports []int, published Published, name string) ([]int, erro
 		switch {
 		case r.funnels(port):
 			taken = append(taken, fmt.Sprint(port))
-		case !r.uses(port), known && r.keeps(published.Name, name, port):
+		case !r.uses(port), known && r.keeps(published, name, port):
 			claimed = append(claimed, port)
 		case !r.has(name, port):
 			taken = append(taken, fmt.Sprint(port))
