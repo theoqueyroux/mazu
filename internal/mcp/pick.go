@@ -96,7 +96,7 @@ func (s *server) candidates(
 // fitting returns the only title that the request can mean, or those to choose from.
 func fitting(found []match, title string, year int) []match {
 	ofYear := slices.DeleteFunc(slices.Clone(found), func(m match) bool { return m.Year != year })
-	if len(ofYear) > 0 {
+	if year != 0 && len(ofYear) > 0 {
 		found = ofYear
 	}
 	ranked, clear := rank(found, title)

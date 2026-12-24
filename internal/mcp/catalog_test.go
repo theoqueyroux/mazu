@@ -70,3 +70,10 @@ func TestProposesOther(t *testing.T) {
 		}
 	}
 }
+
+func TestFittingIgnoresAYearThatNobodySaid(t *testing.T) {
+	found := []match{{ID: 1, Title: "Show", Year: 1989}, {ID: 2, Title: "About Show"}}
+	if got := fitting(found, "Show", 0); len(got) != 1 || got[0].ID != 1 {
+		t.Errorf("got %v", got)
+	}
+}
