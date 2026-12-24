@@ -26,15 +26,13 @@ type statusOutput struct {
 }
 
 type download struct {
-	ID        string            `json:"download_id" jsonschema:"pass it to cancel"`
-	Kind      kind              `json:"kind"`
-	State     progress          `json:"state" jsonschema:"in_library is the end"`
-	Percent   int               `json:"percent"`
-	SizeBytes int64             `json:"size_bytes"`
-	Size      string            `json:"size"`
-	Seeders   int               `json:"seeders" jsonschema:"-1 when unknown"`
-	Display   servarr.Untrusted `json:"untrusted_display" jsonschema:"show it as it is"`
-	Name      servarr.Untrusted `json:"untrusted_name"`
+	ID      string            `json:"download_id" jsonschema:"pass it to cancel"`
+	Kind    kind              `json:"kind"`
+	State   progress          `json:"state" jsonschema:"in_library is the end"`
+	Percent int               `json:"percent"`
+	Seeders int               `json:"seeders" jsonschema:"-1 when unknown"`
+	Display servarr.Untrusted `json:"untrusted_display" jsonschema:"show it as it is"`
+	Name    servarr.Untrusted `json:"untrusted_name"`
 }
 
 // progress is how far a download is on its way into the library.
@@ -168,8 +166,8 @@ func (i imports) describe(k kind, torrent qbittorrent.Torrent, app Service) down
 	item, queued := i.queue[hash]
 	d := download{
 		ID: torrent.Hash, Kind: k, State: torrentProgress(torrent),
-		Percent: int(torrent.Progress * 100), SizeBytes: torrent.Size,
-		Size: formatSize(torrent.Size), Seeders: torrent.Seeders, Name: clean(torrent.Name),
+		Percent: int(torrent.Progress * 100),
+		Seeders: torrent.Seeders, Name: clean(torrent.Name),
 	}
 	if d.State == isDownloaded && queued {
 		d.State = importProgress(item)

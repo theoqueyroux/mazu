@@ -33,7 +33,10 @@ func (in downloadInput) String() string {
 
 // others are the seasons that the user wants besides this one.
 func (in downloadInput) others(season int) []int {
-	others := slices.DeleteFunc(slices.Clone(in.MoreSeasons), func(n int) bool { return n == season })
+	if in.Kind != series {
+		return nil
+	}
+	others := slices.DeleteFunc(slices.Clone(in.Seasons), func(n int) bool { return n == season })
 	slices.Sort(others)
 	return slices.Compact(others)
 }
@@ -71,10 +74,8 @@ func (s *server) candidates(
 	switch {
 	case in.Kind == film:
 		p.seasons, p.episodes = []int{0}, ""
-	case in.Season != nil:
-		p.seasons = []int{*in.Season}
-	case len(in.MoreSeasons) > 0:
-		p.seasons = []int{slices.Min(in.MoreSeasons)}
+	case len(in.Seasons) > 0:
+		p.seasons = []int{slices.Min(in.Seasons)}
 	default:
 		p.seasons = openSeasons(p.titles)
 	}

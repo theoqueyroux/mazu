@@ -25,9 +25,8 @@ type downloadInput struct {
 	Title string `json:"title,omitempty" jsonschema:"without an id: the original or English title"`
 	Year  int    `json:"year,omitempty" jsonschema:"of the title, if known; tells namesakes apart"`
 
-	Season      *int  `json:"season,omitempty" jsonschema:"if they said it"`
-	Episodes    []int `json:"episodes,omitempty" jsonschema:"their numbers; omit for whole seasons"`
-	MoreSeasons []int `json:"more_seasons,omitempty" jsonschema:"others of the same request"`
+	Episodes []int `json:"episodes,omitempty" jsonschema:"their numbers; omit for whole seasons"`
+	Seasons  []int `json:"seasons,omitempty" jsonschema:"all of this request, if they said any"`
 
 	Quality   string        `json:"quality,omitempty" jsonschema:"720p, 1080p or 4K, if they said it"`
 	Audio     string        `json:"audio,omitempty" jsonschema:"English name of a language, or Any"`
@@ -456,7 +455,7 @@ func (s *server) start(
 			s.agreed.Store(other, took)
 		}
 		next = "Now call download for " + seasonList(agreed.more) + ", one after the other, " +
-			"without more_seasons: the user agreed to them already. " + next
+			"with one of them in seasons: the user agreed to them already. " + next
 	}
 	out := agreed.output(started, next)
 	out.Releases, out.Problems = describeAll(running), problems

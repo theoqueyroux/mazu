@@ -18,19 +18,13 @@ const (
 )
 
 type release struct {
-	Quality    string   `json:"quality"`
-	SizeBytes  int64    `json:"size_bytes"`
-	Size       string   `json:"size"`
-	Seeders    int      `json:"seeders"`
-	Languages  []string `json:"languages"`
-	Episodes   []int    `json:"episodes,omitempty"`
-	FullSeason bool     `json:"full_season,omitempty"`
+	Quality   string   `json:"quality"`
+	Size      string   `json:"size"`
+	Seeders   int      `json:"seeders"`
+	Languages []string `json:"languages"`
+	Episodes  []int    `json:"episodes,omitempty"`
 
 	Warnings []string `json:"warnings,omitempty" jsonschema:"tell the user"`
-
-	Name       servarr.Untrusted   `json:"untrusted_name"`
-	Indexer    servarr.Untrusted   `json:"untrusted_indexer"`
-	Rejections []servarr.Untrusted `json:"untrusted_rejections,omitempty"`
 }
 
 // listing is what the indexers had for a title.
@@ -131,11 +125,9 @@ func (o offer) describe() release {
 		languages[i] = language.Name
 	}
 	return release{
-		Quality: o.Quality.Name, SizeBytes: o.Size, Size: formatSize(o.Size),
+		Quality: o.Quality.Name, Size: formatSize(o.Size),
 		Seeders: o.Seeders, Languages: languages,
-		Episodes: o.Release.Episodes, FullSeason: o.FullSeason,
-		Name: o.Title, Indexer: clean(o.Indexer), Rejections: o.Rejections,
-		Warnings: o.warnings(),
+		Episodes: o.Release.Episodes, Warnings: o.warnings(),
 	}
 }
 

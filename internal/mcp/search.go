@@ -11,7 +11,7 @@ import (
 
 const (
 	maxMatches  = 10
-	maxOverview = 300
+	maxOverview = 150
 )
 
 type searchInput struct {
