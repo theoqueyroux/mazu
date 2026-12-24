@@ -80,9 +80,6 @@ func (s *server) list(
 	if restoring != nil {
 		return listing{}, failed(from.service(), "restore the quality of the title", restoring)
 	}
-	slices.SortStableFunc(offers, func(a, b offer) int {
-		return min(len(a.Rejections), 1) - min(len(b.Rejections), 1)
-	})
 	found := listing{title: opened, offers: offers, at: time.Now()}
 	s.listings.Store(wanted, found)
 	return found, nil

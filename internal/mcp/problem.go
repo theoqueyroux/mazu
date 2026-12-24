@@ -10,9 +10,6 @@ import (
 	"github.com/theoqueyroux/mazu/internal/stack"
 )
 
-// eitherLibrary stands for the service in an error that can come from both.
-const eitherLibrary = "Radarr or Sonarr"
-
 const checkServer = "run `mazu status` on the server to see what is wrong"
 
 // problem is an error that may be shown: this package wrote all of it. Other errors can hold
@@ -30,15 +27,9 @@ func failed(service, action string, err error) error {
 		return problem(fmt.Sprintf("%s did not %s in time; try again", service, action))
 	}
 	if status, ok := errors.AsType[*api.StatusError](err); ok {
-		return problem(fmt.Sprintf("%s could not %s, it answered %d %s; its log%s says why",
-			service, action, status.Code, http.StatusText(status.Code), address(service)))
+		return problem(fmt.Sprintf("%s could not %s, it answered %d %s; its log at "+
+			"http://127.0.0.1:%d on the server says why", service, action, status.Code,
+			http.StatusText(status.Code), stack.ByName(service).Port))
 	}
 	return problem(fmt.Sprintf("%s could not %s; %s", service, action, checkServer))
-}
-
-func address(service string) string {
-	if service == eitherLibrary {
-		return ""
-	}
-	return fmt.Sprintf(" at http://127.0.0.1:%d on the server", stack.ByName(service).Port)
 }

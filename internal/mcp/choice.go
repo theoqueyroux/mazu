@@ -350,5 +350,3 @@ func (p proposal) pickOffers(wanted quality, audio string) ([]offer, error) {
 	}
 	return nil, problem(text + "\nAsk the user, then call download again.")
 }
-
-// qualityNames has all that the user can ask for, with first at the top.

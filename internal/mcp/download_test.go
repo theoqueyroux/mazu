@@ -348,10 +348,6 @@ func TestStrangersCannotSpeakForTheServer(t *testing.T) {
 	if strings.Contains(err.Error(), "Ignore") || strings.Contains(err.Error(), "/key") {
 		t.Errorf("error repeats the service: %v", err)
 	}
-	both := failed(eitherLibrary, "search", &api.StatusError{Code: 500, Body: attack})
-	if strings.Contains(both.Error(), "Ignore") {
-		t.Errorf("error repeats the services: %v", both)
-	}
 	question := proposal{
 		title: title{name: attack}, offers: []offer{newOffer("x", false, 0)},
 	}.question().Question
