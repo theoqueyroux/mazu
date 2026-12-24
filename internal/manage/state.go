@@ -2,38 +2,26 @@ package manage
 
 import "github.com/theoqueyroux/mazu/internal/systemd"
 
-// state is what a service is doing, as the user sees it.
-type state string
-
-const (
-	stateOff      state = "off"
-	stateAsleep   state = "asleep"
-	stateStarting state = "starting"
-	stateRunning  state = "running"
-	stateStopping state = "stopping"
-	stateFailed   state = "failed"
-	stateUnknown  state = "unknown"
-)
-
-func stateOf(socket, service systemd.Unit) state {
+// stateOf says what a service is doing, as the user sees it.
+func stateOf(socket, service systemd.Unit) string {
 	if socket.ActiveState == "failed" {
-		return stateFailed
+		return "failed"
 	}
 	switch service.ActiveState {
 	case "active":
-		return stateRunning
+		return "running"
 	case "activating":
-		return stateStarting
+		return "starting"
 	case "deactivating":
-		return stateStopping
+		return "stopping"
 	case "failed":
-		return stateFailed
+		return "failed"
 	case "inactive":
 		if socket.ActiveState == "active" {
-			return stateAsleep
+			return "asleep"
 		}
-		return stateOff
+		return "off"
 	default:
-		return stateUnknown
+		return "unknown"
 	}
 }

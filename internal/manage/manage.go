@@ -236,7 +236,7 @@ func look(ctx context.Context, configuration config.Config) (seen overview, err 
 	seen.services = make([]mcp.Service, len(stack.Services))
 	for i, s := range stack.Services {
 		seen.services[i] = mcp.Service{
-			Name: s.Name, State: string(stateOf(units[2*i], units[2*i+1])),
+			Name: s.Name, State: stateOf(units[2*i], units[2*i+1]),
 			Addresses: addresses(configuration, s, seen.tailnet),
 		}
 	}
