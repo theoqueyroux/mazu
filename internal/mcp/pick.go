@@ -164,7 +164,7 @@ func (p pick) questions() []question {
 		rows[0].value = joinEpisodes(append(slices.Clone(p.seasons), p.more...))
 	}
 	rows = append(rows,
-		row{"quality", servarr.ResolutionName(p.shown.Resolution)},
+		row{"quality", p.shown.Quality()},
 		row{"audio", p.shown.Audio}, row{"subtitles", cmp.Or(p.usualSubtitles, p.shown.Subtitles)})
 	if len(p.titles) > 1 {
 		which := question{
@@ -211,14 +211,15 @@ func (s *server) askWhich(ctx context.Context, p pick) (downloadOutput, error) {
 	if err != nil {
 		return downloadOutput{}, err
 	}
-	own := 0
+	var own servarr.Choice
 	if len(p.titles) == 1 {
-		own = p.titles[0].resolution
+		own = p.titles[0].kept
 	}
 	p.shown = servarr.Choice{
-		Resolution: cmp.Or(p.said.Resolution, own, servarr.DefaultResolution),
+		Resolution: cmp.Or(p.said.Resolution, own.Resolution, servarr.DefaultResolution),
 		Audio:      cmp.Or(p.said.Audio, last.Audio, anyAudio),
 		Subtitles:  cmp.Or(p.said.Subtitles, namedSubtitles(last.Subtitles), usualSubtitles),
+		Source:     cmp.Or(p.said.Source, own.Source),
 	}
 	if p.shown.Subtitles == usualSubtitles {
 		p.usualSubtitles = s.usualLanguages(ctx, p.titles[0].Kind, 0)
@@ -254,6 +255,7 @@ func (s *server) picked(ctx context.Context, in downloadInput, p pick) (download
 		Quality:   cmp.Or(in.Confirm.Quality, servarr.ResolutionName(p.shown.Resolution)),
 		Audio:     cmp.Or(in.Confirm.Audio, p.shown.Audio),
 		Subtitles: cmp.Or(in.Confirm.Subtitles, p.shown.Subtitles),
+		Source:    cmp.Or(in.Confirm.Source, p.shown.Source),
 	}.said()
 	if err != nil {
 		return downloadOutput{}, err

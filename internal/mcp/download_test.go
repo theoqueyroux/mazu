@@ -319,3 +319,42 @@ func TestStrangersCannotSpeakForTheServer(t *testing.T) {
 		t.Errorf("the title leaves its line: %s", question)
 	}
 }
+
+// A series in the library keeps to no Blu-ray until the user allows it again, and no other title
+// does. If there is nothing else, nothing may start.
+func TestNoBlurayIsNeverReplacedByOne(t *testing.T) {
+	add := func(guid, source string, rejected bool) offer {
+		o := newOffer(guid, rejected, 1)
+		o.Quality.Source = source
+		return o
+	}
+	disc, remux := add("disc", "bluray", false), add("remux", "blurayRaw", true)
+	web, slow := add("web", "web", false), add("slow", "webRip", true)
+	tests := []struct {
+		name   string
+		offers []offer
+		want   string // Nothing when it has to refuse.
+	}{
+		{"both", []offer{disc, web}, "web"},
+		{"only discs", []offer{disc, remux}, ""},
+		{"only with a drawback that the user did not see", []offer{disc, slow}, ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			p, err := proposal{listed: test.offers, offers: test.offers}.from(servarr.NoBluray)
+			if refused := err != nil; refused != (test.want == "") {
+				t.Fatalf("got error %v, want %q", err, test.want)
+			}
+			if err != nil {
+				return
+			}
+			chosen, _, err := p.pick(choice{})
+			if err != nil || len(chosen) != 1 || chosen[0].GUID != test.want {
+				t.Errorf("got %v and error %v, want %s", chosen, err, test.want)
+			}
+			if took := p.taken(choice{}); took.Source != servarr.NoBluray {
+				t.Errorf("the title would not keep it: %+v", took)
+			}
+		})
+	}
+}

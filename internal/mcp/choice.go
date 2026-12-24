@@ -42,7 +42,7 @@ func (p proposal) question() question {
 	if len(p.more) > 0 {
 		about += ", " + part(p.wanted.season, nil)
 	}
-	rows = append(rows, row{"quality", first.Quality + "  " + about},
+	rows = append(rows, row{"quality", p.sourced(first.Quality) + "  " + about},
 		row{"audio", first.Audio}, row{"subtitles", p.shownSubtitles(first.Subtitles)})
 	if seeders < fewSeeders {
 		rows = append(rows, row{"seeders", fmt.Sprintf(
@@ -58,6 +58,14 @@ func (p proposal) question() question {
 		Question: card(heading(p.title.name, p.title.year), rows, askDownload), Header: "Download",
 		Options: yesOrNo("start the download"),
 	}
+}
+
+// sourced adds to a quality where its releases must not come from.
+func (p proposal) sourced(name string) string {
+	if p.first.Source == servarr.NoBluray {
+		return name + ", no Blu-ray"
+	}
+	return name
 }
 
 const askDownload = "Download? To change something, type it."
@@ -137,6 +145,14 @@ func (in downloadInput) said() (servarr.Choice, error) {
 		}
 		said.Resolution = resolution
 	}
+	if in.Source != "" {
+		source, ok := servarr.ParseSource(in.Source)
+		if !ok {
+			return said, problem("source can be \"" + servarr.NoBluray + "\" or " +
+				servarr.AnySource + "; leave it out if the user did not mention it")
+		}
+		said.Source = source
+	}
 	if in.Subtitles != "" && said.Subtitles == "" {
 		return said, unknownSubtitles(usualSubtitles + ", or ")
 	}
@@ -156,6 +172,7 @@ func (p proposal) taken(answer choice) servarr.Choice {
 	return servarr.Choice{
 		Resolution: p.named(answer.Quality, "").resolution,
 		Audio:      answer.Audio, Subtitles: answer.Subtitles,
+		Source: p.first.Source,
 	}
 }
 
@@ -247,6 +264,7 @@ func (p proposal) qualities(audio string) []quality {
 
 func (p proposal) label(name string, offers []offer) string {
 	size, seeders := total(offers)
+	name = p.sourced(name)
 	if count := countEpisodes(offers); p.wanted.kind == series && count == 1 {
 		name += ", 1 episode"
 	} else if p.wanted.kind == series {

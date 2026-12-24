@@ -36,7 +36,7 @@ type match struct {
 	Title    servarr.Untrusted `json:"untrusted_title"`
 	Overview servarr.Untrusted `json:"untrusted_overview,omitempty"`
 
-	resolution int // What a series in the library keeps to.
+	kept servarr.Choice // The quality of a series in the library.
 }
 
 // presence is what the library has of a title.

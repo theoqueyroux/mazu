@@ -99,8 +99,8 @@ func (s *server) changeFollowing(
 		out.Next = "Tell the user that no new episodes will come. What is there stays."
 		return out, nil
 	}
-	if kept, err := s.Sonarr.Resolution(ctx, show.ID); err == nil && kept > 0 {
-		out.Quality = servarr.ResolutionName(kept)
+	if kept, err := s.Sonarr.Quality(ctx, show.ID); err == nil && kept.Resolution > 0 {
+		out.Quality = kept.Quality()
 	}
 	if !show.NextAiring.IsZero() {
 		out.Airs = show.NextAiring.Local().Format(time.DateOnly)
@@ -136,7 +136,12 @@ func (s *server) startFollowing(
 	if err != nil {
 		return show, err
 	}
-	if err := s.Sonarr.SetResolution(ctx, show.ID, resolution); err != nil {
+	kept, err := s.Sonarr.Quality(ctx, show.ID)
+	if err != nil {
+		return show, err
+	}
+	kept.Resolution = resolution // What the user said about Blu-ray stays.
+	if err := s.Sonarr.SetQuality(ctx, show.ID, kept); err != nil {
 		return show, err
 	}
 	if show.Followed() {

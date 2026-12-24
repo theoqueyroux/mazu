@@ -25,7 +25,8 @@ const instructions = `Finds films and series and downloads them to the user's me
 To download, call download at once with what the user said: the title and, if you know them, the
 year and the seasons. It finds the title itself, so do not call search first; search is for what the
 user has or for an id that follow takes. Leave out what they did not say about quality, audio and
-subtitles. Several seasons are one call, with all of them in seasons.
+subtitles. Several seasons are one call, with all of them in seasons. If they want no Blu-ray, say
+so in source; otherwise do not mention it.
 Before it starts, download answers with one short question that is ready to show, even if the user
 said everything. Ask exactly that, once, with your own question tool, then call download again with
 the answer. Ask nothing before or after it, and never choose or confirm for the user.

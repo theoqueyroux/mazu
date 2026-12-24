@@ -80,9 +80,9 @@ type catalog interface {
 
 	// AcceptAnyQuality lets a search rate all of them, until restore is called.
 	AcceptAnyQuality(ctx context.Context, titleID int) (restore func() error, err error)
-	// Resolution is the quality that a title keeps to, or zero if mazu did not set it.
-	Resolution(ctx context.Context, titleID int) (int, error)
-	SetResolution(ctx context.Context, titleID, resolution int) error
+	// Quality is what a title keeps to, or nothing if mazu did not set it.
+	Quality(ctx context.Context, titleID int) (servarr.Choice, error)
+	SetQuality(ctx context.Context, titleID int, wanted servarr.Choice) error
 	// Forget takes a title out of the library and deletes no file.
 	Forget(ctx context.Context, titleID int) error
 	// Tag returns the tag that starts with prefix, or nothing.
@@ -249,7 +249,7 @@ func (s shows) addPresence(ctx context.Context, seriesID int, to *match) error {
 		return err
 	}
 	to.Library, to.Followed = isAdded, show.Followed()
-	if to.resolution, err = s.Resolution(ctx, seriesID); err != nil {
+	if to.kept, err = s.Quality(ctx, seriesID); err != nil {
 		return err
 	}
 	for _, known := range show.Seasons {

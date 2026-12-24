@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/theoqueyroux/mazu/internal/api"
 )
@@ -40,7 +41,15 @@ type Language struct{ Name string }
 type Quality struct {
 	Name       string
 	Resolution int // Zero when it is unknown.
+	Source     string
 }
+
+// IsBluray reports whether it was copied from a disc, whole or not.
+func (q Quality) IsBluray() bool { return isBluray(q.Source) }
+
+// isBluray knows "bluray" of both apps and "blurayRaw" of Sonarr. Radarr marks whole copies with a
+// modifier instead.
+func isBluray(source string) bool { return strings.HasPrefix(source, "bluray") }
 
 // UnmarshalJSON takes it out of the nested objects.
 func (q *Quality) UnmarshalJSON(text []byte) error {

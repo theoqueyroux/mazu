@@ -16,6 +16,7 @@ import (
 type Order struct {
 	Text                      string
 	Quality, Audio, Subtitles string
+	Source                    string
 	Season                    *int
 	Episodes                  []int
 }
@@ -60,6 +61,7 @@ func (s *server) settleOrder(
 ) (proposal, choice, error) {
 	said, err := downloadInput{
 		Quality: order.Quality, Audio: order.Audio, Subtitles: order.Subtitles,
+		Source: order.Source,
 	}.said()
 	if err != nil {
 		return proposal{}, choice{}, err

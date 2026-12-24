@@ -21,6 +21,12 @@ const (
 	profileSuffix = " (mazu)"
 	// choiceProfile is only for searches whose result the user chooses from.
 	choiceProfile = "mazu: any quality"
+
+	// AnySource and NoBluray are what the user can say about where a release comes from. Copies
+	// of discs often are the largest ones.
+	AnySource = "Any"
+	NoBluray  = "No Blu-ray"
+	noBluray  = ", no Blu-ray" // In the names of qualities and profiles.
 )
 
 // resolutions has one profile each. The best one wanted names it; lower ones are taken when that
@@ -31,6 +37,15 @@ var resolutions = []int{minResolution, DefaultResolution, maxResolution}
 type Choice struct {
 	Resolution       int
 	Audio, Subtitles string
+	Source           string `json:"-"` // Never saved: the next title must not inherit it.
+}
+
+// Quality names the resolution, and the source if not every one will do.
+func (c Choice) Quality() string {
+	if c.Source == NoBluray {
+		return ResolutionName(c.Resolution) + noBluray
+	}
+	return ResolutionName(c.Resolution)
 }
 
 // maxGigabytes stops absurd sizes, not a choice: a 4K film that is no copy of a disc is rarely
@@ -61,6 +76,18 @@ func ParseResolution(text string) (int, bool) {
 		return 2160, true
 	default:
 		return 0, false
+	}
+}
+
+// ParseSource reads AnySource or NoBluray, however Blu-ray is spelled.
+func ParseSource(text string) (string, bool) {
+	switch strings.NewReplacer(" ", "", "-", "").Replace(strings.ToLower(text)) {
+	case "any":
+		return AnySource, true
+	case "nobluray", "withoutbluray":
+		return NoBluray, true
+	default:
+		return "", false
 	}
 }
 
@@ -107,46 +134,51 @@ func (s *Sonarr) AddProfiles(ctx context.Context, overwrite bool) error {
 
 // NewTitleProfile returns the profile for a title that the user has not chosen a quality for.
 func (l *library) NewTitleProfile(ctx context.Context) (int, error) {
-	return l.profileFor(ctx, DefaultResolution)
+	return l.profileFor(ctx, Choice{Resolution: DefaultResolution})
 }
 
-// profileFor returns the ID of the profile for a resolution, and creates it if it is missing.
-func (l *library) profileFor(ctx context.Context, resolution int) (int, error) {
-	name := ResolutionName(resolution) + profileSuffix
+// profileFor returns the ID of the profile for a quality, and creates it if it is missing.
+func (l *library) profileFor(ctx context.Context, wanted Choice) (int, error) {
+	name := wanted.Quality() + profileSuffix
 	profile, err := l.findProfile(ctx, name)
 	if err == nil && profile == nil {
-		profile, err = l.saveProfile(ctx, nil, name, resolution)
+		profile, err = l.saveProfile(ctx, nil, name, wanted)
 	}
 	return profile.id(), err
 }
 
-// SetResolution makes the app keep to a resolution for a title. That starts no download. It
-// ignores one that has no profile, such as that of an old recording.
-func (l *library) SetResolution(ctx context.Context, titleID, resolution int) error {
-	if !slices.Contains(resolutions, resolution) {
+// SetQuality makes the app keep to a resolution and source for a title. That starts no download.
+// It ignores a resolution that has no profile, such as that of an old recording.
+func (l *library) SetQuality(ctx context.Context, titleID int, wanted Choice) error {
+	if !slices.Contains(resolutions, wanted.Resolution) {
 		return nil
 	}
-	id, err := l.profileFor(ctx, resolution)
+	id, err := l.profileFor(ctx, wanted)
 	if err != nil {
 		return err
 	}
 	return l.setProfile(ctx, []int{titleID}, id)
 }
 
-// Resolution returns the one that a title keeps to, or zero if its profile is not one of mazu's.
-func (l *library) Resolution(ctx context.Context, titleID int) (int, error) {
+// Quality returns the resolution and source that a title keeps to, or nothing if its profile is not
+// one of mazu's.
+func (l *library) Quality(ctx context.Context, titleID int) (kept Choice, err error) {
 	id, err := l.titleProfile(ctx, titleID)
 	if err != nil {
-		return 0, err
+		return kept, err
 	}
 	profiles, err := l.profiles(ctx)
 	for _, profile := range profiles {
 		if name, ours := strings.CutSuffix(profile.name(), profileSuffix); ours && profile.id() == id {
-			resolution, _ := ParseResolution(name)
-			return resolution, nil
+			name, without := strings.CutSuffix(name, noBluray)
+			if without {
+				kept.Source = NoBluray
+			}
+			kept.Resolution, _ = ParseResolution(name)
+			return kept, nil
 		}
 	}
-	return 0, err
+	return kept, err
 }
 
 func (l *library) setProfile(ctx context.Context, titles []int, id int) error {
@@ -238,7 +270,7 @@ func (l *library) saveProfiles(ctx context.Context, overwrite bool) error {
 		if err != nil || current != nil && !overwrite {
 			return err
 		}
-		_, err = l.saveProfile(ctx, current, name, resolution)
+		_, err = l.saveProfile(ctx, current, name, Choice{Resolution: resolution})
 		return err
 	}
 	for _, resolution := range resolutions {
@@ -251,7 +283,7 @@ func (l *library) saveProfiles(ctx context.Context, overwrite bool) error {
 
 // saveProfile creates a profile if current is nil.
 func (l *library) saveProfile(
-	ctx context.Context, current qualityProfile, name string, resolution int,
+	ctx context.Context, current qualityProfile, name string, wanted Choice,
 ) (saved qualityProfile, err error) {
 	method, path := http.MethodPut, "/qualityprofile/"+strconv.Itoa(current.id())
 	if current == nil {
@@ -261,13 +293,13 @@ func (l *library) saveProfile(
 		}
 	}
 	current["name"] = name
-	current.allow(resolution)
+	current.allow(wanted)
 	err = l.api.Do(ctx, method, path, current, &saved)
 	return saved, err
 }
 
 // allow lists run from the worst quality to the best, so the last one allowed is the goal.
-func (q qualityProfile) allow(resolution int) {
+func (q qualityProfile) allow(choice Choice) {
 	entries, _ := q["items"].([]any)
 	for _, candidate := range entries {
 		entry, _ := candidate.(map[string]any)
@@ -279,7 +311,9 @@ func (q qualityProfile) allow(resolution int) {
 		for _, child := range qualities {
 			item, _ := child.(map[string]any)
 			quality, _ := item["quality"].(map[string]any)
-			allowed := wanted(quality, resolution)
+			source, _ := quality["source"].(string)
+			allowed := wanted(quality, choice.Resolution) &&
+				(choice.Source != NoBluray || !isBluray(source))
 			item["allowed"] = allowed
 			if !allowed {
 				continue

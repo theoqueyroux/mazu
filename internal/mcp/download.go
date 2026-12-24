@@ -31,6 +31,7 @@ type downloadInput struct {
 	Quality   string        `json:"quality,omitempty" jsonschema:"720p, 1080p or 4K, if they said it"`
 	Audio     string        `json:"audio,omitempty" jsonschema:"English name of a language, or Any"`
 	Subtitles string        `json:"subtitles,omitempty" jsonschema:"languages, or As set in Bazarr"`
+	Source    string        `json:"source,omitempty" jsonschema:"No Blu-ray, if they said it; or Any"`
 	Confirm   *confirmation `json:"confirm,omitempty" jsonschema:"only after the user answered"`
 }
 
@@ -44,6 +45,7 @@ type confirmation struct {
 	Quality   string `json:"quality,omitempty" jsonschema:"only if they asked for another"`
 	Audio     string `json:"audio,omitempty" jsonschema:"only if they asked for another"`
 	Subtitles string `json:"subtitles,omitempty" jsonschema:"all, only if they asked for others"`
+	Source    string `json:"source,omitempty" jsonschema:"No Blu-ray or Any, only if they asked"`
 }
 
 type downloadState string
@@ -81,6 +83,8 @@ type proposal struct {
 	offers []offer        // Any of them may be downloaded; best first.
 	said   servarr.Choice // By the user, with the request.
 	first  servarr.Choice // To offer first: said, or taken last; the title has its quality.
+	listed []offer        // All that the indexers have, for another source.
+	there  map[int]string // Episodes that no release may bring, with the reason.
 	beyond bool           // The offers are outside the limits, because nothing is within them.
 
 	usualSubtitles string // What "As set in Bazarr" means for the title now, if known.
@@ -128,7 +132,8 @@ func (s *server) download(ctx context.Context, in downloadInput) (downloadOutput
 	// They may have changed their mind since.
 	changed := said.Resolution != 0 && said.Resolution != took.Resolution ||
 		said.Audio != "" && said.Audio != took.Audio ||
-		said.Subtitles != "" && said.Subtitles != took.Subtitles
+		said.Subtitles != "" && said.Subtitles != took.Subtitles ||
+		said.Source != "" && said.Source != took.Source
 	if ok && !changed {
 		return s.downloadChosen(ctx, in, wanted, took, true)
 	}
@@ -185,6 +190,15 @@ func (s *server) downloadConfirmed(
 		s.withdraw(ctx, proposed)
 		return proposed.output(declined, noDownload), nil
 	}
+	if confirm.Source != "" {
+		said, err := downloadInput{Source: confirm.Source}.said()
+		if err != nil {
+			return downloadOutput{}, err
+		}
+		if proposed, err = proposed.from(said.Source); err != nil {
+			return downloadOutput{}, err
+		}
+	}
 	return s.start(ctx, proposed, choice{confirm.Quality, confirm.Audio, confirm.Subtitles})
 }
 
@@ -230,12 +244,13 @@ func (s *server) propose(
 		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, failed(from.service(), "check what the library has", err)
 	}
-	own, err := from.Resolution(ctx, found.title.id)
+	own, err := from.Quality(ctx, found.title.id)
 	if err != nil {
 		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, failed(from.service(), "look up the quality of the title", err)
 	}
-	offers, beyond, err := choose(found.offers, taken)
+	source := cmp.Or(said.Source, own.Source)
+	offers, beyond, err := chooseFrom(source, found.offers, taken)
 	if err != nil {
 		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, err
@@ -244,14 +259,51 @@ func (s *server) propose(
 	proposed := proposal{
 		id: rand.Text(), asked: in.String(), wanted: wanted, more: in.others(wanted.season),
 		title: found.title, offers: offers,
-		beyond: beyond, said: said, first: servarr.Choice{
-			Resolution: cmp.Or(said.Resolution, own), // Never that of another title.
+		listed: found.offers, there: taken, beyond: beyond, said: said, first: servarr.Choice{
+			Resolution: cmp.Or(said.Resolution, own.Resolution), // Never that of another title.
 			Audio:      cmp.Or(said.Audio, last.Audio),
 			Subtitles:  cmp.Or(said.Subtitles, namedSubtitles(last.Subtitles)),
+			Source:     source,
 		},
 	}
 	s.proposals.Store(proposed.id, proposed)
 	return proposed, nil
+}
+
+// chooseFrom is choose without Blu-ray, if the user wants none. It never offers one instead.
+func chooseFrom(
+	source string, offers []offer, taken map[int]string,
+) (chosen []offer, beyond bool, err error) {
+	if source != servarr.NoBluray {
+		return choose(offers, taken)
+	}
+	others := slices.DeleteFunc(slices.Clone(offers), func(o offer) bool {
+		return o.Quality.IsBluray()
+	})
+	if chosen, beyond, err = choose(others, taken); err == nil {
+		return chosen, beyond, nil
+	}
+	if _, _, err := choose(offers, taken); err != nil {
+		return nil, false, err
+	}
+	return nil, false, problem("only Blu-ray releases of this can be downloaded now, and the user " +
+		"wants none, so nothing was started. The source Any, or --no-bluray=false for mazu get, " +
+		"allows them again")
+}
+
+// from is the same proposal after the user typed another source as the answer.
+func (p proposal) from(source string) (proposal, error) {
+	offers, beyond, err := chooseFrom(source, p.listed, p.there)
+	if err != nil {
+		return p, err
+	}
+	if beyond && !p.beyond {
+		return p, problem("what there is from that source has a drawback that the user does not " +
+			"know, so nothing was started; call download without confirm and with this source, for " +
+			"a new question")
+	}
+	p.offers, p.beyond, p.first.Source = offers, beyond, source
+	return p, nil
 }
 
 // choose returns what Radarr or Sonarr would accept themselves or, if there is nothing, what else
@@ -438,7 +490,7 @@ func (s *server) start(
 	if len(problems) == 0 {
 		s.SaveChoice(took) // Without it, the next question only starts elsewhere.
 	}
-	if err := s.keepQuality(ctx, from, agreed, took.Resolution); err != nil {
+	if err := s.keepQuality(ctx, from, agreed, took); err != nil {
 		problems = append(problems, "the download runs, but the quality was not saved for later "+
 			"episodes: "+err.Error())
 	}
@@ -465,14 +517,14 @@ func (s *server) start(
 
 // keepQuality makes the title keep to what the user chose, for the episodes that air later.
 func (s *server) keepQuality(
-	ctx context.Context, from catalog, agreed proposal, resolution int,
+	ctx context.Context, from catalog, agreed proposal, took servarr.Choice,
 ) error {
 	unlock, err := s.lock(ctx, "title", agreed.wanted)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if err := from.SetResolution(ctx, agreed.title.id, resolution); err != nil {
+	if err := from.SetQuality(ctx, agreed.title.id, took); err != nil {
 		return failed(from.service(), "save the quality of the title", err)
 	}
 	return nil

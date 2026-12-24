@@ -14,6 +14,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/api"
 	"github.com/theoqueyroux/mazu/internal/manage"
 	"github.com/theoqueyroux/mazu/internal/mcp"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 	"github.com/theoqueyroux/mazu/internal/solver"
 )
 
@@ -32,8 +33,8 @@ const usage = `Usage: mazu <command>
   down       stop every service and stop listening
   status     show each service, its state and its address
   get        download a film or series: get "His Girl Friday" [--quality 1080p]
-             [--audio <language>] [--subtitles <languages>], and for a series
-             [--season 1] [--episodes 1,2]. Asks before it starts.
+             [--no-bluray] [--audio <language>] [--subtitles <languages>], and for a
+             series [--season 1] [--episodes 1,2]. Asks before it starts.
   indexer    manage where to look for releases:
              search <text>, add <name>, list, test <name>, remove <name>
   mcp        let an AI assistant search and download, over standard input and output
@@ -113,6 +114,14 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 	var order mcp.Order
 	flags := flag.NewFlagSet("get", flag.ContinueOnError)
 	flags.StringVar(&order.Quality, "quality", "", "720p, 1080p or 4K")
+	flags.BoolFunc("no-bluray", "take no copy of a Blu-ray disc", func(text string) error {
+		no, err := strconv.ParseBool(text)
+		order.Source = servarr.AnySource
+		if no {
+			order.Source = servarr.NoBluray
+		}
+		return err
+	})
 	flags.StringVar(&order.Audio, "audio", "", "English name of a language, or Any")
 	flags.StringVar(&order.Subtitles, "subtitles", "",
 		"such as \"English, French\", or \"As set in Bazarr\"")

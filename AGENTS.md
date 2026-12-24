@@ -144,6 +144,8 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Each conversation has a process of its own: share through `Lock` and `Claim`, not a mutex.
 - Quality belongs to one title: each request asks once, a series keeps the answer for new episodes,
   and no setting covers all titles. Built-in size limits stop absurd releases without a question.
+- No Blu-ray, remuxes included, only if the user says so, and never a question about it. The title
+  keeps it; if nothing else exists, say so and start nothing.
 - Subtitles belong to one title too, in one or several languages. Bazarr follows one tag per title,
   so each set of languages has a tag and a profile. Adding a language keeps the others.
 - New indexers need the user's yes. Accounts and passwords never pass through it.
