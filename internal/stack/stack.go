@@ -54,7 +54,7 @@ var Services = []Service{
 	},
 	{
 		Name: "bazarr", Port: 6767, NeedsMedia: true,
-		Needs: []string{"radarr", "sonarr"},
+		Needs: []string{"radarr", "sonarr"}, Meanwhile: []string{"radarr", "sonarr"},
 	},
 	{Name: "jellyfin", Port: 8096, NeedsMedia: true},
 	{Name: "flaresolverr", Client: "prowlarr"},

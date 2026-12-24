@@ -106,7 +106,8 @@ services:
       PYTHONDONTWRITEBYTECODE: ""
       PYTHONPYCACHEPREFIX: /config/pycache
     # Every start waits 5 s before it looks for an old Plex login to convert, with Plex or without.
-    # Python loads sitecustomize by itself: this one skips that wait, and no other.
+    # Python loads sitecustomize by itself: this one skips that wait. It also shortens the one
+    # before Bazarr tries again to reach Sonarr or Radarr, which start next to it and may be later.
     entrypoint:
       - /usr/bin/catatonit
       - --
@@ -117,12 +118,14 @@ services:
         cat > /tmp/python/sitecustomize.py <<'EOF'
         import sys, time
         sleep = time.sleep
-        def skip_once(seconds):
-            if sys._getframe(1).f_code.co_name == "migrate_apikey_to_oauth":
-                time.sleep = sleep
-            else:
-                sleep(seconds)
-        time.sleep = skip_once
+        def shorter(seconds):
+            caller = sys._getframe(1).f_code
+            if seconds == 5 and caller.co_name == "migrate_apikey_to_oauth":
+                return
+            if seconds == 5 and caller.co_filename.endswith("/signalr_client.py"):
+                seconds = 0.5
+            sleep(seconds)
+        time.sleep = shorter
         EOF
         export PYTHONPATH=/tmp/python
         exec /entrypoint.sh
