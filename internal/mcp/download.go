@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -490,7 +491,10 @@ func grabAll(
 		if err == nil {
 			err = from.grab(ctx, wanted, o)
 		}
-		if err != nil {
+		if errors.Is(err, servarr.ErrNotListed) {
+			problems = append(problems, "the download started, but "+from.service()+
+				" may take a minute to list it")
+		} else if err != nil {
 			problems = append(problems, failed(from.service(), "start the download", err).Error())
 			continue
 		}

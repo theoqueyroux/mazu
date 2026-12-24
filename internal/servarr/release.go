@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -50,9 +51,12 @@ func (q *Quality) UnmarshalJSON(text []byte) error {
 	return err
 }
 
+// ErrNotListed means that a download started, but may not be in the queue yet.
+var ErrNotListed = errors.New("the download started, but the queue could not be refreshed")
+
 // grab downloads a release. The app forgets the releases it listed when it stops and
 // after half an hour, so the search runs again when it does not know this one. The queue,
-// and so Activity, holds the download when grab returns.
+// and so Activity, holds the download when grab returns without ErrNotListed.
 func (l *library) grab(
 	ctx context.Context, titleID int, release Release, search func() ([]Release, error),
 ) error {
@@ -74,7 +78,10 @@ func (l *library) grab(
 	if err != nil {
 		return err
 	}
-	return l.runToEnd(ctx, refreshDownloads, nil)
+	if err := l.runToEnd(ctx, refreshDownloads, nil); err != nil {
+		return fmt.Errorf("%w: %w", ErrNotListed, err)
+	}
+	return nil
 }
 
 // same reports whether other is still what the user agreed to.
