@@ -80,5 +80,6 @@ func (l *library) grab(
 // same reports whether other is still what the user agreed to.
 func (r Release) same(other Release) bool {
 	return r.GUID == other.GUID && r.IndexerID == other.IndexerID && r.Title == other.Title &&
-		r.Size == other.Size && slices.Equal(r.Episodes, other.Episodes)
+		r.Size == other.Size && r.MovieID == other.MovieID && r.SeriesID == other.SeriesID &&
+		r.SeasonNumber == other.SeasonNumber && slices.Equal(r.Episodes, other.Episodes)
 }
