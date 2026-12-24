@@ -65,7 +65,7 @@ func findMount(id string) (mount, error) {
 	lines := bufio.NewScanner(file)
 	for lines.Scan() {
 		before, after, _ := strings.Cut(lines.Text(), " - ")
-		place, origin := strings.Fields(before), strings.Fields(after)
+		place, origin := columns(before), columns(after)
 		if len(place) > 4 && len(origin) > 1 && place[0] == id {
 			return mount{
 				root: unescape.Replace(place[3]), point: unescape.Replace(place[4]),

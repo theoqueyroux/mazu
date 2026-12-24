@@ -42,6 +42,11 @@ func contains(directory, path string) bool {
 	return directory == "/" || path == directory || strings.HasPrefix(path, directory+"/")
 }
 
+// columns splits a line of a mount table. Any other kind of space is part of a path.
+func columns(line string) []string {
+	return strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
+}
+
 // mountPoints reads the given column of a mount table.
 func mountPoints(table string, column int) ([]string, error) {
 	file, err := os.Open(table)
@@ -52,7 +57,7 @@ func mountPoints(table string, column int) ([]string, error) {
 	var points []string
 	lines := bufio.NewScanner(file)
 	for lines.Scan() {
-		fields := strings.Fields(lines.Text())
+		fields := columns(lines.Text())
 		if len(fields) > column && !strings.HasPrefix(fields[0], "#") {
 			points = append(points, unescape.Replace(fields[column]))
 		}
