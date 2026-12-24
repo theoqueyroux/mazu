@@ -108,3 +108,27 @@ func TestAnIncompleteBackupIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestADamagedBackupDeletesNothing(t *testing.T) {
+	data, programs := t.TempDir(), t.TempDir()
+	m := &Manager{out: io.Discard, paths: paths{data: data}}
+	backup := filepath.Join(m.paths.backups(), "sonarr", "20260101T000000Z")
+	if err := files.Write(filepath.Join(backup, configArchive), []byte("cut"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	called := filepath.Join(programs, "called")
+	script := fmt.Sprintf("#!/bin/sh\n: >'%s'\nexit 1\n", called)
+	if err := os.WriteFile(filepath.Join(programs, "docker"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", programs+":"+os.Getenv("PATH"))
+	if err := m.restore(t.Context(), pending{Service: "sonarr", Backup: backup}); err == nil {
+		t.Error("restored a damaged backup")
+	}
+	if _, err := os.Stat(called); err == nil {
+		t.Error("changed containers before it read the backup")
+	}
+	if left, err := m.loadPending(); left != nil || err != nil {
+		t.Errorf("marked the configuration as incomplete: %v, %v", left, err)
+	}
+}

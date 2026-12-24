@@ -125,16 +125,16 @@ func archiveConfig(ctx context.Context, service stack.Service, path string) erro
 		return err
 	}
 	if err := checkComplete(archive); err != nil {
-		return err
+		return fmt.Errorf("copy from Docker: %w; to see why, run:\n"+
+			"  journalctl --user --unit docker.service", err)
 	}
 	return archive.Sync()
 }
 
 // checkComplete reads every entry and looks for the two empty blocks at the end, since Docker
-// cannot report an error once it has begun to send an archive.
+// cannot report an error once it has begun to send an archive. It leaves archive at its start.
 func checkComplete(archive *os.File) error {
-	incomplete := errors.New("the archive from Docker is incomplete; to see why, run:\n" +
-		"  journalctl --user --unit docker.service")
+	incomplete := errors.New("the archive is incomplete")
 	end := make([]byte, 1024)
 	if _, err := archive.Seek(-int64(len(end)), io.SeekEnd); err != nil {
 		return errors.Join(incomplete, err)
@@ -152,7 +152,8 @@ func checkComplete(archive *os.File) error {
 	for {
 		_, err := entries.Next()
 		if errors.Is(err, io.EOF) {
-			return nil
+			_, err := archive.Seek(0, io.SeekStart)
+			return err
 		}
 		if err != nil {
 			return errors.Join(incomplete, err)
@@ -195,12 +196,15 @@ func (m *Manager) restore(ctx context.Context, update pending) error {
 		}
 		return m.clearPending()
 	}
-	// Opened before anything is deleted, in case the backup is gone.
+	// Opened and read before anything is deleted, in case the backup is gone or damaged.
 	archive, err := os.Open(filepath.Join(update.Backup, configArchive))
 	if err != nil {
 		return err
 	}
 	defer archive.Close()
+	if err := checkComplete(archive); err != nil {
+		return fmt.Errorf("read the backup %s: %w", archive.Name(), err)
+	}
 	update.Restoring = true
 	if err := m.savePending(update); err != nil {
 		return err
