@@ -139,18 +139,17 @@ func (l *library) FreshQueue(ctx context.Context) ([]QueueItem, error) {
 // eventImported is how the history of both apps numbers a finished import.
 const eventImported = "3"
 
-// Imported returns the latest downloads that reached the library, by DownloadID.
+// Imported returns the downloads that reached the library, by DownloadID.
 func (l *library) Imported(ctx context.Context) (map[string]bool, error) {
 	query := url.Values{
-		"eventType": {eventImported}, "pageSize": {"200"},
-		"sortKey": {"date"}, "sortDirection": {"descending"},
+		"eventType": {eventImported}, "sortKey": {"date"}, "sortDirection": {"descending"},
 	}
-	var events page[struct{ DownloadID string }]
-	if err := l.api.Get(ctx, "/history?"+query.Encode(), &events); err != nil {
+	events, err := all[struct{ DownloadID string }](ctx, &l.app, "/history", query)
+	if err != nil {
 		return nil, err
 	}
-	imported := make(map[string]bool, len(events.Records))
-	for _, event := range events.Records {
+	imported := make(map[string]bool, len(events))
+	for _, event := range events {
 		imported[event.DownloadID] = true
 	}
 	return imported, nil
