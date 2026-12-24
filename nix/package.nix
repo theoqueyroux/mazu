@@ -11,7 +11,7 @@ buildGoModule {
       ../internal
     ];
   };
-  vendorHash = "sha256-c/GwMk0biLP+wvLZIEvJvolhJ0DN33mAySPwAd5p73I=";
+  vendorHash = "sha256-+6mVclIWaUEDywND3YbfK2qrAn+fkMkn8B8o/rJk5SI=";
   env.CGO_ENABLED = 0;
   ldflags = [
     "-s"

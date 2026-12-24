@@ -35,13 +35,19 @@ func (p prompt) ask(ctx context.Context, question string) (string, error) {
 	if _, err := fmt.Fprint(p.out, question); err != nil {
 		return "", err // Nobody can answer what they did not see.
 	}
+	line, err := p.wait(ctx, func() (string, error) { return p.in.ReadString('\n') })
+	return strings.TrimRight(line, "\r\n"), err
+}
+
+// wait returns the line that read gives, or an error as soon as the user interrupts it.
+func (p prompt) wait(ctx context.Context, read func() (string, error)) (string, error) {
 	type answer struct {
 		line string
 		err  error
 	}
 	answers := make(chan answer, 1)
 	go func() {
-		line, err := p.in.ReadString('\n')
+		line, err := read()
 		answers <- answer{line, err}
 	}()
 	select {
@@ -51,7 +57,7 @@ func (p prompt) ask(ctx context.Context, question string) (string, error) {
 		if given.err != nil {
 			return "", errNoInput
 		}
-		return strings.TrimRight(given.line, "\r\n"), nil
+		return given.line, nil
 	}
 }
 
@@ -89,10 +95,10 @@ func (p prompt) askSecret(ctx context.Context, question string) (secret string, 
 	if !isTerminal() {
 		return p.ask(ctx, "")
 	}
-	if err := setEcho("-echo"); err != nil {
+	if err := setTerminal("-echo"); err != nil {
 		return "", err
 	}
-	defer func() { err = errors.Join(err, setEcho("echo")) }()
+	defer func() { err = errors.Join(err, setTerminal("echo")) }()
 	secret, err = p.ask(ctx, question+": ")
 	fmt.Fprintln(p.out)
 	return secret, err
@@ -117,11 +123,11 @@ func isTerminal() bool {
 	return command.Run() == nil
 }
 
-func setEcho(mode string) error {
-	command := exec.Command("stty", mode)
+func setTerminal(modes ...string) error {
+	command := exec.Command("stty", modes...)
 	command.Stdin = os.Stdin
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("stty %s: %w", mode, err)
+		return fmt.Errorf("stty %s: %w", strings.Join(modes, " "), err)
 	}
 	return nil
 }

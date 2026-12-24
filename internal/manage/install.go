@@ -499,7 +499,7 @@ func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
 	if !isTerminal() {
 		return "", errNoMediaPath
 	}
-	return newPrompt(m.out).ask(
+	return newPrompt(m.out).askFolder(
 		ctx, "videos      folder, such as /mnt/hdd/media: ")
 }
 

@@ -5,6 +5,7 @@ go 1.27
 require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	golang.org/x/term v0.40.0
 )
 
 require (
