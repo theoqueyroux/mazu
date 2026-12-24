@@ -4,7 +4,7 @@ Give this page to an agent that can run commands on the Linux machine that will 
 such as Claude Code or Codex, and say: "Follow docs/agent-install.md to install mazu." The rest is
 written to the agent.
 
-Check the machine, ask two things, then install without asking again.
+Check the machine, ask two things, then install with one command that asks nothing.
 
 ## Rules
 
@@ -37,27 +37,29 @@ in the [README](../README.md#requirements).
 
 ## 2. Ask once
 
-Ask only this, in one short message:
+Ask only this, in one short message, and leave out what they already said. If mazu is installed
+already (`~/.local/bin/mazu` exists), ask nothing and run step 3 without `--media`:
 
 - **Folder** for downloads and videos. Propose one on the disk with the most space, and name the
   disk. mazu never moves it later. A disk mounted by hand also needs a line in `/etc/fstab`.
 - **Indexer** to add. They may answer "later".
 
 Say in the same message that you will connect mazu to their assistant and put it on their PATH. Do
-not ask about anything else: use an option of `mazu install` only if they brought it up. If other
-people have accounts on this machine, warn that one could take a sleeping service's port and get
-the password mazu sends.
+not ask about anything else, such as Tailscale, the password or whether they use an assistant. Add
+an option of `mazu install` only if they asked for what it does; what they do not want is off
+already. If other people have accounts on this machine, warn that one could take a sleeping
+service's port and get the password mazu sends.
 
 ## 3. Install
 
-Create the folder with `mkdir -p` if it is missing, then run this. It can take several minutes.
-`setsid` keeps it from waiting for answers in a terminal, so mazu generates the password:
+Run this yourself. It can take several minutes, creates the folder and generates the password:
 
 ```sh
-curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | setsid -w sh -s -- --media <path>
+curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh -s -- --media <path>
 ```
 
-In a clone of mazu, `setsid -w ./install.sh --media <path> < /dev/null` builds that clone instead.
+In a clone of mazu, `./install.sh --media <path>` builds that clone instead. If you cannot run it,
+give the user this same line with the path filled in: it asks nothing, so do not announce questions.
 
 Then connect the assistant and add the indexer:
 
@@ -85,7 +87,7 @@ user        mazu
 password    ~/.local/share/mazu/password
 
 next        open a new chat and ask for a film or series
-change      mazu install (password), --lan (TV), --tailscale (anywhere)
+change      mazu install --login (password), --lan (TV), --tailscale (anywhere)
 ```
 
 Without an indexer, `next` is to ask for one first. Add what the install left to do, if anything,
@@ -121,11 +123,11 @@ are the same file on disk.
 **A file looks suspicious. What now?** Do not open it; mazu does not scan for malware. Cancel the
 download or, if it is complete, remove it with its files in qBittorrent.
 
-**How do I change the password, or what if I forgot it?** Run `mazu install` in a terminal and
-type `new` when it asks about the login. The current one is in `~/.local/share/mazu/password`.
+**How do I change the password, or what if I forgot it?** Run `mazu install --login` in a
+terminal. The current one is in `~/.local/share/mazu/password`.
 
 **How do I update?** `mazu update` updates the services and skips those in use. To upgrade mazu
-itself, run the command from step 3 again.
+itself, run the command from step 3 again, without `--media`.
 
 **How do I uninstall?** `mazu uninstall` keeps your videos and downloads. `--all` deletes them for
 good: first ask if every video may go. The user runs it in their own terminal and confirms there.

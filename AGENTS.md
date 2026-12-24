@@ -132,6 +132,9 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 
 **Scope**
 - Never suggest or include an indexer, and add no VPN support.
+- `install --media <path>` asks nothing, so that an assistant can run it or hand it over. By hand,
+  `install` asks for the folder. Every other choice is a default or an option, and a rerun keeps it.
+  It only asks more if a folder may be on the wrong disk.
 - `install` never installs Docker and never edits a shell file; it prints the command instead.
 - Binaries come only from the release workflow, for a tag such as `v0.1.0`. Never upload one by
   hand. Keep its actions pinned by commit and its permissions minimal.

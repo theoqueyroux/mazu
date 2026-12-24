@@ -1,7 +1,6 @@
 package manage
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,8 +20,8 @@ type access struct {
 	lanAddress string
 	// tailnetProblem is why nothing can be published there now, although the user wants it.
 	tailnetProblem error
-	// requests is whether Radarr and Sonarr go there too, or nil if the user never decided.
-	requests *bool
+	// requests is whether Radarr and Sonarr go there too.
+	requests bool
 }
 
 func (a access) isPrivate() bool { return !a.usesTailnet() && a.lanAddress == "" }
@@ -47,10 +46,10 @@ func (m *Manager) planAccess(ctx context.Context, options InstallOptions) (acces
 	if err != nil && !errors.Is(err, config.ErrNotInstalled) {
 		return access{}, err
 	}
-	plan := access{requests: cmp.Or(options.Requests, saved.TailnetRequests)}
+	plan := access{requests: choose(options.Requests, saved.TailnetRequests)}
 	if choose(options.Tailscale, saved.UsesTailnet()) {
 		published, problem := tailscale.Check(
-			ctx, saved.Tailnet, tailnetPorts(choose(plan.requests, false)))
+			ctx, saved.Tailnet, tailnetPorts(plan.requests))
 		plan.tailnetName, plan.tailnetProblem = published.Name, problem
 	} else if choose(options.Requests, false) {
 		return access{}, errors.New("--requests only works together with --tailscale")
@@ -205,10 +204,6 @@ func (m *Manager) openTailnet(ctx context.Context, plan access) string {
 		return fmt.Sprintf("\nEverything works on this machine, but the tailnet is not set up:\n"+
 			"%v\nThen run `%s install --tailscale`.\n", err, m.command())
 	}
-	if plan.usesTailnet() && plan.requests == nil {
-		return fmt.Sprintf("\nRadarr and Sonarr stay closed to your tailnet. To open them, run:\n"+
-			"  %s install --requests\n", underHome(m.command()))
-	}
 	return ""
 }
 
@@ -304,6 +299,6 @@ func (m *Manager) forgetAccess(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	configuration.LANAddress, configuration.TailnetRequests = "", nil
+	configuration.LANAddress, configuration.TailnetRequests = "", false
 	return m.store.Save(configuration)
 }

@@ -1,6 +1,7 @@
 package manage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -37,11 +38,14 @@ func (m *Manager) changeLogin(ctx context.Context, login config.Login) error {
 	return m.wire(ctx, configuration)
 }
 
-func askLogin(ctx context.Context, prompt prompt) (config.Login, error) {
-	username, err := prompt.ask(ctx, "User name: ")
+func askLoginOnce(
+	ctx context.Context, prompt prompt, current string,
+) (config.Login, error) {
+	username, err := prompt.ask(ctx, fmt.Sprintf("User name, or Enter for %s: ", current))
 	if err != nil {
 		return config.Login{}, err
 	}
+	username = cmp.Or(username, current)
 	if !plainName.MatchString(username) {
 		return config.Login{}, mistake("use only letters, digits, '.', '_' and '-' in the name")
 	}
@@ -57,36 +61,10 @@ func askLogin(ctx context.Context, prompt prompt) (config.Login, error) {
 	return config.Login{Username: username, Password: password}, nil
 }
 
-// askFirstLogin keeps generated where nobody can answer.
-func (m *Manager) askFirstLogin(
-	ctx context.Context, generated config.Login,
-) (config.Login, error) {
-	if !isTerminal() {
-		return generated, nil
-	}
-	fmt.Fprintln(m.out, "Choose one login for every service.")
-	return m.askValidLogin(ctx)
-}
-
-// askNewLogin returns nil to keep the current login, which is also what no terminal means.
-func (m *Manager) askNewLogin(ctx context.Context, username string) (*config.Login, error) {
-	if !isTerminal() {
-		return nil, nil
-	}
-	question := fmt.Sprintf("Every service has the login %s. "+
-		"Press Enter to keep it, or type \"new\" to change it: ", username)
-	answer, err := newPrompt(m.out).ask(ctx, question)
-	if err != nil || answer != "new" {
-		return nil, err
-	}
-	login, err := m.askValidLogin(ctx)
-	return &login, err
-}
-
-// askValidLogin asks until the answers fit.
-func (m *Manager) askValidLogin(ctx context.Context) (config.Login, error) {
+// askLogin asks until the answers fit.
+func (m *Manager) askLogin(ctx context.Context, current string) (config.Login, error) {
 	for {
-		login, err := askLogin(ctx, newPrompt(m.out))
+		login, err := askLoginOnce(ctx, newPrompt(m.out), current)
 		wrong, ok := errors.AsType[mistake](err)
 		if !ok {
 			return login, err

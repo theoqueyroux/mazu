@@ -115,10 +115,10 @@ shorten_idle_time() {
   done
 }
 
-# Answers the questions of a rerun on a terminal, which `script` provides.
+# Answers the questions of --login on a terminal, which `script` provides.
 install_with_login() {
-  printf '%s\n' new "$1" "$2" "$2" \
-    | script --quiet --return --command "$HOME/.local/bin/$PRODUCT install" /dev/null
+  printf '%s\n' "$1" "$2" "$2" \
+    | script --quiet --return --command "$HOME/.local/bin/$PRODUCT install --login" /dev/null
 }
 
 interrupt_login() {

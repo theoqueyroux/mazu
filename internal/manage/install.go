@@ -23,11 +23,16 @@ type InstallOptions struct {
 	Media string
 	// These are nil to keep the saved choice. Requests adds Radarr and Sonarr to Tailscale.
 	Tailscale, Requests, LAN *bool
+	// Login asks for a user name and password, instead of generating or keeping them.
+	Login bool
 }
 
 // Install checks the host, writes every file, downloads the images, wires the services
 // together and starts listening. Running it again repairs an installation.
 func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
+	if options.Login && !isTerminal() {
+		return errors.New("--login asks for a password, so run it in a terminal")
+	}
 	if err := host.Check(ctx); err != nil {
 		return err
 	}
@@ -213,7 +218,7 @@ func otherUnits() []string {
 func (m *Manager) configure(ctx context.Context, options InstallOptions) (*config.Login, error) {
 	saved, err := m.store.Load()
 	if errors.Is(err, config.ErrNotInstalled) {
-		return nil, m.createConfiguration(ctx, options.Media)
+		return nil, m.createConfiguration(ctx, options)
 	}
 	if err != nil {
 		return nil, err
@@ -236,7 +241,11 @@ func (m *Manager) configure(ctx context.Context, options InstallOptions) (*confi
 	if err := m.store.Save(saved); err != nil {
 		return nil, err
 	}
-	return m.askNewLogin(ctx, saved.Login.Username)
+	if !options.Login {
+		return nil, nil
+	}
+	login, err := m.askLogin(ctx, saved.Login.Username)
+	return &login, err
 }
 
 // checkDisk also accepts a media directory that the user emptied, on the same disk as before.
@@ -280,18 +289,22 @@ func (m *Manager) acceptPlace(ctx context.Context, place *media.Place, saved con
 	return nil
 }
 
-// createMedia creates path if it is missing and the user agrees with the disk it would be on.
-func (m *Manager) createMedia(ctx context.Context, path string) error {
+// createMedia creates path if it is missing. A path typed just now can be on the system disk by
+// mistake, so it asks; one given with --media is an answer already.
+func (m *Manager) createMedia(ctx context.Context, path string, typed bool) error {
 	place, err := media.Find(path)
 	if err != nil {
 		return err
 	}
 	defer place.Close()
-	if !place.Missing() || !isTerminal() {
-		return nil // Without anybody to ask, Prepare says how to create it.
+	if !place.Missing() {
+		return nil
 	}
-	if err := m.confirmPlace(ctx, place, path, "does not exist. mazu can create it"); err != nil {
-		return err
+	if typed && place.Point == "/" {
+		err := m.confirmPlace(ctx, place, path, "does not exist. mazu can create it")
+		if err != nil {
+			return err
+		}
 	}
 	return place.Create()
 }
@@ -319,8 +332,9 @@ func (m *Manager) confirmPlace(
 	return nil
 }
 
-func (m *Manager) createConfiguration(ctx context.Context, path string) error {
-	if path == "" {
+func (m *Manager) createConfiguration(ctx context.Context, options InstallOptions) error {
+	path, typed := options.Media, options.Media == ""
+	if typed {
 		asked, err := m.askMediaPath(ctx)
 		if err != nil {
 			return err
@@ -331,7 +345,7 @@ func (m *Manager) createConfiguration(ctx context.Context, path string) error {
 	if err := media.CheckOutside(path, m.paths.data); err != nil {
 		return err
 	}
-	if err := m.createMedia(ctx, path); err != nil {
+	if err := m.createMedia(ctx, path, typed); err != nil {
 		return err
 	}
 	id, err := media.Prepare(path)
@@ -343,9 +357,11 @@ func (m *Manager) createConfiguration(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	created.Login, err = m.askFirstLogin(ctx, created.Login)
-	if err != nil {
-		return err
+	if options.Login {
+		created.Login, err = m.askLogin(ctx, created.Login.Username)
+		if err != nil {
+			return err
+		}
 	}
 	return m.store.Save(created)
 }

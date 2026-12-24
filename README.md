@@ -30,13 +30,17 @@ Tell an AI agent on the server:
 
 > Follow https://github.com/theoqueyroux/mazu/blob/master/docs/agent-install.md to install mazu.
 
-Or do it yourself. This downloads the newest release; run it again to upgrade:
+Or do it yourself. This downloads the newest release and asks for the folder of your videos; run it
+again to upgrade:
 
 ```sh
 curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh
 ```
 
-Or build it, with Nix or Go: clone this repository and run `./install.sh`.
+Or build it, with Nix or Go: clone this repository and run `./install.sh`. Both take the options of
+`mazu install`, such as `| sh -s -- --media /mnt/hdd/mazu`, which then asks nothing.
+
+mazu generates the password. To type your own, run `mazu install --login`.
 
 Before the first download, add an indexer, as mazu includes none: `mazu indexer search <text>` and
 `mazu indexer add <name>`. `mazu --help` has the rest.

@@ -19,11 +19,13 @@ import (
 
 const usage = `Usage: mazu <command>
 
-  install    set up every service and choose its login: install [--media <path>]
+  install    set up every service: install [--media <path>]
+             With --media it asks nothing; without, it asks for the folder.
+             --login      type your own user name and password, now or later
              --tailscale  publish Jellyfin on your tailnet
              --requests   with it, also Radarr and Sonarr, to use mazu without AI
              --lan        open Jellyfin to your local network
-             A rerun repairs, changes the login and keeps these options;
+             A rerun repairs and keeps these choices;
              =false after one turns it off, such as --lan=false.
   update     move every service to its newest version
   up         listen for connections and start services on demand
@@ -107,6 +109,7 @@ func install(ctx context.Context, manager *manage.Manager, args []string) error 
 	flags.BoolFunc("requests", "with --tailscale, publish Radarr and Sonarr too",
 		choice(&options.Requests))
 	flags.BoolFunc("lan", "open Jellyfin to your local network", choice(&options.LAN))
+	flags.BoolVar(&options.Login, "login", false, "type your own user name and password")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}

@@ -44,8 +44,8 @@ type Config struct {
 	Tailnet tailscale.Published
 	// TailnetOff means that the user no longer wants these rules, but mazu could not remove them.
 	TailnetOff bool
-	// TailnetRequests adds Radarr and Sonarr there. It is nil until the user decides.
-	TailnetRequests *bool
+	// TailnetRequests adds Radarr and Sonarr there.
+	TailnetRequests bool
 	// LANAddress is where Jellyfin listens for the local network, if anywhere.
 	LANAddress string
 	// Preference is the quality for all titles, which versions before each title had its own saved.
@@ -59,7 +59,7 @@ type Config struct {
 func (c Config) UsesTailnet() bool { return c.Tailnet.Name != "" && !c.TailnetOff }
 
 // OpensRequests reports whether Radarr and Sonarr belong on the tailnet, if anything does.
-func (c Config) OpensRequests() bool { return c.TailnetRequests != nil && *c.TailnetRequests }
+func (c Config) OpensRequests() bool { return c.TailnetRequests }
 
 // Store reads and writes the configuration in one directory.
 type Store struct{ Directory string }
