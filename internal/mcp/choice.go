@@ -224,7 +224,7 @@ func (p proposal) named(answer string) quality {
 	return quality{}
 }
 
-// qualities starts with the one that the user said for this title, or else usually has. The
+// qualities starts with the one of p.first or, if that is missing, the closest below it. The
 // others follow from the best on.
 func (p proposal) qualities(audio string) []quality {
 	var resolutions []int
@@ -236,20 +236,21 @@ func (p proposal) qualities(audio string) []quality {
 	slices.Sort(resolutions)
 	resolutions = slices.Compact(resolutions)
 	slices.Reverse(resolutions)
-	usual := slices.Index(resolutions, p.first.Resolution)
-	if usual < 0 {
-		usual = slices.IndexFunc(resolutions, func(r int) bool { return r <= p.usual.Resolution })
+	wanted := cmp.Or(p.first.Resolution, servarr.DefaultResolution)
+	first := slices.IndexFunc(resolutions, func(r int) bool { return r <= wanted })
+	if first < 0 {
+		first = len(resolutions) - 1
 	}
-	if usual > 0 {
-		preferred := resolutions[usual]
-		resolutions = slices.Insert(slices.Delete(resolutions, usual, usual+1), 0, preferred)
+	if first > 0 {
+		preferred := resolutions[first]
+		resolutions = slices.Insert(slices.Delete(resolutions, first, first+1), 0, preferred)
 	}
 	qualities := make([]quality, len(resolutions))
 	for i, resolution := range resolutions {
 		offers := best(p.offers, resolution, audio)
 		name := "Unknown quality"
 		if resolution > 0 {
-			name = servarr.Preference{Resolution: resolution}.Quality()
+			name = servarr.ResolutionName(resolution)
 		}
 		qualities[i] = quality{name, p.label(name, offers), resolution, offers}
 	}
@@ -257,13 +258,10 @@ func (p proposal) qualities(audio string) []quality {
 }
 
 func (p proposal) label(name string, offers []offer) string {
-	size, seeders, over := int64(0), offers[0].Seeders, ""
+	size, seeders := int64(0), offers[0].Seeders
 	for _, o := range offers {
 		size += o.Size
 		seeders = min(seeders, o.Seeders)
-		if o.over(p.usual.MaxBytes()) {
-			over = ", over the size limit"
-		}
 	}
 	if count := countEpisodes(offers); p.wanted.kind == series && count == 1 {
 		name += ", 1 episode"
@@ -271,10 +269,10 @@ func (p proposal) label(name string, offers []offer) string {
 		name += fmt.Sprintf(", %d episodes", count)
 	}
 	if len(offers) == 1 {
-		return fmt.Sprintf("%s: %s, %d seeders%s", name, formatSize(size), seeders, over)
+		return fmt.Sprintf("%s: %s, %d seeders", name, formatSize(size), seeders)
 	}
-	return fmt.Sprintf("%s: %s in %d downloads, at least %d seeders each%s",
-		name, formatSize(size), len(offers), seeders, over)
+	return fmt.Sprintf("%s: %s in %d downloads, at least %d seeders each",
+		name, formatSize(size), len(offers), seeders)
 }
 
 // best covers the most episodes with releases that are no better than resolution, and with a lower
@@ -366,4 +364,11 @@ func (p proposal) pickOffers(wanted quality, audio string) ([]offer, error) {
 		text += "\n" + quality.label
 	}
 	return nil, problem(text + "\nAsk the user, then call download again.")
+}
+
+// qualityNames has all that the user can ask for, with first at the top.
+func qualityNames(first int) []string {
+	names := []string{"1080p", "720p", "4K"}
+	putFirst(names, servarr.ResolutionName(first))
+	return names
 }

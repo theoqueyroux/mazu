@@ -48,9 +48,10 @@ type Config struct {
 	TailnetRequests *bool
 	// LANAddress is where Jellyfin listens for the local network, if anywhere.
 	LANAddress string
-	// Preference is what Radarr and Sonarr may pick for new titles.
-	Preference servarr.Preference
-	// LastChoice is what MCP offers first for the next title.
+	// Preference is the quality for all titles, which versions before each title had its own saved.
+	// While it is there, their profiles and limits still have to be replaced.
+	Preference json.RawMessage `json:",omitempty"`
+	// LastChoice is what MCP offers first for the next title, except for the quality.
 	LastChoice servarr.Choice
 }
 
@@ -80,7 +81,7 @@ func (s Store) Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	config := Config{Preference: servarr.DefaultPreference}
+	var config Config
 	if err := json.Unmarshal(content, &config); err != nil {
 		return Config{}, fmt.Errorf("read %s: %w", s.path(), err)
 	}
@@ -102,11 +103,10 @@ func (s Store) Save(config Config) error {
 // New returns a configuration for media with fresh credentials.
 func New(media, mediaID string) Config {
 	config := Config{
-		Media:      media,
-		MediaID:    mediaID,
-		Login:      Login{defaultUsername, rand.Text()},
-		APIKeys:    map[string]string{},
-		Preference: servarr.DefaultPreference,
+		Media:   media,
+		MediaID: mediaID,
+		Login:   Login{defaultUsername, rand.Text()},
+		APIKeys: map[string]string{},
 	}
 	config.AddKeys()
 	return config

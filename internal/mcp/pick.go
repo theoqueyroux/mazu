@@ -166,17 +166,18 @@ func (p pick) question() string {
 }
 
 // choices cannot know yet what the indexers have, so the qualities show no size.
-func (p pick) choices(usual servarr.Preference, last servarr.Choice) choices {
+func (p pick) choices(last servarr.Choice) choices {
+	own := 0
+	if len(p.titles) == 1 {
+		own = p.titles[0].resolution
+	}
 	all := choices{
-		Quality: []string{"1080p", "720p", "4K"},
+		Quality: qualityNames(cmp.Or(p.said.Resolution, own, servarr.DefaultResolution)),
 		Audio:   []string{anyAudio}, Subtitles: subtitles(),
 	}
 	for _, language := range bazarr.Languages {
 		all.Audio = append(all.Audio, language.Name)
 	}
-	putFirst(all.Quality, servarr.Preference{
-		Resolution: cmp.Or(p.said.Resolution, usual.Resolution),
-	}.Quality())
 	putFirst(all.Audio, cmp.Or(as(all.Audio, p.said.Audio), last.Audio))
 	putFirst(all.Subtitles, cmp.Or(p.said.Subtitles, last.Subtitles))
 	if len(p.titles) > 1 {
@@ -191,15 +192,11 @@ func (p pick) choices(usual servarr.Preference, last servarr.Choice) choices {
 func (s *server) askWhich(
 	request *mcp.CallToolRequest, p pick,
 ) (*mcp.CallToolResult, downloadOutput, error) {
-	usual, err := s.Preference()
-	if err != nil {
-		return nil, downloadOutput{}, err
-	}
 	last, err := s.LastChoice()
 	if err != nil {
 		return nil, downloadOutput{}, err
 	}
-	id, all := rand.Text(), p.choices(usual, last)
+	id, all := rand.Text(), p.choices(last)
 	s.picks.Store(id, p)
 	if canAsk(request) {
 		return ask(id, p.question(), all.form()), downloadOutput{}, nil

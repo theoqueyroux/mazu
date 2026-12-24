@@ -197,7 +197,7 @@ func (p proposal) confirm(ctx context.Context, out io.Writer, choose Chooser) (c
 		fmt.Fprintln(out, "Not everything that you asked for is available.")
 	}
 	if p.beyond {
-		fmt.Fprintf(out, "Nothing fits the limits that `mazu quality` shows. Reasons: %q.\n", p.reasons())
+		fmt.Fprintf(out, "Every release has a drawback: %q.\n", p.reasons())
 	}
 	all, answer := p.choices(), p.complete(choice{})
 	wanted := p.named(answer.Quality)

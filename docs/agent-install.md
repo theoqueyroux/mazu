@@ -46,7 +46,6 @@ Ask all of this in one message, with the defaults filled in, so that "ok" is a f
   tailnet (`--tailscale`). Default: neither.
 - With a tailnet: open Radarr and Sonarr there too, to request titles without an assistant
   (`--requests`)? Default: no.
-- **Best quality** (720p, 1080p or 4K) and **largest film** (1 to 100 GB). Default: 1080p, 15 GB.
 - **Password** for every service: mazu generates one, which they read in a file, or they run the
   install themselves and type their own. Default: generated.
 - **Indexers** to add, if they know which. Default: later.
@@ -71,7 +70,6 @@ For a password of their own, give the user the command without `setsid -w` to ru
 Then do the rest of what they agreed to:
 
 ```sh
-~/.local/bin/mazu quality 1080p 15GB                        # if not the default
 claude mcp add --scope user mazu -- ~/.local/bin/mazu mcp   # for Claude Code
 codex mcp add mazu -- ~/.local/bin/mazu mcp                 # for Codex
 ~/.local/bin/mazu indexer search <text>                     # finds the name to add
@@ -103,6 +101,9 @@ the law allows where you live, is your responsibility.
 **What does Tailscale do here?** It lets devices on your tailnet open Jellyfin and, with
 `--requests`, Radarr and Sonarr. It must already be running, with MagicDNS on. To undo it, run
 `mazu install --tailscale=false`, or `--requests=false` for Radarr and Sonarr alone.
+
+**Which quality do I get?** The one you choose for each film or series, 720p, 1080p or 4K, with its
+size next to it. New episodes of a series keep to it.
 
 **How do I open the other services?** Through an SSH tunnel, such as `ssh -L 9696:127.0.0.1:9696
 <server>` for Prowlarr. `mazu status` shows the ports. Keep the same port on both sides.

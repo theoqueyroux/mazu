@@ -125,3 +125,9 @@ func setEcho(mode string) error {
 	}
 	return nil
 }
+
+func (m *Manager) agree(ctx context.Context, question string) (bool, error) {
+	answer, err := newPrompt(m.out).ask(ctx, question)
+	agreed := []string{"y", "yes"}
+	return slices.Contains(agreed, strings.ToLower(strings.TrimSpace(answer))), err
+}

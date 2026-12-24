@@ -32,7 +32,6 @@ const usage = `Usage: mazu <command>
   get        download a film or series: get "Arrival" [--quality 1080p]
              [--audio <language>] [--subtitles <language>], and for a series
              [--season 1] [--episodes 1,2]. Asks before it starts.
-  quality    show the best quality and size to download, or set it: quality 1080p 15GB
   indexer    manage where to look for releases:
              search <text>, add <name>, list, test <name>, remove <name>
   mcp        let an AI assistant search and download, over standard input and output
@@ -88,9 +87,6 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if args[0] == "get" {
 		return withAnswer(get(ctx, manager, args[1:]))
-	}
-	if args[0] == "quality" {
-		return withAnswer(manager.Quality(ctx, args[1:]))
 	}
 	if args[0] == "indexer" {
 		return withAnswer(manager.Indexer(ctx, args[1:]))

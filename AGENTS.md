@@ -120,8 +120,9 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Start exactly the release that the user agreed to. If a new search differs, start nothing.
 - Say in mazu's own words why an import failed: messages of Radarr and Sonarr repeat release names.
 - Each conversation has a process of its own: share through `Lock` and `Claim`, not a mutex.
-- Quality changes and new indexers need the user's yes. Accounts and passwords never pass through
-  it.
+- Quality belongs to one title: each request asks once, a series keeps the answer for new episodes,
+  and no setting covers all titles. Built-in size limits stop absurd releases without a question.
+- New indexers need the user's yes. Accounts and passwords never pass through it.
 
 **Scope**
 - Never suggest or include an indexer, and add no VPN support.

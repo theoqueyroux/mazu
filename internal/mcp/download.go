@@ -79,10 +79,9 @@ type proposal struct {
 	wanted target
 	more   []int // Other seasons that the answer is for too.
 	title  title
-	offers []offer // Any of them may be downloaded; best first.
-	usual  servarr.Preference
+	offers []offer        // Any of them may be downloaded; best first.
 	said   servarr.Choice // By the user, with the request.
-	first  servarr.Choice // What to offer first: said, or taken last. Not so the quality.
+	first  servarr.Choice // To offer first: said, or taken last; the title has its quality.
 	beyond bool           // The offers are outside the limits, because nothing is within them.
 }
 
@@ -167,7 +166,7 @@ func (s *server) downloadChosen(
 	}
 	next := askInOneGo
 	if proposed.beyond {
-		next = "Nothing fits the user's limits; tell them so, with the reasons. " + next
+		next = "Every release has a drawback; tell the user so, with the reasons. " + next
 	}
 	if proposed.missing() {
 		next = "Not everything that the user asked for is available; tell them so. " + next
@@ -267,7 +266,7 @@ func (p proposal) question() string {
 	}
 	name += "?"
 	if p.beyond {
-		name += fmt.Sprintf(" Nothing fits your limits. Reasons: %q.", p.reasons())
+		name += fmt.Sprintf(" Every release has a drawback: %q.", p.reasons())
 	}
 	if p.missing() {
 		name += " Not everything that you asked for is available."
@@ -279,10 +278,6 @@ func (p proposal) question() string {
 func (s *server) propose(
 	ctx context.Context, in downloadInput, wanted target, said servarr.Choice,
 ) (proposal, error) {
-	usual, err := s.Preference()
-	if err != nil {
-		return proposal{}, err
-	}
 	last, err := s.LastChoice()
 	if err != nil {
 		return proposal{}, err
@@ -302,8 +297,8 @@ func (s *server) propose(
 		return proposal{}, err
 	}
 	found, ok := s.listings.get(wanted)
-	if !ok || time.Since(found.at) > listingAge || found.usual != usual {
-		if found, err = s.list(ctx, from, wanted, usual); err != nil {
+	if !ok || time.Since(found.at) > listingAge {
+		if found, err = s.list(ctx, from, wanted); err != nil {
 			return proposal{}, err
 		}
 	}
@@ -311,6 +306,11 @@ func (s *server) propose(
 	if err != nil {
 		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, failed(from.service(), "check what the library has", err)
+	}
+	own, err := from.Resolution(ctx, found.title.id)
+	if err != nil {
+		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
+		return proposal{}, failed(from.service(), "look up the quality of the title", err)
 	}
 	offers, beyond, err := choose(found.offers, taken)
 	if err != nil {
@@ -320,9 +320,9 @@ func (s *server) propose(
 	said.Audio = as(spoken(offers), said.Audio)
 	proposed := proposal{
 		id: rand.Text(), asked: in.String(), wanted: wanted, more: in.others(wanted.season),
-		title: found.title, offers: offers, usual: usual,
+		title: found.title, offers: offers,
 		beyond: beyond, said: said, first: servarr.Choice{
-			Resolution: said.Resolution, // Chosen anew for each title.
+			Resolution: cmp.Or(said.Resolution, own), // Never that of another title.
 			Audio:      cmp.Or(said.Audio, last.Audio),
 			Subtitles:  cmp.Or(said.Subtitles, last.Subtitles),
 		},
@@ -512,6 +512,10 @@ func (s *server) start(
 	if len(problems) == 0 {
 		s.SaveChoice(took) // Without it, the next form only starts elsewhere.
 	}
+	if err := s.keepQuality(ctx, from, agreed, took.Resolution); err != nil {
+		problems = append(problems, "the download runs, but the quality was not saved for later "+
+			"episodes: "+err.Error())
+	}
 	if subtitles != nil {
 		if err := s.wantSubtitles(ctx, from, agreed, *subtitles); err != nil {
 			problems = append(problems, "the download runs, but the subtitle language was not "+
@@ -531,8 +535,23 @@ func (s *server) start(
 			"without more_seasons: the user agreed to them already. " + next
 	}
 	out := agreed.output(started, next)
-	out.Releases, out.Problems = describeAll(running, agreed.usual.MaxBytes()), problems
+	out.Releases, out.Problems = describeAll(running), problems
 	return out, nil
+}
+
+// keepQuality makes the title keep to what the user chose, for the episodes that air later.
+func (s *server) keepQuality(
+	ctx context.Context, from catalog, agreed proposal, resolution int,
+) error {
+	unlock, err := s.lock(ctx, "title", agreed.wanted)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := from.SetResolution(ctx, agreed.title.id, resolution); err != nil {
+		return failed(from.service(), "save the quality of the title", err)
+	}
+	return nil
 }
 
 // wantSubtitles marks the title with a tag that Bazarr follows once it is in the library.

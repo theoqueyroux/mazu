@@ -45,13 +45,12 @@ type release struct {
 type listing struct {
 	title  title
 	offers []offer
-	usual  servarr.Preference // The limits that the rejections come from.
 	at     time.Time
 }
 
 // list asks the indexers, which the service must be awake for.
 func (s *server) list(
-	ctx context.Context, from catalog, wanted target, usual servarr.Preference,
+	ctx context.Context, from catalog, wanted target,
 ) (_ listing, err error) {
 	if err := s.checkIndexers(ctx, from); err != nil {
 		return listing{}, err
@@ -87,7 +86,7 @@ func (s *server) list(
 	slices.SortStableFunc(offers, func(a, b offer) int {
 		return min(len(a.Rejections), 1) - min(len(b.Rejections), 1)
 	})
-	found := listing{title: opened, offers: offers, usual: usual, at: time.Now()}
+	found := listing{title: opened, offers: offers, at: time.Now()}
 	s.listings.Store(wanted, found)
 	return found, nil
 }
@@ -115,15 +114,15 @@ func (s *server) checkIndexers(ctx context.Context, from catalog) error {
 	return nil
 }
 
-func describeAll(offers []offer, limit int64) []release {
+func describeAll(offers []offer) []release {
 	releases := make([]release, len(offers))
 	for i, o := range offers {
-		releases[i] = o.describe(limit)
+		releases[i] = o.describe()
 	}
 	return releases
 }
 
-func (o offer) describe(limit int64) release {
+func (o offer) describe() release {
 	languages := make([]string, len(o.Languages))
 	for i, language := range o.Languages {
 		languages[i] = language.Name
@@ -133,27 +132,17 @@ func (o offer) describe(limit int64) release {
 		Seeders: o.Seeders, Languages: languages,
 		Episodes: o.Release.Episodes, FullSeason: o.FullSeason,
 		Name: o.Title, Indexer: clean(o.Indexer), Rejections: o.Rejections,
-		Warnings: o.warnings(limit),
+		Warnings: o.warnings(),
 	}
 }
 
-// warnings compares the size of each episode with the limit for a film.
-func (o offer) warnings(limit int64) []string {
+func (o offer) warnings() []string {
 	var warnings []string
-	if o.over(limit) {
-		warnings = append(warnings, fmt.Sprintf("%s is over the limit of %s",
-			formatSize(o.Size), formatSize(limit)))
-	}
 	if o.Seeders < fewSeeders {
 		warnings = append(warnings, fmt.Sprintf(
 			"only %d seeders, so it can be slow or never finish", o.Seeders))
 	}
 	return warnings
-}
-
-// over reports whether an episode takes more than limit, unless that is zero.
-func (o offer) over(limit int64) bool {
-	return limit > 0 && o.Size > limit*int64(len(o.episodes))
 }
 
 func clean(text string) servarr.Untrusted {

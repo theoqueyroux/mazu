@@ -108,6 +108,7 @@ func (m *Manager) wire(ctx context.Context, configuration config.Config) error {
 		return err
 	}
 	configuration.JellyfinKey, configuration.PreviousLogin = jellyfinKey, nil
+	configuration.Preference = nil
 	return m.store.Save(configuration)
 }
 
@@ -139,12 +140,13 @@ func (c clients) wireDownloads(ctx context.Context, configuration config.Config)
 	if err != nil {
 		return fmt.Errorf("set up Sonarr and Radarr: %w", err)
 	}
+	outdated := configuration.Preference != nil
 	err = parallel(
-		func() error { return c.sonarr.AddPreference(ctx, configuration.Preference) },
-		func() error { return c.radarr.AddPreference(ctx, configuration.Preference) },
+		func() error { return c.sonarr.AddProfiles(ctx, outdated) },
+		func() error { return c.radarr.AddProfiles(ctx, outdated) },
 	)
 	if err != nil {
-		return fmt.Errorf("set the quality in Sonarr and Radarr: %w", err)
+		return fmt.Errorf("add the quality profiles to Sonarr and Radarr: %w", err)
 	}
 	return parallel(
 		func() error {

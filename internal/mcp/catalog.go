@@ -75,6 +75,9 @@ type catalog interface {
 
 	// AcceptAnyQuality lets a search rate all of them, until restore is called.
 	AcceptAnyQuality(ctx context.Context, titleID int) (restore func() error, err error)
+	// Resolution is the quality that a title keeps to, or zero if mazu did not set it.
+	Resolution(ctx context.Context, titleID int) (int, error)
+	SetResolution(ctx context.Context, titleID, resolution int) error
 	// Forget takes a title out of the library and deletes no file.
 	Forget(ctx context.Context, titleID int) error
 	SetTag(ctx context.Context, titleID int, prefix, label string) error
@@ -225,6 +228,9 @@ func (s shows) addPresence(ctx context.Context, seriesID int, to *match) error {
 		return err
 	}
 	to.Library, to.Followed = isAdded, show.Followed()
+	if to.resolution, err = s.Resolution(ctx, seriesID); err != nil {
+		return err
+	}
 	for _, known := range show.Seasons {
 		coming := slices.ContainsFunc(queue, func(q servarr.QueueItem) bool {
 			return q.SeriesID == seriesID && q.SeasonNumber == known.Number

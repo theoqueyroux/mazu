@@ -84,7 +84,7 @@ func TestPick(t *testing.T) {
 		o.Languages = []servarr.Language{{Name: audio}}
 		return o
 	}
-	p := proposal{usual: servarr.Preference{Resolution: 1080, MaxGigabytes: 1}, offers: []offer{
+	p := proposal{offers: []offer{
 		add("4K", 2160, "English", 1), add("two", 1080, "English", 2),
 		add("one", 1080, "English", 1), add("other one", 1080, "Korean", 1),
 		add("small", 720, "French", 1),
@@ -164,7 +164,7 @@ func TestTheFormStartsWithWhatCanBeHad(t *testing.T) {
 		o.Quality.Resolution, o.Languages = resolution, []servarr.Language{{Name: audio}}
 		return o
 	}
-	p := proposal{usual: servarr.Preference{Resolution: 1080, MaxGigabytes: 9}, offers: []offer{
+	p := proposal{offers: []offer{
 		add(1080, "English"), add(720, "French"),
 	}}
 	all := servarr.Choice{Resolution: 1080, Audio: "English", Subtitles: "French"}

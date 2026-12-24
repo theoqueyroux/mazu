@@ -25,15 +25,18 @@ type searchOutput struct {
 }
 
 type match struct {
-	Kind     kind              `json:"kind"`
-	ID       int               `json:"id" jsonschema:"for download, with the same kind"`
-	Year     int               `json:"year,omitempty"`
-	Library  presence          `json:"library" jsonschema:"added: known there, but without video"`
-	Seasons  []int             `json:"seasons,omitempty" jsonschema:"season 0 holds specials"`
-	Present  []season          `json:"seasons_present,omitempty" jsonschema:"what the user has"`
-	Followed bool              `json:"followed,omitempty" jsonschema:"Sonarr gets new episodes"`
+	Kind     kind     `json:"kind"`
+	ID       int      `json:"id" jsonschema:"for download, with the same kind"`
+	Year     int      `json:"year,omitempty"`
+	Library  presence `json:"library" jsonschema:"added: known there, but without video"`
+	Seasons  []int    `json:"seasons,omitempty" jsonschema:"season 0 holds specials"`
+	Present  []season `json:"seasons_present,omitempty" jsonschema:"what the user has"`
+	Followed bool     `json:"followed,omitempty" jsonschema:"Sonarr gets new episodes"`
+
 	Title    servarr.Untrusted `json:"untrusted_title"`
 	Overview servarr.Untrusted `json:"untrusted_overview,omitempty"`
+
+	resolution int // What a series in the library keeps to.
 }
 
 // presence is what the library has of a title.

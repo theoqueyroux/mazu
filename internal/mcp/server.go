@@ -1,6 +1,6 @@
 // Package mcp lets an AI assistant find and download films and series, over the Model Context
 // Protocol on standard input and output. Get does the same for a user in the terminal. Nothing here
-// can delete media. Nothing downloads, and no indexer or preference changes, before the user agreed
+// can delete media. Nothing downloads, and no indexer is added, before the user agreed
 // to exactly that.
 package mcp
 
@@ -54,10 +54,6 @@ type Services struct {
 	States func(context.Context) ([]Service, error)
 	// CheckMedia fails when the media disk is not mounted.
 	CheckMedia func() error
-	// Preference is what Radarr and Sonarr may pick.
-	Preference func() (servarr.Preference, error)
-	// SetPreference needs both awake. It can include the titles that they have already.
-	SetPreference func(ctx context.Context, wanted servarr.Preference, library bool) error
 	// LastChoice is what the user took for the title before, which SaveChoice keeps.
 	LastChoice func() (servarr.Choice, error)
 	SaveChoice func(servarr.Choice) error
@@ -148,11 +144,12 @@ func (s *server) protocol() *mcp.Server {
 	addTool(protocol, &mcp.Tool{
 		Name: "follow",
 		Description: "Follow a series: Sonarr downloads each new episode by itself once it airs, " +
-			"within the user's preference. Or stop following it. Gets no episode that aired before.",
+			"in the quality that the user chose for it. Or stop following it. Gets no episode that " +
+			"aired before.",
 		Annotations: &mcp.ToolAnnotations{
 			DestructiveHint: no, IdempotentHint: true, OpenWorldHint: yes,
 		},
-	}, plain(s.follow))
+	}, s.follow)
 	addTool(protocol, &mcp.Tool{
 		Name: "status",
 		Description: "Show downloads with their progress and time left, why a finished one is not in " +
@@ -167,17 +164,6 @@ func (s *server) protocol() *mcp.Server {
 			"Refuses complete downloads, and never touches the library.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: yes, OpenWorldHint: no},
 	}, plain(s.cancel))
-	addTool(protocol, &mcp.Tool{
-		Name:        "preference",
-		Description: "Show the best quality and the largest size that are picked by themselves.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: no},
-	}, plain(s.preference))
-	addTool(protocol, &mcp.Tool{
-		Name: "set_preference",
-		Description: "Change that quality or size. The user chooses in a form, so call it with " +
-			"what they said, or with nothing. Downloads nothing.",
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: no},
-	}, s.setPreference)
 	addTool(protocol, &mcp.Tool{
 		Name: "indexers",
 		Description: "List the indexers that the user added, or search those that Prowlarr knows " +
