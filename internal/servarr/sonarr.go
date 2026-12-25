@@ -27,6 +27,20 @@ func NewSonarr(baseURL, key string) *Sonarr {
 	}}
 }
 
+// Configure does what it does for Radarr. An episode that the user deletes stays away: it would
+// be missing, and what is missing gets downloaded.
+func (s *Sonarr) Configure(ctx context.Context, login Login) error {
+	if err := s.library.Configure(ctx, login); err != nil {
+		return err
+	}
+	if err := s.merge(ctx, "/config/mediamanagement/1", map[string]any{
+		"autoUnmonitorPreviouslyDownloadedEpisodes": true,
+	}); err != nil {
+		return fmt.Errorf("let deleted episodes go: %w", err)
+	}
+	return nil
+}
+
 // Series is a series, whether or not it is in the library.
 type Series struct {
 	ID         int // Zero when the series is not in the library.
