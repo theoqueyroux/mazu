@@ -26,6 +26,9 @@ type InstallOptions struct {
 	Login bool
 	// byHand is a person without --media or --login, who is asked once for what has a default too.
 	byHand bool
+	// update is the update of mazu itself that this install belongs to, or nil. It asks nothing,
+	// and leaves the versions of the services alone, so that the previous mazu can come back.
+	update *selfUpdate
 }
 
 // Install checks the host, writes every file, downloads the images, wires the services
@@ -42,11 +45,17 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	defer lock.Close()
+	return m.setUp(ctx, options)
+}
+
+// setUp is Install for a caller that has the lock.
+func (m *Manager) setUp(ctx context.Context, options InstallOptions) error {
 	saved, err := m.store.Load()
 	if err != nil && !errors.Is(err, config.ErrNotInstalled) {
 		return err
 	}
-	options.byHand = options.Media == "" && !options.Login && !saved.Asked && isTerminal()
+	options.byHand = options.update == nil && options.Media == "" && !options.Login &&
+		!saved.Asked && isTerminal()
 	plan, err := m.planAccess(ctx, options)
 	if err != nil {
 		return err
@@ -69,6 +78,12 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	if err != nil {
 		return err
 	}
+	if options.update == nil {
+		// From here on this mazu is the installed one, whatever an interrupted update wanted.
+		if err := m.clearSelfUpdate(); err != nil {
+			return err
+		}
+	}
 	if err := m.writeFiles(ctx, configuration); err != nil {
 		return err
 	}
@@ -77,12 +92,16 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 	}
 	var result setup
 	if err := m.whileHoldingDocker(ctx, func() (err error) {
-		result, err = m.setUpServices(ctx, configuration, login, plan)
+		result, err = m.setUpServices(ctx, configuration, login, plan, options.update != nil)
 		return err
 	}); err != nil {
 		return err
 	}
-	if err := m.up(ctx); err != nil {
+	turn := m.up
+	if options.update != nil && options.update.Off {
+		turn = supervisor.Down // Connecting the services woke some sockets.
+	}
+	if err := turn(ctx); err != nil {
 		return err
 	}
 	if err := m.openAccess(ctx, plan); err != nil {
@@ -94,9 +113,12 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 			return err
 		}
 	}
-	remaining := m.openTailnet(ctx, plan) + m.stillPublished(ctx) + result.solverProblem +
-		m.explainPath()
-	return m.finish(ctx, plan, result.hasIndexer, remaining)
+	remaining := m.openTailnet(ctx, plan) + m.stillPublished(ctx) + result.solverProblem
+	if options.update != nil {
+		_, err := fmt.Fprint(m.out, remaining)
+		return err
+	}
+	return m.finish(ctx, plan, result.hasIndexer, remaining+m.explainPath())
 }
 
 func (m *Manager) saveAsked() error {
@@ -221,18 +243,24 @@ type setup struct {
 	hasIndexer    bool
 }
 
+// setUpServices starts and connects the services. With keepVersions, it replaces none of them.
 func (m *Manager) setUpServices(
 	ctx context.Context, configuration config.Config, login *config.Login, plan access,
+	keepVersions bool,
 ) (result setup, err error) {
 	fmt.Fprintln(m.out, "downloading services")
+	downloadPrograms, apply := m.downloadPrograms, m.applyChanges
+	if keepVersions {
+		downloadPrograms, apply = func(context.Context) error { return nil }, m.refresh
+	}
 	// Their digests are pinned, so one that is here needs no question to its registry.
 	if err := parallel(
 		func() error { return m.compose(ctx, nil, "pull", "--policy", "missing") },
-		func() error { return m.downloadPrograms(ctx) },
+		func() error { return downloadPrograms(ctx) },
 	); err != nil {
 		return result, err
 	}
-	if err := m.applyChanges(ctx); err != nil {
+	if err := apply(ctx); err != nil {
 		return result, err
 	}
 	fmt.Fprintln(m.out, "starting services")

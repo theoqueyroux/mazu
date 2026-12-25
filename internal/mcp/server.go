@@ -9,7 +9,6 @@ import (
 	"errors"
 	"os/signal"
 	"reflect"
-	"runtime/debug"
 	"sync"
 	"syscall"
 
@@ -18,6 +17,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
+	"github.com/theoqueyroux/mazu/internal/releases"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
@@ -120,7 +120,7 @@ func (s *server) close() {
 }
 
 func (s *server) protocol() *mcp.Server {
-	implementation := &mcp.Implementation{Name: "mazu", Version: version()}
+	implementation := &mcp.Implementation{Name: "mazu", Version: releases.Current()}
 	protocol := mcp.NewServer(implementation, &mcp.ServerOptions{
 		Instructions: instructions,
 		Capabilities: &mcp.ServerCapabilities{},
@@ -186,14 +186,6 @@ func (s *server) protocol() *mcp.Server {
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: no, OpenWorldHint: yes},
 	}, s.addIndexer)
 	return protocol
-}
-
-func version() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return "unknown"
-	}
-	return info.Main.Version
 }
 
 // addTool registers a tool whose errors only ever say what this package wrote.

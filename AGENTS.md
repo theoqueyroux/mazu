@@ -71,7 +71,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 | `internal/config`, `files` | saved choices and secrets; atomic writes |
 | `internal/solver` | the relay that wakes FlareSolverr |
 | `internal/tailscale` | serve rules |
-| `internal/image` | image registries |
+| `internal/image`, `releases` | image registries; the versions of mazu itself |
 | `install.sh` | installs the newest release, or the clone it lies in |
 | `.github/workflows/release.yml` | builds and publishes the binaries for a version tag |
 | `nix/`, `scripts/`, `test/` | package and VMs; checks; end-to-end tests and their fake indexer |
@@ -104,6 +104,13 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Unknown activity counts as busy. `install` and `update` leave busy services alone.
 - Radarr and Sonarr stay up for their own downloads only, and not while others get their copy.
 - An update backs up and replaces one service at a time; `update.json` lets a later run undo it.
+- `mazu update` has the new mazu set up the installation while the old one waits, and returns to
+  the old one if that fails. `backups/mazu` holds both until then. No service changes its version
+  before the new mazu has proved itself.
+- Versions of mazu run `set-up-update` and `update-services` of each other and share the record in
+  `backups/mazu/update.json`: keep their names and meaning.
+- mazu never updates itself unasked. `mazu status` only says that a release is out, asks GitHub at
+  most once a day and sends nothing about the user.
 - Never lower the version of a service: databases only migrate forward. A new major version needs a
   new mazu, tested on it.
 - Prowlarr shares its indexers again whenever Sonarr or Radarr wakes, as they sleep through changes.
@@ -180,7 +187,8 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   option, and a rerun keeps them all. If the disk of the folder may not be mounted, the first
   refuses and the second asks.
 - `install` never installs Docker and never edits a shell file; it prints the command instead.
-- Binaries come only from the release workflow, for a tag such as `v0.1.0`. Never upload one by
+- Binaries come only from the release workflow: for a tag such as `v0.1.0`, and for each push to
+  `master` as the prerelease `dev`, which `mazu update dev` installs. Never upload one by
   hand. Keep its actions pinned by commit and its permissions minimal.
 
 ## Output

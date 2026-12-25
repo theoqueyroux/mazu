@@ -1,11 +1,15 @@
-# Publishes the binaries that install.sh downloads, when a version tag such as v0.1.0 is pushed.
+# Publishes the binaries that install.sh and `mazu update` download, when a version tag such as
+# v0.1.0 is pushed, and those of `mazu update dev` for each push to master.
 name: Release
 
 on:
   push:
+    branches: [master]
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions: {}
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
   release:
@@ -17,6 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # Go makes the version of a commit from the last tag before it.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -43,7 +48,8 @@ jobs:
           done < "$RUNNER_TEMP/modules" > "$RUNNER_TEMP/release/LICENSES.txt"
           cd "$RUNNER_TEMP/release"
           sha256sum mazu-* > SHA256SUMS
-      - name: Publish
+      - name: Publish the release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -51,3 +57,18 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             "$RUNNER_TEMP"/release/*
+      - name: Publish the development version
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # `mazu update dev` refuses a binary that does not match the checksums, which go last.
+        run: |
+          cd "$RUNNER_TEMP/release"
+          gh release view dev > /dev/null 2>&1 ||
+            gh release create dev --prerelease --target "$GITHUB_SHA" \
+              --title 'Development version' --notes 'The newest commit, for `mazu update dev`.'
+          gh api --silent --method PATCH "repos/$GH_REPO/git/refs/tags/dev" \
+            -f sha="$GITHUB_SHA" -F force=true
+          gh release upload dev --clobber mazu-* LICENSES.txt
+          gh release upload dev --clobber SHA256SUMS

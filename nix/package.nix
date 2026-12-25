@@ -1,4 +1,9 @@
 { buildGoModule, lib }:
+let
+  # install.sh writes it, as a build with Nix does not see the repository.
+  stamp = ../version;
+  variable = "github.com/theoqueyroux/mazu/internal/releases.stamped";
+in
 buildGoModule {
   pname = "mazu";
   version = "0.1.0";
@@ -16,6 +21,7 @@ buildGoModule {
   ldflags = [
     "-s"
     "-w"
-  ];
+  ]
+  ++ lib.optional (builtins.pathExists stamp) "-X ${variable}=${lib.fileContents stamp}";
   meta.mainProgram = "mazu";
 }

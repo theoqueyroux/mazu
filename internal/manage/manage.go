@@ -16,6 +16,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/host"
 	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/media"
+	"github.com/theoqueyroux/mazu/internal/releases"
 	"github.com/theoqueyroux/mazu/internal/stack"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
@@ -179,8 +180,18 @@ func (m *Manager) Status(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	seen, err := look(ctx, configuration)
-	if err != nil {
+	var seen overview
+	var newer string
+	if err := parallel(
+		func() (err error) {
+			seen, err = look(ctx, configuration)
+			return err
+		},
+		func() error {
+			newer = m.newerRelease(ctx)
+			return nil
+		},
+	); err != nil {
 		return err
 	}
 	if err := m.printServices(configuration, seen.services, seen.tailnet); err != nil {
@@ -191,5 +202,8 @@ func (m *Manager) Status(ctx context.Context) error {
 			seen.tailnetProblem)
 	}
 	m.reportMedia(configuration)
+	if newer != "" {
+		fmt.Fprintf(m.out, "\n%s is out: %s update\n", releases.Name(newer), underHome(m.command()))
+	}
 	return m.checkLANAddress(configuration.LANAddress)
 }

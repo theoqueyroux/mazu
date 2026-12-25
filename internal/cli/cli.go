@@ -14,6 +14,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/api"
 	"github.com/theoqueyroux/mazu/internal/manage"
 	"github.com/theoqueyroux/mazu/internal/mcp"
+	"github.com/theoqueyroux/mazu/internal/releases"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 	"github.com/theoqueyroux/mazu/internal/solver"
 )
@@ -25,7 +26,13 @@ var commands = map[string]command{
 	"down":   (*manage.Manager).Down,
 	"status": (*manage.Manager).Status,
 	"mcp":    (*manage.Manager).MCP,
-	"update": (*manage.Manager).Update,
+}
+
+// updateCommands are the steps of an update that a new version does for the one before it. Both
+// know them by these names, so the names have to stay. Usage leaves them out.
+var updateCommands = map[string]command{
+	manage.SetUpCommand:    (*manage.Manager).SetUpUpdate,
+	manage.ServicesCommand: (*manage.Manager).UpdateServices,
 }
 
 // Run executes the command named by args and writes its output to stdout.
@@ -71,6 +78,12 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if args[0] == "indexer" {
 		return withAnswer(indexer(ctx, manager, args[1:]))
+	}
+	if args[0] == "update" {
+		return withAnswer(update(ctx, manager, args[1:]))
+	}
+	if run, ok := updateCommands[args[0]]; ok && len(args) == 1 {
+		return withAnswer(run(manager, ctx))
 	}
 	if run, ok := ownCommands[args[0]]; ok && len(args) == 1 {
 		return run(manager, ctx)
@@ -231,6 +244,16 @@ func seed(ctx context.Context, manager *manage.Manager, args []string) error {
 		return manager.SetSeeding(ctx, args[0] == "on")
 	}
 	return wrong("seed", "use on, off or nothing")
+}
+
+func update(ctx context.Context, manager *manage.Manager, args []string) error {
+	switch {
+	case len(args) == 0:
+		return manager.Update(ctx, false)
+	case len(args) == 1 && args[0] == releases.Development:
+		return manager.Update(ctx, true)
+	}
+	return wrong("update", "use dev or nothing")
 }
 
 func uninstall(ctx context.Context, manager *manage.Manager, args []string) error {

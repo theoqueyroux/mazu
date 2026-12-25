@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/theoqueyroux/mazu/internal/config"
 	"github.com/theoqueyroux/mazu/internal/docker"
 	"github.com/theoqueyroux/mazu/internal/image"
 	"github.com/theoqueyroux/mazu/internal/media"
@@ -30,42 +31,83 @@ const (
 	retryInterval = 5 * time.Second
 )
 
-// Update moves every idle service to its newest version. A service that does not start gets
-// its old version and configuration back.
-func (m *Manager) Update(ctx context.Context) error {
-	configuration, err := m.store.Load()
-	if err != nil {
-		return err
-	}
-	if configuration.PreviousLogin != nil {
-		return errors.New("only some services have the new login, so mazu cannot tell " +
-			"whether they are in use; run `mazu install` to finish that change first")
-	}
-	if err := media.CheckMounted(configuration.Media, configuration.MediaID); err != nil {
-		return err
-	}
-	lock, err := lockOperation()
+// UpdateServices moves every idle service to its newest version. A service that does not start
+// gets its old version and configuration back.
+func (m *Manager) UpdateServices(ctx context.Context) error {
+	_, lock, err := m.beginUpdate(ctx)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
+	return m.updateServices(ctx)
+}
+
+// beginUpdate makes sure that the services can be updated. The caller closes the lock.
+func (m *Manager) beginUpdate(ctx context.Context) (config.Config, *os.File, error) {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return configuration, nil, err
+	}
+	if configuration.PreviousLogin != nil {
+		return configuration, nil, errors.New("only some services have the new login, so mazu " +
+			"cannot tell whether they are in use; run `mazu install` to finish that change first")
+	}
+	if err := media.CheckMounted(configuration.Media, configuration.MediaID); err != nil {
+		return configuration, nil, err
+	}
+	lock, err := lockOperation()
+	if err != nil {
+		return configuration, nil, err
+	}
 	if err := m.undoInterrupted(ctx); err != nil {
+		return configuration, nil, errors.Join(err, lock.Close())
+	}
+	return configuration, lock, nil
+}
+
+func (m *Manager) updateServices(ctx context.Context) error {
+	installed, wanted, err := m.imageVersions()
+	if err != nil {
 		return err
+	}
+	raised := len(changedImages(installed, wanted)) > 0
+	programErr := m.downloadPrograms(ctx)
+	if programErr == nil {
+		programErr = m.replacePrograms(ctx)
 	}
 	fmt.Fprintln(m.out, "Looking for new versions...")
 	targets, lookupErr := m.newestImages(ctx)
 	if len(targets) == 0 {
-		if lookupErr == nil {
+		if lookupErr == nil && programErr == nil {
 			fmt.Fprintln(m.out, "Every service is up to date.")
 		}
-		return lookupErr
+		return errors.Join(programErr, lookupErr)
 	}
 	skipped, err := m.replaceImages(ctx, targets)
+	if raised && ctx.Err() == nil {
+		// This mazu was made for these versions, which can have settings that the old ones lacked.
+		err = errors.Join(err, m.connectAgain(ctx))
+	}
 	if skipped {
 		err = errors.Join(err, errors.New("some services were in use and were not updated; "+
 			"run `mazu update` again later"))
 	}
-	return errors.Join(lookupErr, err)
+	return errors.Join(programErr, lookupErr, err)
+}
+
+// connectAgain gives the services their settings again.
+func (m *Manager) connectAgain(ctx context.Context) error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	return m.whileHoldingDocker(ctx, func() error {
+		release, err := m.startServices(ctx, configuration)
+		if err != nil {
+			return err
+		}
+		return errors.Join(m.wire(ctx, configuration), release())
+	})
 }
 
 // undoInterrupted returns to the backup when an earlier run ended before the new version

@@ -87,6 +87,7 @@ build() {
     mkdir "$directory/source" &&
       (cd "$clone" &&
         cp -R flake.nix flake.lock nix go.mod go.sum main.go internal "$directory/source") &&
+      { version > "$directory/source/version" || rm "$directory/source/version"; } &&
       built=$(nix --quiet --extra-experimental-features 'nix-command flakes' \
         build --no-link --print-out-paths "path:$directory/source") || return
     mazu=$built/bin/mazu
@@ -96,6 +97,19 @@ build() {
   else
     fail "building a clone needs Nix on Linux, or Go 1.21 or newer from https://go.dev/dl"
   fi
+}
+
+# Prints the version that Go would give to the clone, so that `mazu update` knows what is newer. Nix
+# does not see the repository. Fails without git or the tag of a release.
+version() {
+  tag=$(git -C "$clone" describe --tags --match 'v[0-9]*' --abbrev=0 2> /dev/null) || return
+  commit=$(git -C "$clone" rev-parse HEAD) || return
+  if [ "$(git -C "$clone" rev-parse "$tag^{commit}")" = "$commit" ]; then
+    echo "$tag"
+    return
+  fi
+  time=$(TZ=UTC0 git -C "$clone" log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S) || return
+  echo "${tag%.*}.$((${tag##*.} + 1))-0.$time-$(echo "$commit" | cut -c 1-12)"
 }
 
 # Go since 1.21 fetches a newer Go by itself if the source needs one.

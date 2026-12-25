@@ -2,13 +2,9 @@ package manage
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,6 +30,7 @@ func (m *Manager) downloadPrograms(ctx context.Context) error {
 		return fmt.Errorf("the program of Jellyfin %s is missing, and this mazu has only %s; "+
 			"install the newest mazu", version, stack.JellyfinVersion)
 	}
+	fmt.Fprintf(m.out, "downloading jellyfin %s\n", version)
 	if err := n.fetchApp(ctx); err != nil {
 		return fmt.Errorf("download Jellyfin: %w", err)
 	}
@@ -54,7 +51,7 @@ func (n native) fetchApp(ctx context.Context) error {
 		return err
 	}
 	disk := filepath.Join(partial, "jellyfin.dmg")
-	if err := download(ctx, stack.JellyfinURL, stack.JellyfinSum, disk); err != nil {
+	if err := files.Download(ctx, stack.JellyfinURL, stack.JellyfinSum, disk); err != nil {
 		return err
 	}
 	if err := command(ctx, "hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-noautoopen",
@@ -89,34 +86,6 @@ func command(ctx context.Context, name string, args ...string) error {
 	output, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s: %w: %s", name, err, output)
-	}
-	return nil
-}
-
-func download(ctx context.Context, url, sum, path string) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return err
-	}
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		return err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", url, response.Status)
-	}
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	hash := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(file, hash), response.Body); err != nil {
-		return err
-	}
-	if found := hex.EncodeToString(hash.Sum(nil)); found != sum {
-		return fmt.Errorf("%s has the checksum %s instead of %s", url, found, sum)
 	}
 	return nil
 }

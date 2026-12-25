@@ -41,3 +41,9 @@ func (p paths) pending() string { return filepath.Join(p.data, "update.json") }
 
 // jellyfin holds the program and the data of Jellyfin where it runs outside Docker.
 func (p paths) jellyfin() string { return filepath.Join(p.data, "jellyfin") }
+
+// self holds what an update of mazu itself needs. A backup of a service leaves the backups out.
+func (p paths) self() string { return filepath.Join(p.backups(), "mazu") }
+
+// latest is what mazu last heard about its newest release.
+func (p paths) latest() string { return filepath.Join(p.data, "latest.json") }

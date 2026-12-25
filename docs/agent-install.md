@@ -108,7 +108,8 @@ for an indexer first if there is none. From then on the MCP server guides the as
 
 `~/.local/bin/mazu --help` lists every command. It does not say that:
 
-- Upgrading mazu itself is steps 1 and 3; `mazu update` only updates the services.
+- `mazu update` upgrades mazu and its services. mazu 0.1.2 and older only update the services with
+  it: upgrade those once with steps 1 and 3.
 - The other services open through an SSH tunnel with the same port on both sides, such as
   `ssh -L 9696:127.0.0.1:9696 <server>` for Prowlarr. `mazu status` shows the ports.
 - `mazu delete <title>` deletes a film or series with its download, which is the same file on disk.

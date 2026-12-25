@@ -54,7 +54,7 @@ Tell an AI agent on the machine that will hold the videos:
 > Follow https://github.com/theoqueyroux/mazu/blob/master/docs/agent-install.md to install mazu.
 
 Or do it yourself. This downloads the newest release and asks for the folder, your login and
-whether to use Tailscale, if you have it. Run it again to upgrade:
+whether to use Tailscale, if you have it:
 
 ```sh
 curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install.sh | sh
@@ -62,6 +62,9 @@ curl -fsSL https://github.com/theoqueyroux/mazu/releases/latest/download/install
 
 Or build it, with Go or, on Linux, Nix: clone this repository and run `./install.sh`. Both take the
 options of `mazu install`, such as `| sh -s -- --media /mnt/hdd/mazu`, which then asks nothing.
+
+To upgrade mazu and its services, run `mazu update`. mazu 0.1.2 and older only update the services
+with it: run the command above once more there, which keeps your login and choices.
 
 If you type no password, mazu generates one. To change it, run `mazu install --login`.
 

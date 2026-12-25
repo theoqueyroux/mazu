@@ -15,7 +15,7 @@ const usage = `usage: mazu <command> [options]
   status     show each service and its address
   up         start services on demand
   down       stop every service
-  update     move every service to its newest version
+  update     move mazu and every service to their newest versions
   mcp        connect an AI assistant
   uninstall  remove mazu, but keep your videos
              --all deletes them too
@@ -152,10 +152,16 @@ Listen for connections and start services on demand, also after a reboot.
 Stop every service now, even while somebody is watching, and stop listening.
 mazu up turns them on again.
 `,
-	"update": `usage: mazu update
+	"update": `usage: mazu update [dev]
 
-Move every service to its newest version. Those in use keep theirs; run it again later.
-If a new version does not start, the old one comes back with its settings.
+Move mazu to its newest release, then every service to its newest version. Your login, choices and
+videos stay. Services in use keep their version; run it again later.
+If a new version does not work, the old one comes back with its settings.
+
+  dev  the newest development version of mazu; mazu update leaves it once a newer release is out
+
+examples    mazu update
+            mazu update dev
 `,
 	"mcp": `usage: mazu mcp
 

@@ -315,7 +315,7 @@ failed_update() {
   sed -Ei "s|(/radarr):[^@]+@|\1:$old@|" "$data/images.json"
   break_new_version "$old" > "$programs/docker"
   chmod +x "$programs/docker"
-  if output=$(PATH=$programs:$PATH product update 2>&1); then
+  if output=$(PATH=$programs:$PATH product update-services 2>&1); then
     fail "the update did not fail: $output"
   fi
   printf '%s\n' "$output"
