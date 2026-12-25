@@ -95,6 +95,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - A service lives while its proxy, hold or check unit needs it (`StopWhenUnneeded`). FlareSolverr
   only wakes through its socket.
 - Unknown activity counts as busy. `install` and `update` leave busy services alone.
+- Radarr and Sonarr stay up for their own downloads only, and not while others get their copy.
 - An update backs up and replaces one service at a time; `update.json` lets a later run undo it.
 - Never lower the version of a service: databases only migrate forward. A new major version needs a
   new mazu, tested on it.
@@ -199,6 +200,7 @@ next        mazu install --login        choose your own password
 - An error says what failed and, if the user can fix it, the command that does.
 - Call something faster or smaller only with numbers from before and after, measured the same way.
   Asleep, all of it takes about 6 MiB (`scripts/idle-memory.sh <uid>`); Jellyfin wakes in about 3 s.
+  Bazarr, with all it needs, wakes in about 4 s.
 
 ## Commits
 
