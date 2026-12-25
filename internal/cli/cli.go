@@ -109,15 +109,6 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 	var order mcp.Order
 	flags := flag.NewFlagSet("get", flag.ContinueOnError)
 	flags.StringVar(&order.Quality, "quality", "", "")
-	flags.BoolFunc("no-bluray", "", func(text string) error {
-		no, err := strconv.ParseBool(text)
-		order.Source = servarr.Any
-		if no {
-			order.Source = servarr.NoBluray
-		}
-		return err
-	})
-	flags.StringVar(&order.Codec, "codec", "", "")
 	flags.StringVar(&order.Audio, "audio", "", "")
 	flags.StringVar(&order.Subtitles, "subtitles", "", "")
 	flags.Func("season", "", func(text string) error {

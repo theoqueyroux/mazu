@@ -19,6 +19,36 @@ func (r Release) names(codec string) bool {
 	return regexp.MustCompile("(?i)" + codecs[codec]).MatchString(string(r.Title))
 }
 
+// notBluray has the other sources, as names of releases tell them. Radarr and Sonarr guess one for
+// a name without any, and "web" alone can be a word of the title.
+var notBluray = regexp.MustCompile(`(?i)web[-_. ]?(dl|rip|mux)|[hps]dtv|tvrip|dvd|\bdsr\b` +
+	`|(\d{3,4}p|amzn|nf|dsnp|hmax|atvp)[-_. ]web\b` +
+	`|\bweb[-_. ](\d{3,4}p|[xh][ .]?26|avc|hevc|ddp?\d)`)
+
+// Codec returns X264 or X265, or nothing if the name does not tell which of them it is.
+func (r Release) Codec() string {
+	switch x264, x265 := r.names(X264), r.names(X265); {
+	case x264 && !x265:
+		return X264
+	case x265 && !x264:
+		return X265
+	default:
+		return ""
+	}
+}
+
+// Source returns Bluray or NoBluray, or nothing if the name does not tell.
+func (r Release) Source() string {
+	switch {
+	case isBluray(r.Quality.Source):
+		return Bluray
+	case notBluray.MatchString(string(r.Title)):
+		return NoBluray
+	default:
+		return ""
+	}
+}
+
 func formatName(codec string) string { return codec + profileSuffix }
 
 // addFormat creates the custom format that lets a profile tell the codec, unless it is there. The

@@ -43,22 +43,17 @@ examples    mazu install --media /mnt/hdd/mazu
 `,
 	"get": `usage: mazu get <title> [options]
 
-Download a film or series. It shows what it found and asks before it starts.
+Download a film or series. It lists each quality that exists and starts the one that you pick.
 
   --quality <quality>      720p, 1080p or 4K
   --audio <language>       such as English, or Any
   --subtitles <languages>  one or several, such as "English, French", or "As set in Bazarr"
   --season <number>        of a series; 0 has the specials
   --episodes <numbers>     only these, such as 1,2
-  --codec <codec>          x265, which is smaller, or x264
-  --no-bluray              take no copy of a Blu-ray disc
-
-mazu remembers the codec and --no-bluray for the title.
---codec Any and --no-bluray=false allow the others again.
 
 examples    mazu get His Girl Friday
             mazu get His Girl Friday --quality 1080p --subtitles "English, French"
-            mazu get The Beverly Hillbillies --season 1 --codec x265 --no-bluray
+            mazu get The Beverly Hillbillies --season 1
 `,
 	"ls": `usage: mazu ls [<text>]
 

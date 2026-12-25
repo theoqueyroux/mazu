@@ -10,13 +10,13 @@ import (
 	"syscall"
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 // Order is a request from the terminal. What the user did not say is empty.
 type Order struct {
 	Text                      string
 	Quality, Audio, Subtitles string
-	Source, Codec             string
 	Season                    *int
 	Episodes                  []int
 }
@@ -64,7 +64,7 @@ func (s *server) settleOrder(
 ) (proposal, choice, error) {
 	said, err := downloadInput{
 		Quality: order.Quality, Audio: order.Audio, Subtitles: order.Subtitles,
-		Source: order.Source, Codec: order.Codec,
+		Source: servarr.Any, Codec: servarr.Any, // The list shows them all.
 	}.said()
 	if err != nil {
 		return proposal{}, choice{}, err
@@ -80,7 +80,7 @@ func (s *server) settleOrder(
 		return proposal{}, choice{}, err
 	}
 	proposed.usualSubtitles = s.usualLanguages(ctx, wanted.kind, proposed.title.id)
-	answer, err := proposed.confirm(ctx, out, choose)
+	agreed, answer, err := proposed.confirm(ctx, out, choose)
 	if err == nil {
 		err = ctx.Err()
 	}
@@ -89,7 +89,7 @@ func (s *server) settleOrder(
 		defer cancel()
 		s.withdraw(ctx, proposed)
 	}
-	return proposed, answer, err
+	return agreed, answer, err
 }
 
 // identify finds the title that the user means, and its season.
@@ -204,9 +204,12 @@ func (m match) askSeason(ctx context.Context, choose Chooser) (int, error) {
 	return numbers[index], nil
 }
 
-// confirm shows what would be downloaded until the user says yes or no. It starts with what they
-// said or, for the rest, took the last time, so that Enter is enough.
-func (p proposal) confirm(ctx context.Context, out io.Writer, choose Chooser) (choice, error) {
+// confirm lists what can be downloaded until the user picks one or says no. It starts with what
+// they said or, for the rest, the usual, so that Enter is enough. The proposal that it returns
+// offers only what they picked.
+func (p proposal) confirm(
+	ctx context.Context, out io.Writer, choose Chooser,
+) (proposal, choice, error) {
 	if p.missing() {
 		fmt.Fprintln(out, "Not everything that you asked for is available.")
 	}
@@ -214,48 +217,36 @@ func (p proposal) confirm(ctx context.Context, out io.Writer, choose Chooser) (c
 		fmt.Fprintf(out, "Every release has a drawback: %q.\n", reasons)
 	}
 	audio, answer := p.audio(), p.complete(choice{})
-	wanted := p.find(answer)
 	for {
 		// Only what exists with the audio.
-		qualities := p.qualities(audioName(answer.Audio))
-		labels := make([]string, len(qualities))
-		current := 0
-		for i, q := range qualities {
-			labels[i] = q.label
-			if q.resolution == wanted.resolution {
-				current = i
-			}
+		varieties, asKept := p.varieties(audioName(answer.Audio))
+		if !asKept {
+			fmt.Fprintf(out, "Nothing is %s, as you wanted this title before.\n",
+				strings.Join(p.kept.Limits(), " and "))
 		}
-		wanted = qualities[current]
-		answer.Quality = wanted.name
-		change, err := choose(ctx, "Download "+p.name()+"?", []string{
-			"Yes",
-			"Change quality    " + wanted.label,
-			"Change audio      " + answer.Audio,
-			"Change subtitles  " + p.shownSubtitles(answer.Subtitles),
+		picked, err := choose(ctx, "Download "+p.name()+"?", append(p.lines(varieties),
+			"Change audio      "+answer.Audio,
+			"Change subtitles  "+p.shownSubtitles(answer.Subtitles),
 			"No",
-		})
+		))
 		if err != nil {
-			return choice{}, err
+			return p, choice{}, err
 		}
-		picked := 0
-		switch change {
+		if picked < len(varieties) {
+			answer.Quality = varieties[picked].name
+			return p.only(varieties[picked]), answer, nil
+		}
+		switch picked - len(varieties) {
 		case 0:
-			return answer, nil
-		case 1:
-			if picked, err = choose(ctx, "Quality:", labels); err == nil {
-				wanted = qualities[picked]
-			}
-		case 2:
 			picked, err = choose(ctx, "Audio, guessed from the names of the releases:", audio)
 			answer.Audio = audio[picked]
-		case 3:
+		case 1:
 			answer.Subtitles, err = chooseSubtitles(ctx, choose)
 		default:
 			err = problem("nothing was started")
 		}
 		if err != nil {
-			return choice{}, err
+			return p, choice{}, err
 		}
 	}
 }

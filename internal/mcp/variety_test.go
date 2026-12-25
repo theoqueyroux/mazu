@@ -1,0 +1,101 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/theoqueyroux/mazu/internal/servarr"
+)
+
+// Every line has to start exactly the releases that it describes, and Enter what a yes did.
+func TestWhatIsPickedFromTheListStarts(t *testing.T) {
+	add := func(name string, resolution int, source string, episodes ...int) offer {
+		o := newOffer(name, false, episodes...)
+		o.Quality.Resolution, o.Quality.Source = resolution, source
+		o.Languages = []servarr.Language{{Name: "English"}}
+		return o
+	}
+	dub := add("dub.x265.WEB-DL", 1080, "webdl", 0)
+	dub.dub, dub.Languages = true, []servarr.Language{{Name: "French"}}
+	tests := []struct {
+		name   string
+		wanted target
+		offers []offer
+		audio  string
+		kept   servarr.Choice
+		want   []string
+	}{
+		{"film", target{kind: film}, []offer{
+			add("a.x264.WEB-DL", 1080, "webdl", 0), add("b.x264.WEB-DL", 1080, "webdl", 0),
+			add("c", 1080, "webdl", 0), add("d.x265.BluRay", 1080, "bluray", 0),
+			add("e.HEVC", 2160, "webdl", 0), dub,
+		}, "", servarr.Choice{}, []string{
+			"1080p x264 no Blu-ray: a.x264.WEB-DL", "1080p x265 Blu-ray: d.x265.BluRay",
+			"4K x265 source ?: e.HEVC",
+		}},
+		{"dub", target{kind: film}, []offer{add("a.x264", 1080, "webdl", 0), dub}, "French",
+			servarr.Choice{},
+			[]string{"1080p x265 no Blu-ray: dub.x265.WEB-DL"}},
+		{"season", target{kind: series, season: 1}, []offer{
+			add("one.x264.HDTV", 1080, "television", 1), add("two.x265.HDTV", 1080, "television", 2),
+			add("pack.x264.BluRay", 1080, "bluray", 1, 2), add("two.x265.WEB-DL", 2160, "web", 2),
+		}, "", servarr.Choice{}, []string{
+			"1080p mixed no Blu-ray: one.x264.HDTV two.x265.HDTV",
+			"1080p x264 Blu-ray: pack.x264.BluRay", "1080p x264 no Blu-ray: one.x264.HDTV",
+			"1080p x265 no Blu-ray: two.x265.HDTV",
+			"up to 4K mixed no Blu-ray: two.x265.WEB-DL one.x264.HDTV",
+			"4K x265 no Blu-ray: two.x265.WEB-DL",
+		}},
+		{"kept codec", target{kind: film}, []offer{
+			add("a.x264", 1080, "webdl", 0), add("b.x265", 1080, "webdl", 0),
+		}, "", servarr.Choice{Codec: servarr.X265}, []string{
+			"1080p x265 source ?: b.x265", "1080p x264 source ?: a.x264",
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			p := proposal{wanted: test.wanted, offers: test.offers, kept: test.kept}
+			p.said.Audio, p.first.Audio = test.audio, test.audio
+			var got []string
+			for line := 0; line == 0 || line < len(got); line++ {
+				agreed, answer, err := p.confirm(t.Context(), io.Discard,
+					func(_ context.Context, _ string, options []string) (int, error) {
+						if line == 0 {
+							got = make([]string, len(options)-3)
+						}
+						facts, _, _ := strings.Cut(options[line], "0 kB")
+						got[line] = strings.Join(strings.Fields(facts), " ")
+						return line, nil
+					})
+				if err != nil {
+					t.Fatal(err)
+				}
+				chosen, _, err := agreed.pick(answer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				names := make([]string, len(chosen))
+				for i, o := range chosen {
+					names[i] = o.GUID
+				}
+				if keeps := agreed.taken(answer).Codec; line == 0 && keeps != test.kept.Codec ||
+					line > 0 && keeps != "" {
+					t.Errorf("line %d: the title keeps to %q", line+1, keeps)
+				}
+				got[line] = fmt.Sprintf("%s: %s", got[line], strings.Join(names, " "))
+			}
+			if !slices.Equal(got, test.want) {
+				t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(test.want, "\n"))
+			}
+			usual, _, err := p.pick(choice{})
+			if test.kept.Codec == "" && err == nil && len(usual) == 1 &&
+				!strings.HasSuffix(got[0], ": "+usual[0].GUID) {
+				t.Errorf("Enter starts %s, not %s", got[0], usual[0].GUID)
+			}
+		})
+	}
+}

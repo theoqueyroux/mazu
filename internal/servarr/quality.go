@@ -26,6 +26,7 @@ const (
 	// the largest ones. X264 and X265 are the codecs they can ask for. Any takes both back.
 	Any      = "Any"
 	NoBluray = "No Blu-ray"
+	Bluray   = "Blu-ray" // Only what a release is; nobody can ask for it.
 	X264     = "x264"
 	X265     = "x265"
 	noBluray = "no Blu-ray" // In the names of qualities and profiles.

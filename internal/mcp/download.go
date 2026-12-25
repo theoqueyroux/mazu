@@ -91,6 +91,7 @@ type proposal struct {
 	there  map[int]string // Episodes that no release may bring, with the reason.
 	beyond bool           // The offers are outside the limits, because nothing is within them.
 	own    bazarr.Set     // The subtitles that mazu gave the title before.
+	kept   servarr.Choice // The quality that the title keeps to since before.
 
 	usualSubtitles string // What "As set in Bazarr" means for the title now, if known.
 }
@@ -283,7 +284,7 @@ func (s *server) propose(
 	proposed := proposal{
 		id: rand.Text(), at: time.Now(), asked: in.String(), wanted: wanted,
 		more: in.others(wanted.season), title: found.title, offers: offers,
-		listed: found.offers, there: taken, beyond: beyond, own: languages, said: said,
+		listed: found.offers, there: taken, beyond: beyond, own: languages, kept: own, said: said,
 		first: servarr.Choice{
 			Resolution: cmp.Or(said.Resolution, own.Resolution), // Never that of another title.
 			Audio:      cmp.Or(said.Audio, last.Audio),
@@ -322,8 +323,7 @@ func chooseWithin(
 		text = strings.Join(limits.Limits(), " and ") + " together"
 	}
 	return nil, false, problem("there are releases, but none with " + text + ", which the user " +
-		"wants, so nothing was started. Source or codec Any allows the others; for mazu get, " +
-		"--no-bluray=false or --codec any")
+		"wants, so nothing was started. Source or codec Any allows the others")
 }
 
 // within is the same proposal after the user typed another source or codec as the answer.
