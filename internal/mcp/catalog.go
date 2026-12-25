@@ -108,8 +108,8 @@ type catalog interface {
 }
 
 const (
-	inLibrary   = "is already in the library"
-	downloading = "is already being downloaded"
+	inLibrary   = "already in the library"
+	downloading = "already being downloaded, as `mazu ls` shows"
 )
 
 type films struct{ *servarr.Radarr }
@@ -392,8 +392,7 @@ func (s shows) offers(
 	if len(episodes) > 0 && !slices.ContainsFunc(episodes, func(e servarr.Episode) bool {
 		return taken[e.Number] == ""
 	}) {
-		return nil, problem("nothing was started: the whole season is there or on its way already, " +
-			"and mazu never replaces a video")
+		return nil, seasonTaken(wanted.season, taken)
 	}
 	if err := checkAired(episodes); err != nil {
 		return nil, err

@@ -377,8 +377,8 @@ func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, 
 	}
 	if numbers := slices.Sorted(maps.Keys(taken)); err != nil && numbers[0] > 0 {
 		err = problem(fmt.Sprintf("nothing was started: every release that is offered brings an "+
-			"episode that is there or on its way already, which mazu never replaces. These are: %v. "+
-			"For the others, give their numbers as episodes", numbers))
+			"episode that mazu would replace, which it never does: %s. For the others, "+
+			"give their numbers as episodes", whatIsThere(numbers, taken)))
 	}
 	if err == nil {
 		err = problem("no release of this title can be downloaded now: they have no seeders or " +
@@ -479,16 +479,44 @@ func (s *server) proposesOther(refused proposal) bool {
 
 // checkFree refuses what is there already: an import would delete the video it replaces.
 func checkFree(o offer, taken map[int]string) error {
-	for _, number := range o.episodes {
-		reason, ok := taken[number]
-		if ok && number == 0 {
-			return problem("this title " + reason + "; nothing was started")
-		}
-		if ok {
-			return problem(fmt.Sprintf("episode %d %s; nothing was started", number, reason))
-		}
+	if there := whatIsThere(o.episodes, taken); there != "" {
+		return problem(there + "; nothing was started")
 	}
 	return nil
+}
+
+// seasonTaken refuses a season of which every episode is taken.
+func seasonTaken(season int, taken map[int]string) error {
+	numbers := slices.Sorted(maps.Keys(taken))
+	reason := taken[numbers[0]]
+	if slices.ContainsFunc(numbers, func(n int) bool { return taken[n] != reason }) {
+		return problem(fmt.Sprintf("season %d: %s; nothing was started", season,
+			whatIsThere(numbers, taken)))
+	}
+	return problem(fmt.Sprintf("season %d is %s; nothing was started", season, reason))
+}
+
+// whatIsThere says which of the episodes are in the library and which are on their way, if any.
+func whatIsThere(episodes []int, taken map[int]string) string {
+	var parts []string
+	for _, reason := range []string{inLibrary, downloading} {
+		var same []int
+		for _, number := range episodes {
+			if taken[number] == reason {
+				same = append(same, number)
+			}
+		}
+		switch {
+		case len(same) == 0:
+		case same[0] == 0:
+			parts = append(parts, "this title is "+reason)
+		case len(same) == 1:
+			parts = append(parts, fmt.Sprintf("episode %d is %s", same[0], reason))
+		default:
+			parts = append(parts, "episodes "+joinEpisodes(same)+" are "+reason)
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // start downloads what the user chose. It finishes even if the client leaves, so that
