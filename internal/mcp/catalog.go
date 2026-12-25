@@ -57,6 +57,9 @@ type title struct {
 type offer struct {
 	servarr.Release
 	episodes []int
+	// dub is a film without its original language, while other offers have it. Only a user who names
+	// its audio gets it.
+	dub bool
 }
 
 // catalog is what the tools need from Radarr for films and from Sonarr for series.
@@ -183,7 +186,7 @@ func (f films) offers(
 	var offers []offer
 	for _, release := range releases {
 		if release.MovieID == wanted.id {
-			offers = append(offers, offer{release, []int{0}})
+			offers = append(offers, offer{Release: release, episodes: []int{0}})
 		}
 	}
 	return offers, err
@@ -398,7 +401,7 @@ func (s shows) offers(
 			})
 		})
 		if matchesSeason(release, wanted) && !other {
-			offers = append(offers, offer{release, release.Episodes})
+			offers = append(offers, offer{Release: release, episodes: release.Episodes})
 		}
 	}
 	return offers, err

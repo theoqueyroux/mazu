@@ -210,11 +210,11 @@ func (p proposal) confirm(ctx context.Context, out io.Writer, choose Chooser) (c
 	if p.missing() {
 		fmt.Fprintln(out, "Not everything that you asked for is available.")
 	}
-	if p.beyond {
-		fmt.Fprintf(out, "Every release has a drawback: %q.\n", p.reasons())
+	if reasons := p.reasons(); len(reasons) > 0 {
+		fmt.Fprintf(out, "Every release has a drawback: %q.\n", reasons)
 	}
 	audio, answer := p.audio(), p.complete(choice{})
-	wanted := p.named(answer.Quality, "")
+	wanted := p.find(answer)
 	for {
 		// Only what exists with the audio.
 		qualities := p.qualities(audioName(answer.Audio))

@@ -48,8 +48,8 @@ func (p proposal) question() question {
 		rows = append(rows, row{"seeders", fmt.Sprintf(
 			"%d, so it can be slow or never finish", seeders)})
 	}
-	if p.beyond {
-		rows = append(rows, row{"drawback", fmt.Sprintf("%q", strings.Join(p.reasons(), "; "))})
+	if reasons := p.reasons(); len(reasons) > 0 {
+		rows = append(rows, row{"drawback", fmt.Sprintf("%q", strings.Join(reasons, "; "))})
 	}
 	if p.missing() {
 		text := "not all that you asked for exists"
@@ -103,11 +103,12 @@ func as(list []string, value string) string {
 }
 
 // usual returns the quality and the audio to offer. They have to exist together, so that a yes is
-// enough: if the user said the audio, the quality follows, and otherwise any audio will do.
+// enough: if the user said the audio, the quality follows, and otherwise any audio will do. That of
+// the last title is no reason to offer a dub.
 func (p proposal) usual() (quality, string) {
 	all, spoken := p.qualities(""), p.qualities(audioName(p.first.Audio))
-	if p.first.Audio == "" || len(spoken) == 0 ||
-		p.said.Audio == "" && spoken[0].resolution != all[0].resolution {
+	if p.first.Audio == "" || len(spoken) == 0 || p.said.Audio == "" &&
+		(spoken[0].resolution != all[0].resolution || spoken[0].offers[0].dub) {
 		return all[0], anyAudio
 	}
 	return spoken[0], p.first.Audio
@@ -181,7 +182,7 @@ func (p proposal) missing() bool {
 func (p proposal) taken(answer choice) servarr.Choice {
 	answer = p.complete(answer)
 	return servarr.Choice{
-		Resolution: p.named(answer.Quality, "").resolution,
+		Resolution: p.find(answer).resolution,
 		Audio:      answer.Audio, Subtitles: answer.Subtitles,
 		Source: p.first.Source, Codec: p.first.Codec,
 	}
@@ -190,9 +191,10 @@ func (p proposal) taken(answer choice) servarr.Choice {
 // complete has the usual for what the answer leaves out, and the others in the words of mazu.
 func (p proposal) complete(answer choice) choice {
 	quality, audio := p.usual()
+	answer.Audio = cmp.Or(as(p.audio(), answer.Audio), audio)
 	return choice{
-		Quality: cmp.Or(p.named(answer.Quality, "").name, answer.Quality, quality.name),
-		Audio:   cmp.Or(as(p.audio(), answer.Audio), audio),
+		Quality: cmp.Or(p.find(answer).name, answer.Quality, quality.name),
+		Audio:   answer.Audio,
 		Subtitles: cmp.Or(namedSubtitles(answer.Subtitles), answer.Subtitles, p.first.Subtitles,
 			usualSubtitles),
 	}
@@ -205,11 +207,22 @@ func (p proposal) audio() []string {
 
 const maxReasons = 4
 
-// reasons says why Radarr or Sonarr would not pick what is offered.
+// reasons says why Radarr or Sonarr would not pick what is offered, or nothing if they would. A dub
+// is no drawback for a user who asked for it.
 func (p proposal) reasons() []string {
+	if !p.beyond {
+		return nil
+	}
 	var reasons []string
-	for _, quality := range p.qualities("") {
+	qualities, asked := p.qualities(audioName(p.said.Audio)), audioName(p.said.Audio) != ""
+	if len(qualities) == 0 {
+		qualities, asked = p.qualities(""), false
+	}
+	for _, quality := range qualities {
 		for _, reason := range quality.offers[0].Rejections {
+			if asked && servarr.WantsOriginal(reason) {
+				continue
+			}
 			if len(reasons) < maxReasons && !slices.Contains(reasons, string(reason)) {
 				reasons = append(reasons, string(reason))
 			}
@@ -224,6 +237,14 @@ type quality struct {
 	label      string // With the size and more.
 	resolution int    // Some episodes may only exist in a lower one.
 	offers     []offer
+}
+
+// find returns the quality of a complete answer, or the same one with other audio, or nothing.
+func (p proposal) find(answer choice) quality {
+	if q := p.named(answer.Quality, audioName(answer.Audio)); q.name != "" {
+		return q
+	}
+	return p.named(answer.Quality, "")
 }
 
 // named finds a quality that is offered with this audio, or nothing.
@@ -338,14 +359,15 @@ func fill(chosen, offers []offer, resolution int, audio string) []offer {
 	return chosen
 }
 
+// speaks reports whether the audio is there. If any will do, the original language is meant.
 func (o offer) speaks(audio string) bool {
-	return audio == "" || slices.Contains(o.Languages, servarr.Language{Name: audio})
+	return audio == "" && !o.dub || slices.Contains(o.Languages, servarr.Language{Name: audio})
 }
 
 // pick returns what the user chose to download, and the subtitles for it, if any.
 func (p proposal) pick(c choice) ([]offer, bazarr.Set, error) {
 	c = p.complete(c)
-	wanted := p.named(c.Quality, "")
+	wanted := p.find(c)
 	if wanted.name == "" {
 		text := "no release has this quality, so nothing was started. There is:"
 		for _, quality := range p.qualities("") {

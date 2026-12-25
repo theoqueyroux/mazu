@@ -20,7 +20,7 @@ func newOffer(guid string, rejected bool, episodes ...int) offer {
 	if rejected {
 		release.Rejections = []servarr.Untrusted{"too large"}
 	}
-	return offer{release, episodes}
+	return offer{Release: release, episodes: episodes}
 }
 
 func TestChoose(t *testing.T) {
@@ -127,6 +127,56 @@ func TestPickCoversTheSeason(t *testing.T) {
 		if strings.Join(got, " ") != want {
 			t.Errorf("%d: got %v, want %s", resolution, got, want)
 		}
+	}
+}
+
+// The original language wins, also over better dubs and the audio of the last title, unless the
+// user names another.
+func TestADubIsOnlyForWhoAsksForIt(t *testing.T) {
+	add := func(guid string, resolution int, audio string, rejections ...servarr.Untrusted) offer {
+		o := newOffer(guid, false, 0)
+		o.Quality.Resolution, o.Languages = resolution, []servarr.Language{{Name: audio}}
+		o.Rejections = rejections
+		return o
+	}
+	const isDub = "Original Language (English) is wanted, but found French"
+	original, dub := add("original", 720, "English"), add("dub", 1080, "French", isDub)
+	huge := add("huge", 1080, "English", "too large")
+	french := servarr.Choice{Audio: "French"}
+	tests := []struct {
+		name       string
+		offers     []offer
+		said, last servarr.Choice
+		answer     choice
+		want       string
+		drawback   bool
+	}{
+		{"nothing said", []offer{dub, original}, servarr.Choice{}, servarr.Choice{}, choice{},
+			"original", false},
+		{"the last title was one", []offer{dub, original}, servarr.Choice{}, french, choice{},
+			"original", false},
+		{"asked for", []offer{dub, original}, french, french, choice{}, "dub", false},
+		{"typed as the answer", []offer{dub, original}, servarr.Choice{}, servarr.Choice{},
+			choice{Quality: "1080p", Audio: "French"}, "dub", false},
+		{"asked for, with no good original", []offer{huge, dub}, french, french, choice{}, "dub",
+			false},
+		{"only dubs", []offer{dub}, servarr.Choice{}, servarr.Choice{}, choice{}, "dub", true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			offers, beyond, err := choose(test.offers, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := proposal{offers: offers, beyond: beyond, said: test.said, first: test.last}
+			chosen, _, err := p.pick(test.answer)
+			if err != nil || len(chosen) != 1 || chosen[0].GUID != test.want {
+				t.Errorf("got %v and error %v, want %s", chosen, err, test.want)
+			}
+			if told := strings.Contains(p.question().Question, "drawback"); told != test.drawback {
+				t.Errorf("got drawback %v in %s", told, p.question().Question)
+			}
+		})
 	}
 }
 
@@ -313,7 +363,7 @@ func TestOnlyWhatTheUserAgreedToStarts(t *testing.T) {
 				t.Fatal(err)
 			}
 			running, problems := grabAll(t.Context(), films{servarr.NewRadarr(radarr.URL, "key")},
-				title{id: 7}, []offer{{agreed[0], []int{0}}})
+				title{id: 7}, []offer{{Release: agreed[0], episodes: []int{0}}})
 			if grabbed != test.starts || (len(running) == 1) != test.starts {
 				t.Errorf("got grabbed %v, running %v, problems %q", grabbed, running, problems)
 			}

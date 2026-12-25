@@ -345,14 +345,15 @@ func (p proposal) within(said servarr.Choice) (proposal, error) {
 }
 
 // choose returns what Radarr or Sonarr would accept themselves or, if there is nothing, what else
-// can be downloaded. Cinema recordings have no resolution.
+// can be downloaded. Dubs come along for a user who wants one. Cinema recordings have no
+// resolution.
 func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, err error) {
 	if len(offers) == 0 {
 		return nil, false, problem("no indexer offers this now; one that just failed is left out " +
 			"for a few minutes, so a later try may find it. Single episodes of older seasons often " +
 			"only exist as a part of the whole season")
 	}
-	var others []offer
+	var dubs, others []offer
 	for _, o := range offers {
 		conflict := checkFree(o, taken)
 		switch {
@@ -362,10 +363,14 @@ func choose(offers []offer, taken map[int]string) (chosen []offer, beyond bool, 
 			chosen = append(chosen, o)
 		case o.Seeders > 0 && o.Quality.Resolution > 0:
 			others = append(others, o)
+			if o.IsDub() {
+				o.dub = true
+				dubs = append(dubs, o)
+			}
 		}
 	}
 	if len(chosen) > 0 {
-		return chosen, false, nil
+		return append(chosen, dubs...), false, nil
 	}
 	if len(others) > 0 {
 		return others, true, nil

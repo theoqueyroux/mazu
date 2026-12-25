@@ -34,6 +34,18 @@ type Release struct {
 	SeasonNumbers []int // Every season in the name. Sonarr only.
 }
 
+// IsDub reports whether only the missing original language keeps Radarr from picking the release.
+func (r Release) IsDub() bool {
+	return len(r.Rejections) == 1 && WantsOriginal(r.Rejections[0])
+}
+
+// WantsOriginal reports whether Radarr rejects a release for lacking the original language of the
+// film, which its API only tells in words.
+func WantsOriginal(rejection Untrusted) bool {
+	return strings.HasPrefix(string(rejection), "Original Language (") &&
+		strings.Contains(string(rejection), " is wanted, but found ")
+}
+
 // Language is one that the app recognises in the name of a release.
 type Language struct{ Name string }
 
