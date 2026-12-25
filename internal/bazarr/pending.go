@@ -13,14 +13,20 @@ const (
 	taskPollInterval = time.Second
 )
 
-// Check learns what Sonarr and Radarr have, then starts a search for missing subtitles.
-// Both must be awake until Bazarr is idle again.
+// Check learns what Sonarr and Radarr have and which subtitles are on the disk, then starts a
+// search for missing ones. Bazarr itself looks at the disk only at night, when it sleeps, and would
+// replace a subtitle that the user added. Both must be awake until Bazarr is idle again.
 func (b *Bazarr) Check(ctx context.Context) error {
-	if err := b.runTasks(ctx, "update_series", "update_movies"); err != nil {
-		return err
-	}
-	if err := b.waitForIdle(ctx); err != nil {
-		return err
+	for _, tasks := range [][]string{
+		{"update_series", "update_movies"},
+		{"series_full_scan_subtitles", "movies_full_scan_subtitles"},
+	} {
+		if err := b.runTasks(ctx, tasks...); err != nil {
+			return err
+		}
+		if err := b.waitForIdle(ctx); err != nil {
+			return err
+		}
 	}
 	return b.runTasks(ctx,
 		"wanted_search_missing_subtitles_series", "wanted_search_missing_subtitles_movies")
