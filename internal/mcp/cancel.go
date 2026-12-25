@@ -36,7 +36,7 @@ func (s *server) cancel(ctx context.Context, in cancelInput) (cancelOutput, erro
 			"cancel the download, which may be checking or moving its files", err)
 	}
 	s.listings.Clear() // They reject the release for being downloaded.
-	return cancelOutput{Canceled: true, Name: clean(torrent.Name)}, nil
+	return cancelOutput{Canceled: true, Name: servarr.CleanText(torrent.Name)}, nil
 }
 
 // findUnfinished only knows the downloads of Radarr and Sonarr, not those the user added.

@@ -137,12 +137,6 @@ func (o offer) warnings() []string {
 	return warnings
 }
 
-func clean(text string) servarr.Untrusted {
-	var cleaned servarr.Untrusted
-	cleaned.UnmarshalText([]byte(text)) // Never fails.
-	return cleaned
-}
-
 func formatSize(bytes int64) string {
 	if bytes < 1e6 {
 		return fmt.Sprintf("%d kB", bytes/1e3)

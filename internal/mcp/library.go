@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/theoqueyroux/mazu/internal/media"
+	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
 // List shows what the library has and what is on its way there. With text, it shows only the names
@@ -113,14 +114,15 @@ func underWay(
 
 func filmTable(films []media.Title) string {
 	return table("FILM\tSIZE", films, func(t media.Title) []string {
-		return []string{string(clean(t.Name)), formatSize(t.Bytes)}
+		return []string{string(servarr.CleanText(t.Name)), formatSize(t.Bytes)}
 	})
 }
 
 func seriesTable(series []media.Title) string {
 	return table("SERIES\tSEASONS\tVIDEOS\tSIZE", series, func(t media.Title) []string {
 		return []string{
-			string(clean(t.Name)), joinSeasons(t.Seasons), strconv.Itoa(t.Videos), formatSize(t.Bytes),
+			string(servarr.CleanText(t.Name)), joinSeasons(t.Seasons),
+			strconv.Itoa(t.Videos), formatSize(t.Bytes),
 		}
 	})
 }

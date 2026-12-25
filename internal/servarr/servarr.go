@@ -39,6 +39,13 @@ func (u *Untrusted) UnmarshalText(text []byte) error {
 	return nil
 }
 
+// CleanText is text from strangers without the characters that UnmarshalText replaces.
+func CleanText(text string) Untrusted {
+	var cleaned Untrusted
+	cleaned.UnmarshalText([]byte(text)) // Never fails.
+	return cleaned
+}
+
 type app struct{ api api.Client }
 
 func newApp(baseURL, version, key string) app {

@@ -93,7 +93,7 @@ var (
 // readable turns the name of a release into a title, such as "Arrival (2016)", if it has the usual
 // form.
 func readable(name string) string {
-	text := strings.TrimSpace(markup.ReplaceAllString(string(clean(name)), " "))
+	text := strings.TrimSpace(markup.ReplaceAllString(string(servarr.CleanText(name)), " "))
 	if parts := seasonName.FindStringSubmatch(text); parts != nil {
 		text = parts[1] + ", season " + strings.TrimPrefix(parts[2], "0")
 		if parts[3] != "" {

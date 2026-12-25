@@ -54,7 +54,7 @@ func (i Indexer) Settings() []Setting {
 		}
 		name, _ := field["name"].(string)
 		label, _ := field["label"].(string)
-		settings = append(settings, Setting{name, cleanText(label)})
+		settings = append(settings, Setting{name, CleanText(label)})
 	}
 	return settings
 }
@@ -97,7 +97,7 @@ func (e providerEntry) indexer() Indexer {
 	enabled, _ := e["enable"].(bool)
 	return Indexer{
 		entry: e, ID: int(id), Definition: text("definitionName"),
-		Name: cleanText(text("name")), Description: cleanText(text("description")),
+		Name: CleanText(text("name")), Description: CleanText(text("description")),
 		Language: text("language"), Privacy: text("privacy"), Enabled: enabled,
 	}
 }
@@ -201,12 +201,6 @@ func (p *Prowlarr) RemoveIndexer(ctx context.Context, indexer Indexer) error {
 		return err
 	}
 	return p.SyncIndexers(ctx)
-}
-
-func cleanText(text string) Untrusted {
-	var cleaned Untrusted
-	cleaned.UnmarshalText([]byte(text)) // Never fails.
-	return cleaned
 }
 
 // FilterIndexers returns those that mention text.
