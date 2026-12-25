@@ -35,6 +35,8 @@ func (l *library) Configure(ctx context.Context, login Login) error {
 		"useScriptImport":     false,
 		"importExtraFiles":    true,
 		"extraFileExtensions": subtitleExtensions,
+		// Any other value lets a corrected release replace a video that is there already.
+		"downloadPropersAndRepacks": "doNotPrefer",
 	}); err != nil {
 		return fmt.Errorf("set up imports: %w", err)
 	}
