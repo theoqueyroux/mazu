@@ -178,7 +178,7 @@ func (m *Manager) replaceIdle(
 			continue
 		}
 		err := m.whileStopped(ctx, clients, s.Name, func() error {
-			return m.replaceImage(ctx, s, target)
+			return m.replace(ctx, s, func() error { return m.setImage(s.Name, target) })
 		})
 		if errors.Is(err, errBusy) {
 			busy[s.Name] = err
@@ -223,12 +223,6 @@ func (m *Manager) download(ctx context.Context, targets stack.Images) (stack.Ima
 	}
 	err := parallel(pulls...)
 	return downloaded, err
-}
-
-func (m *Manager) replaceImage(
-	ctx context.Context, service stack.Service, target image.Image,
-) error {
-	return m.replace(ctx, service, func() error { return m.setImage(service.Name, target) })
 }
 
 // replace backs up a stopped service, changes its version with set and starts it.
