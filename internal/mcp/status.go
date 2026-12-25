@@ -15,6 +15,12 @@ import (
 // statusTimeout keeps status fast when a service hangs.
 const statusTimeout = 10 * time.Second
 
+const (
+	// loadTimeout leaves most of statusTimeout for the rest.
+	loadTimeout  = 4 * time.Second
+	loadInterval = 100 * time.Millisecond
+)
+
 type statusInput struct {
 	Wake bool `json:"wake,omitempty" jsonschema:"start sleeping services to list every download"`
 }
@@ -187,12 +193,27 @@ func (s *server) downloads(
 	return downloads, problems
 }
 
+// torrents gives qBittorrent time to load them after it woke. Until then it says of each that it is
+// being checked and that nothing of it is there, also if it is in the library.
 func (s *server) torrents(ctx context.Context) ([]qbittorrent.Torrent, error) {
 	client, err := s.QBittorrent()
 	if err != nil {
 		return nil, err
 	}
-	return client.Torrents(ctx)
+	for deadline := time.Now().Add(loadTimeout); ; {
+		torrents, err := client.Torrents(ctx)
+		loading := slices.ContainsFunc(torrents, func(t qbittorrent.Torrent) bool {
+			return t.State == qbittorrent.CheckingResumeData
+		})
+		if err != nil || !loading || time.Now().After(deadline) {
+			return torrents, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(loadInterval):
+		}
+	}
 }
 
 func readImports(ctx context.Context, from catalog, fresh bool) (imports, error) {
