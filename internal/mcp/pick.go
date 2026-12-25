@@ -215,13 +215,19 @@ func (s *server) askWhich(ctx context.Context, p pick) (downloadOutput, error) {
 	var own servarr.Choice
 	if len(p.titles) == 1 {
 		own = p.titles[0].kept
+		languages, err := s.keptLanguages(ctx, p.titles[0])
+		if err != nil {
+			return downloadOutput{}, err
+		}
+		own.Subtitles = languages.String()
 	}
 	p.shown = servarr.Choice{
 		Resolution: cmp.Or(p.said.Resolution, own.Resolution, servarr.DefaultResolution),
 		Audio:      cmp.Or(p.said.Audio, last.Audio, anyAudio),
-		Subtitles:  cmp.Or(p.said.Subtitles, namedSubtitles(last.Subtitles), usualSubtitles),
-		Source:     cmp.Or(p.said.Source, own.Source),
-		Codec:      cmp.Or(p.said.Codec, own.Codec),
+		Subtitles: cmp.Or(p.said.Subtitles, own.Subtitles, namedSubtitles(last.Subtitles),
+			usualSubtitles),
+		Source: cmp.Or(p.said.Source, own.Source),
+		Codec:  cmp.Or(p.said.Codec, own.Codec),
 	}
 	if p.shown.Subtitles == usualSubtitles {
 		p.usualSubtitles = s.usualLanguages(ctx, p.titles[0].Kind, 0)
@@ -256,13 +262,15 @@ func (s *server) picked(ctx context.Context, in downloadInput, p pick) (download
 	said, err := downloadInput{
 		Quality:   cmp.Or(in.Confirm.Quality, servarr.ResolutionName(p.shown.Resolution)),
 		Audio:     cmp.Or(in.Confirm.Audio, p.shown.Audio),
-		Subtitles: cmp.Or(in.Confirm.Subtitles, p.shown.Subtitles),
+		Subtitles: in.Confirm.Subtitles,
 		Source:    cmp.Or(in.Confirm.Source, p.shown.Source),
 		Codec:     cmp.Or(in.Confirm.Codec, p.shown.Codec),
 	}.said()
 	if err != nil {
 		return downloadOutput{}, err
 	}
+	// Not through said(), as the title can have a language that only the user added to Bazarr.
+	said.Subtitles = cmp.Or(said.Subtitles, p.shown.Subtitles)
 	out, err := s.downloadChosen(ctx, in, wanted, said, true)
 	if err == nil {
 		s.picks.Delete(in.Confirm.Proposal) // One yes is for one title. After an error it can try again.

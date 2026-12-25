@@ -131,6 +131,37 @@ func (s *server) withStock(
 	return out, nil
 }
 
+// ownLanguages returns what mazu gave a title before, or nothing. The service must be awake.
+func ownLanguages(ctx context.Context, from catalog, titleID int) (bazarr.Set, error) {
+	tag, err := from.Tag(ctx, titleID, bazarr.TagPrefix)
+	if err != nil || tag == "" {
+		return nil, err
+	}
+	return bazarr.ParseTag(tag), nil
+}
+
+// keptLanguages is ownLanguages for a title that may not be in the library.
+func (s *server) keptLanguages(ctx context.Context, of match) (bazarr.Set, error) {
+	from := s.catalogs[of.Kind]
+	done, err := s.wake(ctx, from.service())
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	found, err := from.known(ctx, of.ID)
+	if errors.Is(err, servarr.ErrNoTitle) {
+		return nil, nil
+	}
+	var languages bazarr.Set
+	if err == nil {
+		languages, err = ownLanguages(ctx, from, found.id)
+	}
+	if err != nil {
+		return nil, failed(from.service(), "look up the subtitles of the title", err)
+	}
+	return languages, nil
+}
+
 // languages prefers the tag, which Bazarr only follows once it knows the title. It also tells
 // whether Bazarr does. Both services must be awake.
 func (s *server) languages(

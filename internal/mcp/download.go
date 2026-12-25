@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
@@ -89,6 +90,7 @@ type proposal struct {
 	listed []offer        // All that the indexers have, for other limits.
 	there  map[int]string // Episodes that no release may bring, with the reason.
 	beyond bool           // The offers are outside the limits, because nothing is within them.
+	own    bazarr.Set     // The subtitles that mazu gave the title before.
 
 	usualSubtitles string // What "As set in Bazarr" means for the title now, if known.
 }
@@ -264,6 +266,11 @@ func (s *server) propose(
 		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
 		return proposal{}, failed(from.service(), "look up the quality of the title", err)
 	}
+	languages, err := ownLanguages(ctx, from, found.title.id)
+	if err != nil {
+		s.forget(ctx, from, proposal{wanted: wanted, title: found.title})
+		return proposal{}, failed(from.service(), "look up the subtitles of the title", err)
+	}
 	limits := servarr.Choice{
 		Source: cmp.Or(said.Source, own.Source), Codec: cmp.Or(said.Codec, own.Codec),
 	}
@@ -276,10 +283,11 @@ func (s *server) propose(
 	proposed := proposal{
 		id: rand.Text(), at: time.Now(), asked: in.String(), wanted: wanted,
 		more: in.others(wanted.season), title: found.title, offers: offers,
-		listed: found.offers, there: taken, beyond: beyond, said: said, first: servarr.Choice{
+		listed: found.offers, there: taken, beyond: beyond, own: languages, said: said,
+		first: servarr.Choice{
 			Resolution: cmp.Or(said.Resolution, own.Resolution), // Never that of another title.
 			Audio:      cmp.Or(said.Audio, last.Audio),
-			Subtitles:  cmp.Or(said.Subtitles, namedSubtitles(last.Subtitles)),
+			Subtitles:  cmp.Or(said.Subtitles, languages.String(), namedSubtitles(last.Subtitles)),
 			Source:     limits.Source, Codec: limits.Codec,
 		},
 	}
@@ -519,7 +527,7 @@ func (s *server) start(
 	}
 	took := agreed.taken(answer)
 	if len(problems) == 0 {
-		s.SaveChoice(took) // Without it, the next question only starts elsewhere.
+		s.saveChoice(agreed, took) // Without it, the next question only starts elsewhere.
 	}
 	if err := s.keepQuality(ctx, from, agreed, took); err != nil {
 		problems = append(problems, "the download runs, but the quality was not saved for later "+
@@ -549,6 +557,18 @@ func (s *server) start(
 	out := agreed.output(started, next)
 	out.Releases, out.Problems = describeAll(running), problems
 	return out, nil
+}
+
+// saveChoice leaves out the subtitles that the title had before: they are not for other titles.
+func (s *server) saveChoice(agreed proposal, took servarr.Choice) {
+	if agreed.own != nil && took.Subtitles == agreed.own.String() {
+		last, err := s.LastChoice()
+		if err != nil {
+			return
+		}
+		took.Subtitles = last.Subtitles
+	}
+	s.SaveChoice(took)
 }
 
 // keepQuality makes the title keep to what the user chose, for the episodes that air later.

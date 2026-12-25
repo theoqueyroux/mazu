@@ -360,11 +360,15 @@ func (p proposal) pick(c choice) ([]offer, bazarr.Set, error) {
 		return nil, nil, problem("no release has this audio, so nothing was started. There is: " +
 			strings.Join(known, ", ") + ". Ask the user, then call download again.")
 	}
-	if namedSubtitles(c.Subtitles) == "" {
+	languages := bazarr.Parse(c.Subtitles)
+	if p.own != nil && c.Subtitles == p.own.String() {
+		languages = p.own // It can have one that only the user added to Bazarr.
+	}
+	if languages == nil && c.Subtitles != usualSubtitles {
 		return nil, nil, unknownSubtitles(usualSubtitles + ", or ")
 	}
 	chosen, err := p.pickOffers(wanted, audioName(c.Audio))
-	return chosen, bazarr.Parse(c.Subtitles), err
+	return chosen, languages, err
 }
 
 // pickOffers does not replace the quality that the user chose with another to get the audio.
