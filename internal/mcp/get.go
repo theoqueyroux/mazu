@@ -47,8 +47,8 @@ func Get(
 	for _, r := range begun.Releases {
 		fmt.Fprintf(out, "  %s\n", r.line())
 	}
-	fmt.Fprintf(out, "It will be in Jellyfin when it is complete. Until then, %s shows its progress, "+
-		"at the address in `mazu status`.\n", s.catalogs[agreed.wanted.kind].service())
+	fmt.Fprintln(out, "It will be in Jellyfin when it is complete. Until then, `mazu ls` shows its "+
+		"progress.")
 	if agreed.shownSubtitles(answer.Subtitles) != noSubtitles {
 		fmt.Fprintln(out, "Bazarr looks for the subtitles after that, and may find none.")
 	}
