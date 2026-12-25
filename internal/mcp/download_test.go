@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/theoqueyroux/mazu/internal/api"
 	"github.com/theoqueyroux/mazu/internal/servarr"
@@ -253,6 +254,17 @@ func TestANoStartsNothing(t *testing.T) {
 		if _, err := s.download(t.Context(), in); err == nil {
 			t.Errorf("%s: a yes after the no started it", id)
 		}
+	}
+}
+
+func TestANoKeepsTheTitleOfANewerQuestion(t *testing.T) {
+	older := proposal{id: "older", at: time.Now(), wanted: target{kind: film, id: 1}}
+	newer := proposal{id: "newer", at: older.at.Add(time.Second), wanted: older.wanted}
+	s := &server{}
+	s.proposals.Store(older.id, older)
+	s.proposals.Store(newer.id, newer)
+	if !s.proposesOther(older) || s.proposesOther(newer) {
+		t.Error("the newer question must keep the title, and the older one must not")
 	}
 }
 

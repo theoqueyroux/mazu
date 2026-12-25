@@ -78,6 +78,7 @@ type downloadOutput struct {
 // proposal is a download that waits for the user's answer.
 type proposal struct {
 	id     string
+	at     time.Time
 	asked  string // The request, in the words of the client.
 	wanted target
 	more   []int // Other seasons that the answer is for too.
@@ -267,8 +268,8 @@ func (s *server) propose(
 	}
 	said.Audio = as(spoken(offers), said.Audio)
 	proposed := proposal{
-		id: rand.Text(), asked: in.String(), wanted: wanted, more: in.others(wanted.season),
-		title: found.title, offers: offers,
+		id: rand.Text(), at: time.Now(), asked: in.String(), wanted: wanted,
+		more: in.others(wanted.season), title: found.title, offers: offers,
 		listed: found.offers, there: taken, beyond: beyond, said: said, first: servarr.Choice{
 			Resolution: cmp.Or(said.Resolution, own.Resolution), // Never that of another title.
 			Audio:      cmp.Or(said.Audio, last.Audio),
@@ -444,13 +445,14 @@ func (s *server) disclaim(wanted target) (last bool) {
 	return ok && letGo.(func() bool)()
 }
 
-// proposesOther reports whether the user can still agree to another part of the series.
+// proposesOther reports whether the user can still agree to another part of the series, or to the
+// same in a newer question. An older one was given up.
 func (s *server) proposesOther(refused proposal) bool {
 	found := false
 	s.proposals.Range(func(_, value any) bool {
-		other := value.(proposal).wanted
-		found = other.kind == refused.wanted.kind && other.id == refused.wanted.id &&
-			other != refused.wanted
+		other := value.(proposal)
+		found = other.wanted.kind == refused.wanted.kind && other.wanted.id == refused.wanted.id &&
+			(other.wanted != refused.wanted || other.at.After(refused.at))
 		return !found
 	})
 	return found
