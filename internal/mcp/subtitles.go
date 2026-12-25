@@ -171,12 +171,12 @@ func (s *server) languages(
 	if err != nil {
 		return nil, false, failed("bazarr", "tell the languages of the title", err)
 	}
-	tag, err := from.Tag(ctx, titleID, bazarr.TagPrefix)
+	own, err := ownLanguages(ctx, from, titleID)
 	if err != nil {
 		return nil, false, failed(from.service(), "tell the languages of the title", err)
 	}
-	if tag != "" {
-		languages = bazarr.ParseTag(tag)
+	if own != nil {
+		languages = own
 	}
 	return languages, known, nil
 }
