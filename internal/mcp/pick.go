@@ -61,7 +61,7 @@ func (s *server) candidates(
 		found.Kind, found.ID = in.Kind, in.ID
 		p.titles = []match{found}
 	case strings.TrimSpace(in.Title) != "":
-		found, err := s.find(ctx, s.catalogs[in.Kind], in.Title)
+		found, err := s.named(ctx, in)
 		if err != nil {
 			return pick{}, err
 		}
@@ -88,6 +88,31 @@ func (s *server) candidates(
 		p.more = in.others(p.seasons[0])
 	}
 	return p, nil
+}
+
+// named finds the titles that the request can mean. For more seasons of a series in the library it
+// does not ask the site that Sonarr knows all others from, which can take half a minute.
+func (s *server) named(ctx context.Context, in downloadInput) ([]match, error) {
+	if in.Kind == film || in.Year == 0 || len(in.Seasons) == 0 {
+		return s.find(ctx, s.catalogs[in.Kind], in.Title)
+	}
+	done, err := s.wake(ctx, "sonarr")
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	owned, err := shows{s.Sonarr}.owned(ctx, in.Title, in.Year)
+	if err != nil {
+		return nil, failed("sonarr", "list the library", err)
+	}
+	// It may not know the newest season yet.
+	if len(owned) == 1 && !slices.ContainsFunc(in.Seasons, func(number int) bool {
+		return !slices.Contains(owned[0].Seasons, number)
+	}) {
+		s.matches.Store(target{kind: series, id: owned[0].ID}, owned[0])
+		return owned, nil
+	}
+	return s.find(ctx, s.catalogs[series], in.Title)
 }
 
 // fitting returns the only title that the request can mean, or those to choose from. Radarr and

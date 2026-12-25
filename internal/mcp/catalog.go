@@ -246,18 +246,41 @@ func (s shows) find(ctx context.Context, text string) ([]match, error) {
 	}
 	matches := make([]match, min(len(found), maxMatches))
 	for i := range matches {
-		show := found[i]
-		matches[i] = match{
-			Kind: series, ID: show.TVDBID, Year: show.Year, Library: isAbsent,
-			Seasons: seasonNumbers(show), Title: show.Title, Overview: shorten(show.Overview),
-		}
-		if show.ID > 0 {
-			if err := s.addPresence(ctx, show.ID, &matches[i]); err != nil {
-				return nil, err
-			}
+		if matches[i], err = s.describe(ctx, found[i]); err != nil {
+			return nil, err
 		}
 	}
 	return matches, nil
+}
+
+// owned returns the series of the library with this title and year.
+func (s shows) owned(ctx context.Context, title string, year int) ([]match, error) {
+	all, err := s.AllSeries(ctx)
+	var matches []match
+	for _, show := range all {
+		if show.Year != year || !strings.EqualFold(string(show.Title), title) {
+			continue
+		}
+		found, err := s.describe(ctx, show)
+		if err != nil {
+			return nil, err
+		}
+		matches = append(matches, found)
+	}
+	return matches, err
+}
+
+func (s shows) describe(ctx context.Context, show servarr.Series) (match, error) {
+	found := match{
+		Kind: series, ID: show.TVDBID, Year: show.Year, Library: isAbsent,
+		Seasons: seasonNumbers(show), Title: show.Title, Overview: shorten(show.Overview),
+	}
+	if show.ID > 0 {
+		if err := s.addPresence(ctx, show.ID, &found); err != nil {
+			return match{}, err
+		}
+	}
+	return found, nil
 }
 
 // addPresence asks for the series itself, as a lookup does not count its files.
