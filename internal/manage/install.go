@@ -270,11 +270,11 @@ func (m *Manager) hasIndexer(ctx context.Context) bool {
 // applyChanges brings an existing installation to the images and files of this mazu.
 // Services in use stay as they are.
 func (m *Manager) applyChanges(ctx context.Context) error {
-	targets, err := m.outdatedImages()
+	installed, wanted, err := m.imageVersions()
 	if err != nil {
 		return err
 	}
-	if len(targets) > 0 {
+	if targets := changedImages(installed, wanted); len(targets) > 0 {
 		if _, err := m.replaceImages(ctx, targets); err != nil {
 			return err
 		}

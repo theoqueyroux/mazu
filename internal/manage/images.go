@@ -64,17 +64,18 @@ func (m *Manager) addMissingImages() error {
 	return m.saveImages(images)
 }
 
-// outdatedImages returns the images of this mazu that are newer than the installed ones.
-func (m *Manager) outdatedImages() (stack.Images, error) {
-	installed, err := loadImages(m.paths.images())
+// imageVersions returns the installed images, and the same ones raised to at least those of
+// this mazu.
+func (m *Manager) imageVersions() (installed, wanted stack.Images, err error) {
+	installed, err = loadImages(m.paths.images())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	minimum, err := stack.MinimumImages()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return changedImages(installed, installed.AtLeast(minimum)), nil
+	return installed, installed.AtLeast(minimum), nil
 }
 
 func changedImages(installed, wanted stack.Images) stack.Images {
@@ -90,15 +91,10 @@ func changedImages(installed, wanted stack.Images) stack.Images {
 // newestImages asks the registries for newer images. It returns what it found next to the
 // error for the services whose registry did not answer.
 func (m *Manager) newestImages(ctx context.Context) (stack.Images, error) {
-	installed, err := loadImages(m.paths.images())
+	installed, wanted, err := m.imageVersions()
 	if err != nil {
 		return nil, err
 	}
-	minimum, err := stack.MinimumImages()
-	if err != nil {
-		return nil, err
-	}
-	wanted := installed.AtLeast(minimum)
 	services := slices.Sorted(maps.Keys(wanted))
 	releases := make([]image.Release, len(services))
 	lookups := make([]func() error, len(services))
