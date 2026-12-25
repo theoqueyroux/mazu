@@ -536,8 +536,9 @@ func (s *server) start(
 			other.season = season
 			s.agreed.Store(other, took)
 		}
-		next = "Now call download for " + seasonList(agreed.more) + ", one after the other, " +
-			"with one of them in seasons: the user agreed to them already. " + next
+		next = fmt.Sprintf("Now call download for %s, one after the other, with id %d and one of "+
+			"them in seasons: the user agreed to them already. ", seasonList(agreed.more),
+			agreed.wanted.id) + next
 	}
 	out := agreed.output(started, next)
 	out.Releases, out.Problems = describeAll(running), problems
