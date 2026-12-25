@@ -19,6 +19,11 @@ import (
 // trustedHost passes qBittorrent's host check, whose port check a published port fails.
 const trustedHost = "localhost"
 
+// maxQuietMinutes is a week. A complete download without a peer for that long stops, as it does at
+// its ratio, and Radarr or Sonarr remove it once it is imported. Otherwise it would stay forever
+// and hold the space of a video that the user deletes from the library.
+const maxQuietMinutes = 7 * 24 * 60
+
 // Client calls one qBittorrent. Its session renews itself, so it can be kept.
 type Client struct {
 	baseURL, username, password string
@@ -36,8 +41,20 @@ func NewClient(baseURL, username, password string) (*Client, error) {
 	}, nil
 }
 
-// EnsureCategories creates the categories of Radarr and Sonarr unless they exist.
-func (c *Client) EnsureCategories(ctx context.Context) error {
+// Configure sets what the first configuration cannot: the categories, and an end for downloads that
+// nobody asks for. It is safe to repeat.
+func (c *Client) Configure(ctx context.Context) error {
+	if err := c.ensureCategories(ctx); err != nil {
+		return err
+	}
+	return c.setPreferences(ctx, map[string]any{
+		"max_inactive_seeding_time_enabled": true,
+		"max_inactive_seeding_time":         maxQuietMinutes,
+	})
+}
+
+// ensureCategories creates the categories of Radarr and Sonarr unless they exist.
+func (c *Client) ensureCategories(ctx context.Context) error {
 	var existing map[string]any
 	if err := c.call(ctx, http.MethodGet, "torrents/categories", nil, &existing); err != nil {
 		return err
@@ -141,21 +158,26 @@ func (c *Client) call(
 	return api.Decode(method, endpoint, response, result)
 }
 
+// setPreferences keeps the preferences that it does not name.
+func (c *Client) setPreferences(ctx context.Context, preferences map[string]any) error {
+	text, err := json.Marshal(preferences)
+	if err != nil {
+		return err
+	}
+	form := url.Values{"json": {string(text)}}
+	return c.call(ctx, http.MethodPost, "app/setPreferences", form, nil)
+}
+
 // sessionReset is longer than qBittorrent takes, after it accepts a new login, to end every
 // session. One that starts before that is refused.
 const sessionReset = time.Second
 
 // ChangeLogin replaces the login. The client only works again with the new one.
 func (c *Client) ChangeLogin(ctx context.Context, username, password string) error {
-	preferences, err := json.Marshal(map[string]string{
+	if err := c.setPreferences(ctx, map[string]any{
 		"web_ui_username": username,
 		"web_ui_password": password,
-	})
-	if err != nil {
-		return err
-	}
-	form := url.Values{"json": {string(preferences)}}
-	if err := c.call(ctx, http.MethodPost, "app/setPreferences", form, nil); err != nil {
+	}); err != nil {
 		return err
 	}
 	select {

@@ -114,7 +114,7 @@ func wireJellyfin(ctx context.Context, configuration config.Config) (string, err
 // wireDownloads goes from qBittorrent outwards, because each service tests its connection
 // to the previous ones before it saves them.
 func (c clients) wireDownloads(ctx context.Context, configuration config.Config) error {
-	if err := c.qbittorrent.EnsureCategories(ctx); err != nil {
+	if err := c.qbittorrent.Configure(ctx); err != nil {
 		return fmt.Errorf("set up qBittorrent: %w", err)
 	}
 	login := servarr.Login(configuration.Login)
