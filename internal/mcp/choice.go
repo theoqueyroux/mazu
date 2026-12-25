@@ -207,9 +207,6 @@ const maxReasons = 4
 
 // reasons says why Radarr or Sonarr would not pick what is offered.
 func (p proposal) reasons() []string {
-	if !p.beyond {
-		return nil
-	}
 	var reasons []string
 	for _, quality := range p.qualities("") {
 		for _, reason := range quality.offers[0].Rejections {
