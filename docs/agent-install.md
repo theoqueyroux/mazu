@@ -80,15 +80,15 @@ codex mcp add mazu -- ~/.local/bin/mazu mcp
 If that is another machine, the part after `--` is `ssh <server> .local/bin/mazu mcp`, and SSH must
 log in without asking anything. mazu has no URL to connect to.
 
-If the user named an indexer, find its exact name and read the ACCOUNT column:
+If the user named an indexer, find its exact name and read the ACCESS column:
 
 ```sh
 ~/.local/bin/mazu indexer search <text>
 ~/.local/bin/mazu indexer add <name>
 ```
 
-With `no`, run `add` yourself. With `needed`, the user runs it in their own terminal, where it asks
-for the account.
+With `public`, run `add` yourself. With `private` or `semi-private`, the user runs it in their own
+terminal, where it asks for the account.
 
 If an indexer fails, give the cause and the command to try again. Once it works, say so and move on.
 

@@ -87,11 +87,19 @@ Manage the sites where mazu looks for releases. To add one, take two steps:
   1. mazu indexer search <text>  find an indexer and its name
   2. mazu indexer add <name>     add it with that name; asks for your account if it needs one
 
+Without a text, search shows every indexer that you can add, which are hundreds.
+
+  --public   only those that need no account
+  --private  only those that need one
+
 And for those that you added:
 
-  mazu indexer list              show them
+  mazu indexer list              show only yours
   mazu indexer test <name>       check that one still works
   mazu indexer remove <name>     stop using one
+
+examples    mazu indexer search --public
+            mazu indexer search french --private
 `,
 	"status": `usage: mazu status
 

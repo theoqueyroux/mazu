@@ -174,8 +174,9 @@ func (s *server) protocol() *mcp.Server {
 	}, s.cancel)
 	addTool(protocol, &mcp.Tool{
 		Name: "indexers",
-		Description: "List the indexers that the user added, or search those that Prowlarr knows " +
-			"by name, language or description.",
+		Description: "List the indexers that the user added, or with search or access those that " +
+			"Prowlarr knows and can add. All of these are hundreds: narrow them down by access and by " +
+			"a name or language when you can. Private ones need an account.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: no},
 	}, s.indexers)
 	addTool(protocol, &mcp.Tool{
@@ -202,6 +203,9 @@ func addTool[In, Out any](
 	schema, err := jsonschema.For[In](&jsonschema.ForOptions{
 		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 			reflect.TypeFor[kind](): {Type: "string", Enum: []any{film, series}},
+			reflect.TypeFor[access](): {
+				Type: "string", Enum: []any{allAccess, publicAccess, privateAccess},
+			},
 		},
 	})
 	if err != nil {

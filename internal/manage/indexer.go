@@ -10,10 +10,11 @@ import (
 	"github.com/theoqueyroux/mazu/internal/servarr"
 )
 
-var errIndexerUsage = errors.New("indexer: use search <text>, add <name>, list, test <name> or " +
-	"remove <name>\ntry         mazu indexer --help")
+var errIndexerUsage = errors.New("indexer: use search [<text>], add <name>, list, " +
+	"test <name> or remove <name>\ntry         mazu indexer --help")
 
-// Indexer manages the sites that Prowlarr searches for Sonarr and Radarr.
+// Indexer manages the sites that Prowlarr searches for Sonarr and Radarr. SearchIndexers finds
+// those that can be added.
 func (m *Manager) Indexer(ctx context.Context, args []string) error {
 	if len(args) == 0 || (len(args) == 1) != (args[0] == "list") {
 		return errIndexerUsage
@@ -22,8 +23,6 @@ func (m *Manager) Indexer(ctx context.Context, args []string) error {
 	awake := []string{"prowlarr"}
 	var run func(context.Context, clients, string) error
 	switch args[0] {
-	case "search":
-		run = m.searchIndexers
 	case "list":
 		run = m.listIndexers
 	case "test":
@@ -44,21 +43,43 @@ func (m *Manager) Indexer(ctx context.Context, args []string) error {
 	return m.whileAwake(ctx, func() error { return run(ctx, clients, name) }, awake...)
 }
 
-func (m *Manager) searchIndexers(ctx context.Context, clients clients, text string) error {
+// SearchIndexers shows those that can be added and mention text, or without text all: hundreds.
+func (m *Manager) SearchIndexers(ctx context.Context, text string, access servarr.Access) error {
+	clients, err := m.clients()
+	if err != nil {
+		return err
+	}
+	return m.whileAwake(ctx, func() error {
+		return m.searchIndexers(ctx, clients, text, access)
+	}, "prowlarr")
+}
+
+func (m *Manager) searchIndexers(
+	ctx context.Context, clients clients, text string, access servarr.Access,
+) error {
 	available, err := clients.prowlarr.AvailableIndexers(ctx)
 	if err != nil {
 		return err
 	}
-	found := servarr.FilterIndexers(available, text)
+	found := servarr.FilterIndexers(available, text, access)
 	if len(found) == 0 {
 		_, err := fmt.Fprintln(m.out, "Prowlarr knows no such indexer.")
 		return err
 	}
-	if err := m.printIndexers(found); err != nil {
+	if err := m.printIndexers(found, text != ""); err != nil {
 		return err
 	}
 	fmt.Fprintln(m.out)
-	m.printFact("next", underHome(m.command())+" indexer add <name>  with a name from the list")
+	mazu := underHome(m.command())
+	if text != "" {
+		m.printFact("next", mazu+" indexer add <name>  with a name from the list")
+		return nil
+	}
+	fmt.Fprintf(m.out, "%d indexers that you can add\n\n", len(found))
+	m.printSteps([][2]string{
+		{mazu + " indexer search <text>", "first: narrow the list down"},
+		{mazu + " indexer add <name>", "then: add one with its name"},
+	})
 	return nil
 }
 
@@ -72,19 +93,22 @@ func (m *Manager) listIndexers(ctx context.Context, clients clients, _ string) e
 		m.printSteps(indexerSteps(underHome(m.command())))
 		return nil
 	}
-	return m.printIndexers(added)
+	return m.printIndexers(added, true)
 }
 
-func (m *Manager) printIndexers(indexers []servarr.Indexer) error {
+func (m *Manager) printIndexers(indexers []servarr.Indexer, describe bool) error {
 	table := tabwriter.NewWriter(m.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "NAME\tACCOUNT\tLANGUAGE\tDESCRIPTION")
+	heading := "NAME\tLANGUAGE\tACCESS"
+	if describe {
+		heading += "\tDESCRIPTION"
+	}
+	fmt.Fprintln(table, heading)
 	for _, indexer := range indexers {
-		account := "needed"
-		if indexer.Public() {
-			account = "no"
+		row := []string{indexer.Definition, indexer.Language, indexer.PrivacyWord()}
+		if describe {
+			row = append(row, string(indexer.Description))
 		}
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\n",
-			indexer.Definition, account, indexer.Language, indexer.Description)
+		fmt.Fprintln(table, strings.Join(row, "\t"))
 	}
 	return table.Flush()
 }

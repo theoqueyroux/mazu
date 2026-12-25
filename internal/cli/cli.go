@@ -61,7 +61,7 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 		return withAnswer(subtitles(ctx, manager, args[1:]))
 	}
 	if args[0] == "indexer" {
-		return withAnswer(manager.Indexer(ctx, args[1:]))
+		return withAnswer(indexer(ctx, manager, args[1:]))
 	}
 	if run, ok := ownCommands[args[0]]; ok && len(args) == 1 {
 		return run(manager, ctx)
@@ -70,6 +70,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if !ok {
 		if args[0] == "help" {
 			args = args[1:]
+		}
+		if args[0] == "indexers" {
+			return errors.New("unknown command \"indexers\"\ntry         mazu indexer --help")
 		}
 		return fmt.Errorf("unknown command %q\ntry         mazu --help", args[0])
 	}
@@ -167,6 +170,28 @@ func subtitles(ctx context.Context, manager *manage.Manager, args []string) erro
 	return manager.Subtitles(ctx, mcp.SubtitleOrder{
 		Text: text, Add: strings.Join(add, ", "), Remove: strings.Join(remove, ", "),
 	})
+}
+
+func indexer(ctx context.Context, manager *manage.Manager, args []string) error {
+	if len(args) == 0 || args[0] != "search" {
+		return manager.Indexer(ctx, args)
+	}
+	flags := flag.NewFlagSet("indexer", flag.ContinueOnError)
+	public, private := flags.Bool("public", false, ""), flags.Bool("private", false, "")
+	text, err := parseTitle(flags, args[1:])
+	if err != nil {
+		return err
+	}
+	var access servarr.Access
+	switch {
+	case *public && *private:
+		return wrong(flags.Name(), "use --public or --private, or neither to see all")
+	case *public:
+		access = servarr.OnlyPublic
+	case *private:
+		access = servarr.OnlyPrivate
+	}
+	return manager.SearchIndexers(ctx, text, access)
 }
 
 func uninstall(ctx context.Context, manager *manage.Manager, args []string) error {

@@ -35,6 +35,23 @@ type Setting struct {
 // Public reports whether the indexer works without an account.
 func (i Indexer) Public() bool { return i.Privacy == "public" }
 
+// Access is who a site takes: everybody, or only members. Empty means either.
+type Access string
+
+// The kinds of Access. A site that is open for members at times counts as private.
+const (
+	OnlyPublic  Access = "public"
+	OnlyPrivate Access = "private"
+)
+
+// PrivacyWord says who the site takes, in the words of Prowlarr's own pages.
+func (i Indexer) PrivacyWord() string {
+	if i.Privacy == "semiPrivate" {
+		return "semi-private"
+	}
+	return i.Privacy
+}
+
 // Matches reports whether the user means this indexer by name.
 func (i Indexer) Matches(name string) bool {
 	return strings.EqualFold(i.Definition, name) || strings.EqualFold(string(i.Name), name)
@@ -203,11 +220,14 @@ func (p *Prowlarr) RemoveIndexer(ctx context.Context, indexer Indexer) error {
 	return p.SyncIndexers(ctx)
 }
 
-// FilterIndexers returns those that mention text.
-func FilterIndexers(indexers []Indexer, text string) []Indexer {
+// FilterIndexers returns those that mention text and have the access, by name.
+func FilterIndexers(indexers []Indexer, text string, access Access) []Indexer {
 	text = strings.ToLower(text)
 	var found []Indexer
 	for _, i := range indexers {
+		if access != "" && i.Public() != (access == OnlyPublic) {
+			continue
+		}
 		about := strings.Join([]string{
 			i.Definition, string(i.Name), string(i.Description), i.Language,
 		}, " ")
@@ -215,6 +235,9 @@ func FilterIndexers(indexers []Indexer, text string) []Indexer {
 			found = append(found, i)
 		}
 	}
+	slices.SortStableFunc(found, func(a, b Indexer) int {
+		return strings.Compare(strings.ToLower(a.Definition), strings.ToLower(b.Definition))
+	})
 	return found
 }
 

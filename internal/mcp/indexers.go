@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	// maxIndexers is how many are described; of more, only the ids are told.
 	maxIndexers    = 20
 	indexerTimeout = 5 * time.Minute
 )
@@ -26,13 +27,25 @@ type indexer struct {
 }
 
 type indexersInput struct {
-	Search string `json:"search,omitempty" jsonschema:"omit to list those that the user added"`
+	Search string `json:"search,omitempty" jsonschema:"text to look for in those that can be added"`
+	Access access `json:"access,omitempty" jsonschema:"lists those that can be added"`
 }
 
 type indexersOutput struct {
 	Indexers []indexer `json:"indexers"`
-	Omitted  int       `json:"omitted,omitempty" jsonschema:"search for something narrower"`
+	Count    int       `json:"count"`
+	// IDs is by access, then by language.
+	IDs map[string]map[string][]string `json:"ids,omitempty" jsonschema:"instead, if they are many"`
 }
+
+// access is which indexers to list of those that can be added.
+type access string
+
+const (
+	allAccess     access = "all"
+	publicAccess  access = "public"
+	privateAccess access = "private"
+)
 
 type addIndexerInput struct {
 	ID     string `json:"id" jsonschema:"id from indexers"`
@@ -53,23 +66,41 @@ func (s *server) indexers(ctx context.Context, in indexersInput) (indexersOutput
 	}
 	defer done()
 	list := s.Prowlarr.AddedIndexers
-	if in.Search != "" {
+	if in.Search != "" || in.Access != "" {
 		list = s.Prowlarr.AvailableIndexers
 	}
 	found, err := list(ctx)
 	if err != nil {
 		return indexersOutput{}, failed("prowlarr", "list indexers", err)
 	}
-	found = servarr.FilterIndexers(found, in.Search)
-	shown := found[:min(len(found), maxIndexers)]
-	out := indexersOutput{Indexers: []indexer{}, Omitted: len(found) - len(shown)}
-	for _, i := range shown {
+	found = servarr.FilterIndexers(found, in.Search, map[access]servarr.Access{
+		publicAccess: servarr.OnlyPublic, privateAccess: servarr.OnlyPrivate,
+	}[in.Access])
+	out := indexersOutput{Indexers: []indexer{}, Count: len(found)}
+	if len(found) > maxIndexers {
+		out.IDs = idsByAccess(found)
+		return out, nil
+	}
+	for _, i := range found {
 		out.Indexers = append(out.Indexers, indexer{
 			ID: i.Definition, Language: i.Language, NeedsAccount: !i.Public(),
 			Name: i.Name, Description: i.Description,
 		})
 	}
 	return out, nil
+}
+
+func idsByAccess(indexers []servarr.Indexer) map[string]map[string][]string {
+	ids := map[string]map[string][]string{}
+	for _, i := range indexers {
+		languages := ids[i.PrivacyWord()]
+		if languages == nil {
+			languages = map[string][]string{}
+			ids[i.PrivacyWord()] = languages
+		}
+		languages[i.Language] = append(languages[i.Language], i.Definition)
+	}
+	return ids
 }
 
 func (s *server) addIndexer(ctx context.Context, in addIndexerInput) (addIndexerOutput, error) {
