@@ -159,6 +159,12 @@ func (s *server) downloadChosen(
 	if proposed.complete(choice{}).Subtitles == usualSubtitles {
 		proposed.usualSubtitles = s.usualLanguages(ctx, wanted.kind, proposed.title.id)
 	}
+	// The new question takes back an earlier yes, also if nobody answers it.
+	for _, season := range append([]int{wanted.season}, proposed.more...) {
+		other := wanted
+		other.season = season
+		s.agreed.Delete(other)
+	}
 	out := proposed.output(needsChoice, askOnce)
 	out.Proposal, out.Questions = proposed.id, []question{proposed.question()}
 	return out, nil
