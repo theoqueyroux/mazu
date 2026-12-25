@@ -89,7 +89,7 @@ var ErrNoTitle = errors.New("no title has this ID")
 // add puts the only title that matches term in the library, unless it is there already,
 // and waits until the app knows everything about it. It reports whether the title is new.
 func (l *library) add(
-	ctx context.Context, term string, profileID int, options map[string]any,
+	ctx context.Context, term string, profileID int, options func(title map[string]any) map[string]any,
 ) (id int, added bool, err error) {
 	var found []map[string]any
 	if err := l.lookup(ctx, term, &found); err != nil {
@@ -107,7 +107,7 @@ func (l *library) add(
 	}
 	title["qualityProfileId"] = profileID
 	title["rootFolderPath"] = l.root
-	maps.Copy(title, options)
+	maps.Copy(title, options(title))
 	var created struct{ ID int }
 	if err := l.api.Do(ctx, http.MethodPost, l.titles, title, &created); err != nil {
 		return 0, false, err

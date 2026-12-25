@@ -159,6 +159,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   or not, each once, never single releases, and from the search that was made. The first question
   shows only the current one. Radarr and Sonarr choose what is best; add no ranking of mazu's own.
   Show as unknown what a release does not tell.
+- An anime is one to Sonarr too, by its genre, or it finds only releases with a season in the name.
 - A codec or source picked there is for that download. What the title keeps to since a request of
   an assistant comes first.
 - Subtitles belong to one title too, in one or several languages. Bazarr follows one tag per title,

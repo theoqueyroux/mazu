@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -374,6 +375,9 @@ func (s shows) add(ctx context.Context, wanted target) (servarr.Series, title, e
 		return servarr.Series{}, opened, err
 	}
 	show, err := s.Series(ctx, id)
+	if err == nil {
+		err = s.MarkAnime(ctx, &show)
+	}
 	opened.name, opened.year = show.Title, show.Year
 	return show, opened, err
 }
@@ -381,13 +385,10 @@ func (s shows) add(ctx context.Context, wanted target) (servarr.Series, title, e
 func (s shows) offers(
 	ctx context.Context, wanted title, taken map[int]string,
 ) ([]offer, error) {
-	episodes, err := s.Episodes(ctx, wanted.id, wanted.season)
+	episodes, err := s.wanted(ctx, wanted)
 	if err != nil {
 		return nil, err
 	}
-	episodes = slices.DeleteFunc(episodes, func(e servarr.Episode) bool {
-		return len(wanted.episodes) > 0 && !slices.Contains(wanted.episodes, e.Number)
-	})
 	// A search takes long, and could only bring what is there.
 	if len(episodes) > 0 && !slices.ContainsFunc(episodes, func(e servarr.Episode) bool {
 		return taken[e.Number] == ""
@@ -413,6 +414,14 @@ func (s shows) offers(
 	return offers, err
 }
 
+// wanted lists the episodes that the user wants.
+func (s shows) wanted(ctx context.Context, wanted title) ([]servarr.Episode, error) {
+	episodes, err := s.Episodes(ctx, wanted.id, wanted.season)
+	return slices.DeleteFunc(episodes, func(e servarr.Episode) bool {
+		return len(wanted.episodes) > 0 && !slices.Contains(wanted.episodes, e.Number)
+	}), err
+}
+
 // releases asks for one episode by its number: an indexer may cut the answer for a whole season.
 func (s shows) releases(
 	ctx context.Context, wanted title, episodes []servarr.Episode,
@@ -420,7 +429,45 @@ func (s shows) releases(
 	if len(wanted.episodes) == 1 && len(episodes) == 1 {
 		return s.EpisodeReleases(ctx, episodes[0].ID)
 	}
-	return s.Releases(ctx, wanted.id, wanted.season)
+	show, err := s.Series(ctx, wanted.id)
+	if err != nil {
+		return nil, err
+	}
+	if !show.IsAnime() || len(episodes) == 0 {
+		return s.Releases(ctx, wanted.id, wanted.season)
+	}
+	return s.animeReleases(ctx, wanted, episodes)
+}
+
+// animeReleases also asks for an episode. For a season, Sonarr only looks for names with "S01", and
+// many of anime have "01-26" instead, which it finds with the number of any episode.
+func (s shows) animeReleases(
+	ctx context.Context, wanted title, episodes []servarr.Episode,
+) ([]servarr.Release, error) {
+	if wanted.season == 0 { // Sonarr looks for no specials of anime as a season.
+		var found []servarr.Release
+		for _, episode := range episodes {
+			releases, err := s.EpisodeReleases(ctx, episode.ID)
+			if err != nil {
+				return nil, err
+			}
+			found = append(found, releases...)
+		}
+		return servarr.MergeReleases(found), nil
+	}
+	var numbered []servarr.Release
+	var numberedErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		numbered, numberedErr = s.EpisodeReleases(ctx, episodes[0].ID)
+	}()
+	named, err := s.Releases(ctx, wanted.id, wanted.season)
+	<-done
+	if err := errors.Join(err, numberedErr); err != nil {
+		return nil, err
+	}
+	return servarr.MergeReleases(named, numbered), nil
 }
 
 // earlyRelease is how long before its hour an episode may appear somewhere.
@@ -504,13 +551,10 @@ func (s shows) needed(ctx context.Context, titleID int) (bool, error) {
 
 func (s shows) grab(ctx context.Context, wanted title, chosen offer) error {
 	return s.Grab(ctx, wanted.id, chosen.Release, func() ([]servarr.Release, error) {
-		episodes, err := s.Episodes(ctx, wanted.id, wanted.season)
+		episodes, err := s.wanted(ctx, wanted)
 		if err != nil {
 			return nil, err
 		}
-		episodes = slices.DeleteFunc(episodes, func(e servarr.Episode) bool {
-			return !slices.Contains(wanted.episodes, e.Number)
-		})
 		return s.releases(ctx, wanted, episodes)
 	})
 }

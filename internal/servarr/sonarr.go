@@ -53,6 +53,8 @@ type Series struct {
 	NextAiring time.Time // The next monitored episode; zero when none is announced.
 	Ended      bool
 	Monitored  bool
+	Type       string `json:"seriesType"`
+	Genres     []string
 	NewItems   string `json:"monitorNewItems"` // Whether seasons announced later are monitored.
 }
 
@@ -97,11 +99,38 @@ func (s *Sonarr) Lookup(ctx context.Context, text string) ([]Series, error) {
 // Add puts a series in the library without looking for downloads, not even for seasons
 // announced later, and returns its ID there and whether it is new.
 func (s *Sonarr) Add(ctx context.Context, tvdbID, profileID int) (id int, added bool, err error) {
-	return s.add(ctx, fmt.Sprintf("tvdb:%d", tvdbID), profileID, map[string]any{
-		"monitorNewItems": newItemsNone,
-		"seasonFolder":    true,
-		"addOptions":      map[string]any{"monitor": "none"},
-	})
+	options := func(show map[string]any) map[string]any {
+		options := map[string]any{
+			"monitorNewItems": newItemsNone,
+			"seasonFolder":    true,
+			"addOptions":      map[string]any{"monitor": "none"},
+		}
+		if genres, _ := show["genres"].([]any); slices.Contains(genres, any(animeGenre)) {
+			options["seriesType"] = typeAnime
+		}
+		return options
+	}
+	return s.add(ctx, fmt.Sprintf("tvdb:%d", tvdbID), profileID, options)
+}
+
+const (
+	animeGenre   = "Anime"
+	typeAnime    = "anime"
+	typeStandard = "standard"
+)
+
+// IsAnime reports whether Sonarr also looks for an episode by its number in the whole series, as
+// the names of most anime releases have no season.
+func (s Series) IsAnime() bool { return s.Type == typeAnime }
+
+// MarkAnime corrects a series that was added as an ordinary one: Sonarr does not tell by itself.
+func (s *Sonarr) MarkAnime(ctx context.Context, series *Series) error {
+	if series.Type != typeStandard || !slices.Contains(series.Genres, animeGenre) {
+		return nil
+	}
+	series.Type = typeAnime
+	path := "/series/" + strconv.Itoa(series.ID)
+	return s.merge(ctx, path, map[string]any{"seriesType": typeAnime})
 }
 
 // Follow makes Sonarr download the episodes that air from now on, and none that aired before.

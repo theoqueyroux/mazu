@@ -23,7 +23,12 @@ func (p *Prowlarr) Configure(ctx context.Context, login Login, sonarrKey, radarr
 	if err := p.setLogin(ctx, login); err != nil {
 		return fmt.Errorf("set the login: %w", err)
 	}
-	if err := p.ensure(ctx, application("Sonarr", "http://sonarr:8989", sonarrKey)); err != nil {
+	sonarr := application("Sonarr", "http://sonarr:8989", sonarrKey)
+	// Sonarr asks for anime in these alone, and many indexers list it among the other series.
+	sonarr.fields["animeSyncCategories"] = []int{
+		5000, 5010, 5020, 5030, 5040, 5045, 5050, 5070, 5090,
+	}
+	if err := p.ensure(ctx, sonarr); err != nil {
 		return fmt.Errorf("connect to Sonarr: %w", err)
 	}
 	if err := p.ensure(ctx, application("Radarr", "http://radarr:7878", radarrKey)); err != nil {

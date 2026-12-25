@@ -47,10 +47,10 @@ func (r *Radarr) Lookup(ctx context.Context, text string) ([]Movie, error) {
 // Add puts a film in the library without looking for downloads and returns its ID there
 // and whether it is new.
 func (r *Radarr) Add(ctx context.Context, tmdbID, profileID int) (id int, added bool, err error) {
-	return r.add(ctx, fmt.Sprintf("tmdb:%d", tmdbID), profileID, map[string]any{
-		"monitored":           false,
-		"minimumAvailability": "released",
-	})
+	options := func(map[string]any) map[string]any {
+		return map[string]any{"monitored": false, "minimumAvailability": "released"}
+	}
+	return r.add(ctx, fmt.Sprintf("tmdb:%d", tmdbID), profileID, options)
 }
 
 // FindMovie returns the film of the library with this ID, or ErrNoTitle.

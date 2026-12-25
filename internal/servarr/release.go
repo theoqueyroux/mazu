@@ -1,6 +1,7 @@
 package servarr
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,46 @@ type Release struct {
 	SeriesID      int   `json:"mappedSeriesId"`     // Sonarr only.
 	SeasonNumber  int   `json:"mappedSeasonNumber"` // Sonarr only.
 	SeasonNumbers []int // Every season in the name. Sonarr only.
+
+	QualityWeight, CustomFormatScore int // What the app compares first.
+}
+
+// MergeReleases joins what several searches for parts of a season found, each best first, in the
+// order that Sonarr would give them together.
+func MergeReleases(lists ...[]Release) []Release {
+	type key struct {
+		guid    string
+		indexer int
+	}
+	var all []Release
+	known := map[key]int{}
+	for _, release := range slices.Concat(lists...) {
+		// A search for one episode refuses the others and the whole season, which are wanted here.
+		release.Rejections = slices.DeleteFunc(release.Rejections, func(rejection Untrusted) bool {
+			return rejection == "Full season pack" ||
+				strings.HasPrefix(string(rejection), "Episode wasn't requested")
+		})
+		id := key{release.GUID, release.IndexerID}
+		if i, ok := known[id]; !ok {
+			known[id] = len(all)
+			all = append(all, release)
+		} else if len(release.Rejections) < len(all[i].Rejections) {
+			all[i] = release
+		}
+	}
+	slices.SortStableFunc(all, func(a, b Release) int {
+		full := 0
+		if a.FullSeason != b.FullSeason {
+			full = 1
+			if a.FullSeason {
+				full = -1
+			}
+		}
+		return cmp.Or(cmp.Compare(b.QualityWeight/100, a.QualityWeight/100), // The rest is a revision.
+			cmp.Compare(b.CustomFormatScore, a.CustomFormatScore), full,
+			cmp.Compare(len(b.Episodes), len(a.Episodes)))
+	})
+	return all
 }
 
 // IsDub reports whether only the missing original language keeps Radarr from picking the release.
