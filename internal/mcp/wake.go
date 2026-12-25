@@ -59,6 +59,8 @@ func sleepWhenIdle(service string, release func() error) {
 	release()
 }
 
+const errInterrupted = problem("interrupted")
+
 // wake starts a service, with those it needs, and keeps it up until done is called.
 func (s *server) wake(ctx context.Context, service string) (done func(), err error) {
 	if err := s.checkListening(ctx, service); err != nil {
@@ -70,6 +72,9 @@ func (s *server) wake(ctx context.Context, service string) (done func(), err err
 	release, err := supervisor.Hold(lifetime, service)
 	if err != nil {
 		cancel()
+		if ctx.Err() != nil {
+			return nil, errInterrupted
+		}
 		return nil, problem(fmt.Sprintf("%s did not start; to see why, run on the server: "+
 			"%s", service, supervisor.LogCommand))
 	}

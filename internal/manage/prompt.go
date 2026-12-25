@@ -36,6 +36,9 @@ func (p prompt) ask(ctx context.Context, question string) (string, error) {
 		return "", err // Nobody can answer what they did not see.
 	}
 	line, err := p.wait(ctx, func() (string, error) { return p.in.ReadString('\n') })
+	if errors.Is(err, errNoInput) {
+		fmt.Fprintln(p.out) // Ctrl-D leaves the cursor behind the question.
+	}
 	return strings.TrimRight(line, "\r\n"), err
 }
 
@@ -100,7 +103,9 @@ func (p prompt) askSecret(ctx context.Context, question string) (secret string, 
 	}
 	defer func() { err = errors.Join(err, setTerminal("echo")) }()
 	secret, err = p.ask(ctx, question+": ")
-	fmt.Fprintln(p.out)
+	if err == nil {
+		fmt.Fprintln(p.out)
+	}
 	return secret, err
 }
 

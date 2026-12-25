@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
@@ -31,14 +32,11 @@ func Get(
 	// A closed terminal must fail a write, not kill the process while a title is in the library.
 	signal.Ignore(syscall.SIGPIPE)
 	s := newServer(services)
-	defer s.close()
-	agreed, answer, err := s.settleOrder(ctx, order, out, choose)
-	if err != nil && ctx.Err() != nil {
-		return problem("interrupted, so nothing was started")
-	}
+	agreed, answer, err := s.settleOrLeave(ctx, order, out, choose)
 	if err != nil {
 		return err
 	}
+	defer s.close()
 	begun, err := s.start(ctx, agreed, answer)
 	if err != nil {
 		return err
@@ -56,6 +54,56 @@ func Get(
 		return problem(strings.Join(begun.Problems, "\n"))
 	}
 	return nil
+}
+
+// tidyTime is how long a user who left waits at most. Tidying up usually takes a tenth of a second,
+// but minutes if a service hangs.
+const tidyTime = time.Second
+
+const errLeft = problem("interrupted, so nothing was started")
+
+// settleOrLeave is settleOrder for a user who can leave at any time, with Ctrl-C or, at a question,
+// Ctrl-D. If tidyTime is not enough, the title stays in the library, where nothing looks for it.
+func (s *server) settleOrLeave(
+	ctx context.Context, order Order, out io.Writer, choose Chooser,
+) (proposal, choice, error) {
+	leaving, leave := context.WithCancel(ctx)
+	defer leave()
+	type outcome struct {
+		agreed proposal
+		answer choice
+		err    error
+	}
+	settled := make(chan outcome, 1)
+	go func() {
+		agreed, answer, err := s.settleOrder(leaving, order, out, func(
+			ctx context.Context, question string, options []string,
+		) (int, error) {
+			index, err := choose(ctx, question, options)
+			if err != nil {
+				leave()
+			}
+			return index, err
+		})
+		if err != nil {
+			s.close()
+		}
+		settled <- outcome{agreed, answer, err}
+	}()
+	var end outcome
+	select {
+	case end = <-settled:
+	case <-leaving.Done():
+		select {
+		case end = <-settled:
+		case <-time.After(tidyTime):
+			end.err = errLeft
+		}
+	}
+	if end.err != nil && ctx.Err() != nil {
+		end.err = errLeft
+	}
+	return end.agreed, end.answer, end.err
 }
 
 // settleOrder finds what the user ordered and lets them confirm it. It starts nothing.
@@ -101,6 +149,9 @@ func (s *server) identify(
 		wanted.Kind = series
 	}
 	found, err := s.search(ctx, wanted)
+	if err == nil {
+		err = ctx.Err() // Only one of the two services may have failed for it.
+	}
 	if err != nil {
 		return target{}, err
 	}

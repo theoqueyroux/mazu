@@ -15,8 +15,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(),
 		os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
 	err := cli.Run(ctx, os.Args[1:], os.Stdout)
+	interrupted := ctx.Err() != nil
 	stop()
 	if err != nil {
+		if interrupted {
+			fmt.Fprintln(os.Stderr) // The terminal shows ^C on the last line.
+		}
 		fmt.Fprintln(os.Stderr, "mazu:", err)
 		os.Exit(1)
 	}

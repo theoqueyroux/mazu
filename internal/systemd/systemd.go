@@ -124,8 +124,14 @@ func Hold(ctx context.Context, units ...string) (release func() error, err error
 	if err := process.Start(); err != nil {
 		return nil, err
 	}
+	// systemd keeps the other end open until the units are up, also when systemd-run is gone.
+	context.AfterFunc(ctx, func() { stdout.Close() })
 	// The line arrives once the units are active; without them, the output just ends.
 	if _, err := bufio.NewReader(stdout).ReadString('\n'); err != nil {
+		if ctx.Err() != nil {
+			process.Wait() // It was killed.
+			return nil, ctx.Err()
+		}
 		return nil, fmt.Errorf("start %s: %w; to see why, run:\n"+
 			"  journalctl --user --since -5min", all, errors.Join(err, process.Wait()))
 	}
