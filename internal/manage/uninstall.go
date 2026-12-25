@@ -16,7 +16,7 @@ import (
 )
 
 // Uninstall removes everything mazu made and, only with videos, every download and video. The
-// configuration goes last, so that a rerun can finish what an interruption left.
+// configuration and the command go last, so that a rerun can finish what an interruption left.
 func (m *Manager) Uninstall(ctx context.Context, videos bool) error {
 	lock, err := lockOperation()
 	if err != nil {
@@ -54,6 +54,9 @@ func (m *Manager) Uninstall(ctx context.Context, videos bool) error {
 		return err
 	}
 	if err := os.RemoveAll(m.paths.data); err != nil {
+		return err
+	}
+	if err := files.Remove(m.paths.binary); err != nil {
 		return err
 	}
 	kept := "kept in " + configuration.Media + ", with the downloads"
@@ -115,7 +118,7 @@ func (m *Manager) removeServices(ctx context.Context) error {
 	if err := supervisor.Uninstall(ctx); err != nil {
 		return err
 	}
-	return files.Remove(m.paths.mounts, m.paths.binary)
+	return files.Remove(m.paths.mounts)
 }
 
 // removeDockerData finds what Compose made by its label, which needs no Compose file.
