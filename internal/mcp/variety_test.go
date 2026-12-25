@@ -45,8 +45,8 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 			add("pack.x264.BluRay", 1080, "bluray", 1, 2), add("two.x265.WEB-DL", 2160, "web", 2),
 		}, "", servarr.Choice{}, []string{
 			"1080p mixed no Blu-ray: one.x264.HDTV two.x265.HDTV",
-			"1080p x264 Blu-ray: pack.x264.BluRay", "1080p x264 no Blu-ray: one.x264.HDTV",
-			"1080p x265 no Blu-ray: two.x265.HDTV",
+			"1080p x264 no Blu-ray: one.x264.HDTV", "1080p x265 no Blu-ray: two.x265.HDTV",
+			"1080p x264 Blu-ray: pack.x264.BluRay",
 			"up to 4K mixed no Blu-ray: two.x265.WEB-DL one.x264.HDTV",
 			"4K x265 no Blu-ray: two.x265.WEB-DL",
 		}},
@@ -62,14 +62,20 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 			p.said.Audio, p.first.Audio = test.audio, test.audio
 			var got []string
 			for line := 0; line == 0 || line < len(got); line++ {
+				answers := []int{1, line, 0} // Change quality, a line of the list, and yes.
 				agreed, answer, err := p.confirm(t.Context(), io.Discard,
-					func(_ context.Context, _ string, options []string) (int, error) {
+					func(_ context.Context, question string, options []string) (int, error) {
+						next := answers[0]
+						answers = answers[1:]
+						if question != "Quality:" {
+							return next, nil
+						}
 						if line == 0 {
-							got = make([]string, len(options)-3)
+							got = make([]string, len(options))
 						}
 						facts, _, _ := strings.Cut(options[line], "0 kB")
 						got[line] = strings.Join(strings.Fields(facts), " ")
-						return line, nil
+						return next, nil
 					})
 				if err != nil {
 					t.Fatal(err)

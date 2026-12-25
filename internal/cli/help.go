@@ -43,7 +43,8 @@ examples    mazu install --media /mnt/hdd/mazu
 `,
 	"get": `usage: mazu get <title> [options]
 
-Download a film or series. It lists each quality that exists and starts the one that you pick.
+Download a film or series. It shows what it found and asks before it starts.
+Change quality lists every quality that exists.
 
   --quality <quality>      720p, 1080p or 4K
   --audio <language>       such as English, or Any

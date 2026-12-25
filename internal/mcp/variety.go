@@ -52,6 +52,7 @@ func (p proposal) varieties(audio string) (kept []variety, asKept bool) {
 	}
 	for _, q := range p.qualities(audio) {
 		all = append(all, q.variety())
+		start := len(all)
 		for _, codec := range []string{"", servarr.X264, servarr.X265} {
 			for _, source := range []string{"", servarr.NoBluray, servarr.Bluray} {
 				alike := slices.DeleteFunc(slices.Clone(p.offers), func(o offer) bool {
@@ -63,6 +64,7 @@ func (p proposal) varieties(audio string) (kept []variety, asKept bool) {
 				}
 			}
 		}
+		slices.SortStableFunc(all[start:], func(a, b variety) int { return p.rank(a) - p.rank(b) })
 	}
 	for i, v := range all {
 		covered := func(by variety) bool { return by.covers(v) }
@@ -75,6 +77,13 @@ func (p proposal) varieties(audio string) (kept []variety, asKept bool) {
 	return kept, asKept
 }
 
+// rank is where Radarr or Sonarr lists the first release, with the best first.
+func (p proposal) rank(v variety) int {
+	return slices.IndexFunc(p.offers, func(o offer) bool {
+		return o.GUID == v.offers[0].GUID && o.IndexerID == v.offers[0].IndexerID
+	})
+}
+
 // covers reports whether v tells as much as other or more, and brings as many episodes.
 func (v variety) covers(other variety) bool {
 	covers := func(value, other string) bool {
@@ -85,30 +94,65 @@ func (v variety) covers(other variety) bool {
 		countEpisodes(v.offers) >= countEpisodes(other.offers)
 }
 
+// startWith moves one to the front, where Enter keeps it. The others stay in their order.
+func startWith(varieties []variety, index int) []variety {
+	return slices.Insert(slices.Delete(slices.Clone(varieties), index, index+1), 0,
+		varieties[index])
+}
+
+// closest finds what is most like wanted, or else the first.
+func closest(varieties []variety, wanted variety) int {
+	same := slices.IndexFunc(varieties, func(v variety) bool {
+		return v.resolution == wanted.resolution && v.codec == wanted.codec &&
+			v.source == wanted.source
+	})
+	if same < 0 {
+		same = slices.IndexFunc(varieties, func(v variety) bool {
+			return v.resolution == wanted.resolution
+		})
+	}
+	return max(same, 0)
+}
+
+// facts describes a variety without its seeders.
+func (p proposal) facts(v variety) []string {
+	name, codec, source := v.name, v.codec, v.source
+	if v.lower {
+		name = "up to " + name
+	}
+	if codec == "" {
+		codec = "codec ?"
+	}
+	switch source {
+	case "":
+		source = "source ?"
+	case servarr.NoBluray:
+		source = "no Blu-ray"
+	}
+	size, _ := total(v.offers)
+	facts := []string{name, codec, source, formatSize(size)}
+	if p.wanted.kind == series {
+		facts = append(facts, fmt.Sprintf("episodes: %d", countEpisodes(v.offers)))
+	}
+	return facts
+}
+
+// summary only tells the seeders if there are few, so that it fits on a line.
+func (p proposal) summary(v variety) string {
+	facts := p.facts(v)
+	if _, seeders := total(v.offers); seeders < fewSeeders {
+		facts = append(facts, fmt.Sprintf("seeders: %d", seeders))
+	}
+	return strings.Join(facts, ", ")
+}
+
 // lines describes the varieties in aligned columns.
 func (p proposal) lines(varieties []variety) []string {
 	var text strings.Builder
 	table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
 	for _, v := range varieties {
-		name, codec, source := v.name, v.codec, v.source
-		if v.lower {
-			name = "up to " + name
-		}
-		if codec == "" {
-			codec = "codec ?"
-		}
-		switch source {
-		case "":
-			source = "source ?"
-		case servarr.NoBluray:
-			source = "no Blu-ray"
-		}
-		size, seeders := total(v.offers)
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t", name, codec, source, formatSize(size))
-		if p.wanted.kind == series {
-			fmt.Fprintf(table, "episodes: %d\t", countEpisodes(v.offers))
-		}
-		fmt.Fprintf(table, "seeders: %d\n", seeders)
+		_, seeders := total(v.offers)
+		fmt.Fprintf(table, "%s\tseeders: %d\n", strings.Join(p.facts(v), "\t"), seeders)
 	}
 	table.Flush()
 	return strings.Split(strings.TrimSuffix(text.String(), "\n"), "\n")

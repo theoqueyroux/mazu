@@ -151,10 +151,12 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   and no setting covers all titles. Built-in size limits stop absurd releases without a question.
 - No Blu-ray, remuxes included, or one codec, only if the user says so, and never a question about
   it. The title keeps it; if nothing is like that, say what is missing and start nothing.
-- In the terminal, that question lists the qualities that exist: resolution, codec and Blu-ray or
-  not, each once, never single releases, and from the search that was made. Enter takes the usual
-  one. Show as unknown what a release does not tell. A codec or source picked there is for that
-  download; what the title keeps to since a request of an assistant comes first.
+- In the terminal, "Change quality" lists the qualities that exist: resolution, codec and Blu-ray
+  or not, each once, never single releases, and from the search that was made. The first question
+  shows only the current one. Radarr and Sonarr choose what is best; add no ranking of mazu's own.
+  Show as unknown what a release does not tell.
+- A codec or source picked there is for that download. What the title keeps to since a request of
+  an assistant comes first.
 - Subtitles belong to one title too, in one or several languages. Bazarr follows one tag per title,
   so each set of languages has a tag and a profile. Adding a language keeps the others, and the
   question about another season starts with those of the series.

@@ -204,9 +204,9 @@ func (m match) askSeason(ctx context.Context, choose Chooser) (int, error) {
 	return numbers[index], nil
 }
 
-// confirm lists what can be downloaded until the user picks one or says no. It starts with what
-// they said or, for the rest, the usual, so that Enter is enough. The proposal that it returns
-// offers only what they picked.
+// confirm shows what would be downloaded until the user says yes or no. It starts with what they
+// said or, for the rest, the usual, so that Enter is enough. The proposal that it returns offers
+// only the quality that they agreed to.
 func (p proposal) confirm(
 	ctx context.Context, out io.Writer, choose Chooser,
 ) (proposal, choice, error) {
@@ -217,30 +217,40 @@ func (p proposal) confirm(
 		fmt.Fprintf(out, "Every release has a drawback: %q.\n", reasons)
 	}
 	audio, answer := p.audio(), p.complete(choice{})
+	varieties, asKept := p.varieties(audioName(answer.Audio))
+	if !asKept {
+		fmt.Fprintf(out, "Nothing is %s, as you wanted this title before.\n",
+			strings.Join(p.kept.Limits(), " and "))
+	}
 	for {
-		// Only what exists with the audio.
-		varieties, asKept := p.varieties(audioName(answer.Audio))
-		if !asKept {
-			fmt.Fprintf(out, "Nothing is %s, as you wanted this title before.\n",
-				strings.Join(p.kept.Limits(), " and "))
-		}
-		picked, err := choose(ctx, "Download "+p.name()+"?", append(p.lines(varieties),
-			"Change audio      "+answer.Audio,
-			"Change subtitles  "+p.shownSubtitles(answer.Subtitles),
+		change, err := choose(ctx, "Download "+p.name()+"?", []string{
+			"Yes",
+			"Change quality    " + p.summary(varieties[0]),
+			"Change audio      " + answer.Audio,
+			"Change subtitles  " + p.shownSubtitles(answer.Subtitles),
 			"No",
-		))
+		})
 		if err != nil {
 			return p, choice{}, err
 		}
-		if picked < len(varieties) {
-			answer.Quality = varieties[picked].name
-			return p.only(varieties[picked]), answer, nil
-		}
-		switch picked - len(varieties) {
+		picked := 0
+		switch change {
 		case 0:
-			picked, err = choose(ctx, "Audio, guessed from the names of the releases:", audio)
-			answer.Audio = audio[picked]
+			answer.Quality = varieties[0].name
+			return p.only(varieties[0]), answer, nil
 		case 1:
+			if picked, err = choose(ctx, "Quality:", p.lines(varieties)); err == nil {
+				varieties = startWith(varieties, picked)
+			}
+		case 2:
+			picked, err = choose(ctx, "Audio, guessed from the names of the releases:", audio)
+			if err == nil {
+				answer.Audio = audio[picked]
+				// Only what exists with the audio.
+				others, _ := p.varieties(audioName(answer.Audio))
+				varieties = startWith(others, closest(others, varieties[0]))
+			}
+		case 3:
 			answer.Subtitles, err = chooseSubtitles(ctx, choose)
 		default:
 			err = problem("nothing was started")
