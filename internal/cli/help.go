@@ -7,6 +7,7 @@ const usage = `usage: mazu <command> [options]
   install    set up or repair every service
   get        download a film or series
   ls         show the library and what is downloading
+  cancel     stop a download that is not complete
   subtitles  show or change the subtitles of a title
   indexer    manage where to look for releases
   status     show each service and its address
@@ -67,6 +68,16 @@ It reads the files, so services only wake for a download that is paused or waits
 
 examples    mazu ls
             mazu ls friday
+`,
+	"cancel": `usage: mazu cancel <title>
+
+Stop a download that is not complete and delete what is there of it. The library stays as it is.
+Part of the name that mazu ls shows is enough. If several downloads match, it asks which one.
+
+Sonarr looks again for the episodes of a series that you follow.
+
+examples    mazu cancel His Girl Friday
+            mazu cancel "The Beverly Hillbillies, season 1, episode 2"
 `,
 	"subtitles": `usage: mazu subtitles <title> [options]
 

@@ -44,6 +44,15 @@ func (m *Manager) List(ctx context.Context, text string) error {
 	return mcp.List(ctx, services, read, text, m.out)
 }
 
+// Cancel stops the unfinished download that text names and deletes its partial data.
+func (m *Manager) Cancel(ctx context.Context, text string) error {
+	services, err := m.requests()
+	if err != nil {
+		return err
+	}
+	return mcp.Cancel(ctx, services, text, m.out, newPrompt(m.out).choose)
+}
+
 // Subtitles shows and changes the subtitles of a title in the library.
 func (m *Manager) Subtitles(ctx context.Context, order mcp.SubtitleOrder) error {
 	services, err := m.requests()
