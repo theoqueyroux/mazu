@@ -141,9 +141,14 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 }
 
 func list(ctx context.Context, manager *manage.Manager, args []string) error {
-	text, err := parseTitle(flag.NewFlagSet("ls", flag.ContinueOnError), args)
+	flags := flag.NewFlagSet("ls", flag.ContinueOnError)
+	follow := flags.Bool("follow", false, "")
+	text, err := parseTitle(flags, args)
 	if err != nil {
 		return err
+	}
+	if *follow {
+		return manager.Watch(ctx, text)
 	}
 	return manager.List(ctx, text)
 }

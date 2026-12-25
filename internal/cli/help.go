@@ -57,15 +57,18 @@ examples    mazu get His Girl Friday
             mazu get His Girl Friday --quality 1080p --subtitles "English, French"
             mazu get The Beverly Hillbillies --season 1
 `,
-	"ls": `usage: mazu ls [<text>]
+	"ls": `usage: mazu ls [<text>] [options]
 
 Show the films and series in the library, then each download and its state.
 With a text, show only the names that contain it.
 
 It reads the files, so services only wake for a download that is paused or waits.
 
+  --follow  keep the list up to date until every download is done; Ctrl+C only closes it
+
 examples    mazu ls
             mazu ls friday
+            mazu ls --follow
 `,
 	"cancel": `usage: mazu cancel <title>
 

@@ -21,17 +21,31 @@ func List(
 	ctx context.Context, services Services, read func() (media.Contents, error), text string,
 	out io.Writer,
 ) error {
-	contents, err := read()
+	seen, _, err := look(ctx, services, read, text, true, nil)
 	if err != nil {
 		return err
 	}
-	downloads, problems, err := underWay(ctx, services, contents)
+	_, err = io.WriteString(out, seen)
+	return err
+}
+
+// look returns what List shows, and the downloads in it. It leaves sleeping services alone unless
+// wakes is set. What needs the user is taken from earlier once the service that knows why sleeps.
+func look(
+	ctx context.Context, services Services, read func() (media.Contents, error), text string,
+	wakes bool, earlier []download,
+) (string, []download, error) {
+	contents, err := read()
 	if err != nil {
-		return err
+		return "", nil, err
+	}
+	downloads, problems, err := underWay(ctx, services, contents, wakes, earlier)
+	if err != nil {
+		return "", nil, err
 	}
 	// What was imported meanwhile is no download any more, and has to show up in the library.
 	if contents, err = read(); err != nil {
-		return err
+		return "", nil, err
 	}
 	has := func(name string) bool {
 		return strings.Contains(strings.ToLower(name), strings.ToLower(text))
@@ -68,17 +82,18 @@ func List(
 	if len(problems) > 0 {
 		parts = append(parts, "not every download can be shown\n"+strings.Join(problems, "\n")+"\n")
 	}
-	_, err = io.WriteString(out, strings.Join(parts, "\n"))
-	return err
+	return strings.Join(parts, "\n"), downloads, nil
 }
 
 func named(titles []media.Title, has func(name string) bool) []media.Title {
 	return slices.DeleteFunc(slices.Clone(titles), func(t media.Title) bool { return !has(t.Name) })
 }
 
-// underWay returns the downloads that are not in the library.
+// underWay returns the downloads that are not in the library. Without wakes, it cannot see those
+// that only a sleeping service knows.
 func underWay(
-	ctx context.Context, services Services, contents media.Contents,
+	ctx context.Context, services Services, contents media.Contents, wakes bool,
+	earlier []download,
 ) (downloads []download, problems []string, err error) {
 	s := newServer(services)
 	defer s.close()
@@ -96,6 +111,9 @@ func underWay(
 	// Radarr and Sonarr wake it too.
 	if len(needed) == 0 && contents.Unfinished && sleeps("qbittorrent") {
 		needed = []string{"qbittorrent"}
+	}
+	if !wakes {
+		needed = nil
 	}
 	if len(needed) > 0 {
 		done, err := s.wakeEach(ctx, needed...)
@@ -115,9 +133,26 @@ func underWay(
 	defer cancel()
 	all, failures := s.downloads(ctx, states, len(needed) > 0, false)
 	for _, d := range all {
-		if d.State != isImported {
-			downloads = append(downloads, d)
+		if d.State == isImported {
+			continue
 		}
+		if d.State == isDownloaded && sleeps(d.torrent.Category) {
+			i := slices.IndexFunc(earlier, func(e download) bool {
+				return e.ID == d.ID && e.State == isBlocked
+			})
+			if i >= 0 {
+				d = earlier[i]
+			}
+		}
+		switch d.State {
+		case isPaused, isBlocked, isFailed:
+		case isDownloaded:
+			// A service that sleeps imports nothing, and one that just looked would have begun.
+			d.moves = !sleeps(d.torrent.Category) && len(needed) == 0
+		default:
+			d.moves = true
+		}
+		downloads = append(downloads, d)
 	}
 	return downloads, append(problems, failures...), nil
 }

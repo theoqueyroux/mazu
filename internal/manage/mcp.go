@@ -3,6 +3,7 @@ package manage
 import (
 	"context"
 	"errors"
+	"io"
 
 	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/media"
@@ -30,19 +31,44 @@ func (m *Manager) Get(ctx context.Context, order mcp.Order) error {
 
 // List shows the library and what is on its way there, or only what has text in its name.
 func (m *Manager) List(ctx context.Context, text string) error {
+	services, read, err := m.library()
+	if err != nil {
+		return err
+	}
+	return mcp.List(ctx, services, read, text, m.out)
+}
+
+// Watch shows the same as List and keeps it up to date until no download goes on or the user
+// interrupts it. What it showed last stays in the terminal. Elsewhere, only that is written.
+func (m *Manager) Watch(ctx context.Context, text string) error {
+	services, read, err := m.library()
+	if err != nil {
+		return err
+	}
+	screen := screen{out: m.out}
+	last, err := mcp.Watch(ctx, services, read, text, screen.show)
+	screen.close()
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(m.out, last)
+	return err
+}
+
+// library is what it takes to show the library and the downloads.
+func (m *Manager) library() (mcp.Services, func() (media.Contents, error), error) {
 	configuration, err := m.store.Load()
 	if err != nil {
-		return err
-	}
-	if err := media.CheckMounted(configuration.Media, configuration.MediaID); err != nil {
-		return err
+		return mcp.Services{}, nil, err
 	}
 	services, err := m.requests()
-	if err != nil {
-		return err
-	}
-	read := func() (media.Contents, error) { return media.Read(configuration.Media) }
-	return mcp.List(ctx, services, read, text, m.out)
+	return services, func() (media.Contents, error) {
+		err := media.CheckMounted(configuration.Media, configuration.MediaID)
+		if err != nil {
+			return media.Contents{}, err
+		}
+		return media.Read(configuration.Media)
+	}, err
 }
 
 // Cancel stops the unfinished download that text names and deletes its partial data.

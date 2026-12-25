@@ -42,6 +42,7 @@ type download struct {
 
 	torrent     qbittorrent.Torrent
 	why, remedy string // Only if it needs the user.
+	moves       bool   // Goes on by itself; only underWay sets it.
 }
 
 // progress is how far a download is on its way into the library.
