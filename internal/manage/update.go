@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -75,11 +74,11 @@ func (m *Manager) updateServices(ctx context.Context) error {
 	if programErr == nil {
 		programErr = m.replacePrograms(ctx)
 	}
-	fmt.Fprintln(m.out, "Looking for new versions...")
+	fmt.Fprintln(m.out, "looking for new versions")
 	targets, lookupErr := m.newestImages(ctx)
 	if len(targets) == 0 {
 		if lookupErr == nil && programErr == nil {
-			fmt.Fprintln(m.out, "Every service is up to date.")
+			fmt.Fprintln(m.out, "every service is up to date")
 		}
 		return errors.Join(programErr, lookupErr)
 	}
@@ -117,7 +116,7 @@ func (m *Manager) undoInterrupted(ctx context.Context) error {
 	if err != nil || update == nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "Undoing the interrupted update of %s...\n", update.Service)
+	fmt.Fprintf(m.out, "undoing the interrupted update of %s\n", update.Service)
 	clients, err := m.clients()
 	if err != nil {
 		return err
@@ -214,6 +213,7 @@ func (m *Manager) replaceIdle(
 ) (busy map[string]error, err error) {
 	busy = map[string]error{}
 	var failures []error
+	replaced := false
 	for _, s := range stack.Services {
 		target, ok := targets[s.Name]
 		if !ok || ctx.Err() != nil {
@@ -230,8 +230,11 @@ func (m *Manager) replaceIdle(
 			failures = append(failures, err)
 			continue
 		}
-		fmt.Fprintf(m.out, "%s now runs %s, with a backup of its settings in %s\n", s.Name,
-			target.Version, underHome(filepath.Join(m.paths.backups(), s.Name)))
+		fmt.Fprintf(m.out, "%s now runs %s\n", s.Name, target.Version)
+		replaced = true
+	}
+	if replaced {
+		m.printFact("backups", underHome(m.paths.backups()))
 	}
 	return busy, errors.Join(failures...)
 }
@@ -248,7 +251,7 @@ func pause(ctx context.Context, duration time.Duration) bool {
 
 // download fetches all images at once and returns those that arrived.
 func (m *Manager) download(ctx context.Context, targets stack.Images) (stack.Images, error) {
-	fmt.Fprintln(m.out, "Downloading new versions...")
+	fmt.Fprintln(m.out, "downloading new versions")
 	downloaded := stack.Images{}
 	var mutex sync.Mutex
 	var pulls []func() error
@@ -278,7 +281,7 @@ func (m *Manager) replace(ctx context.Context, service stack.Service, set func()
 		return fmt.Errorf("%s was not updated, because %s first needs its backup; "+
 			"run `mazu update` again", service.Name, unfinished.Service)
 	}
-	fmt.Fprintf(m.out, "Updating %s...\n", service.Name)
+	fmt.Fprintf(m.out, "updating %s\n", service.Name)
 	backup, err := m.backUp(ctx, service)
 	if err != nil {
 		return err

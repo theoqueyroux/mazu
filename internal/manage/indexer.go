@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
-	"text/tabwriter"
+	"unicode/utf8"
 
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 var errIndexerUsage = errors.New("indexer: use search [<text>], add <name>, list, " +
-	"test <name> or remove <name>\ntry         mazu indexer --help")
+	"test <name> or remove <name>\n" + style.Label("try") + "mazu indexer --help")
 
 // Indexer manages the sites that Prowlarr searches for Sonarr and Radarr. SearchIndexers finds
 // those that can be added.
@@ -63,7 +65,7 @@ func (m *Manager) searchIndexers(
 	}
 	found := servarr.FilterIndexers(available, text, access)
 	if len(found) == 0 {
-		_, err := fmt.Fprintln(m.out, "Prowlarr knows no such indexer.")
+		_, err := fmt.Fprintln(m.out, "prowlarr knows no such indexer")
 		return err
 	}
 	if err := m.printIndexers(found, text != ""); err != nil {
@@ -97,20 +99,20 @@ func (m *Manager) listIndexers(ctx context.Context, clients clients, _ string) e
 }
 
 func (m *Manager) printIndexers(indexers []servarr.Indexer, describe bool) error {
-	table := tabwriter.NewWriter(m.out, 0, 0, 2, ' ', 0)
-	heading := "NAME\tLANGUAGE\tACCESS"
+	heading := []string{"name", "language", "access"}
 	if describe {
-		heading += "\tDESCRIPTION"
+		heading = append(heading, "description")
 	}
-	fmt.Fprintln(table, heading)
+	var rows [][]string
 	for _, indexer := range indexers {
 		row := []string{indexer.Definition, indexer.Language, indexer.PrivacyWord()}
 		if describe {
 			row = append(row, string(indexer.Description))
 		}
-		fmt.Fprintln(table, strings.Join(row, "\t"))
+		rows = append(rows, row)
 	}
-	return table.Flush()
+	_, err := io.WriteString(m.out, style.Table(heading, rows))
+	return err
 }
 
 func (m *Manager) addIndexer(ctx context.Context, clients clients, name string) error {
@@ -142,15 +144,15 @@ func (m *Manager) addIndexer(ctx context.Context, clients clients, name string) 
 		return fmt.Errorf("%s is in Prowlarr, but Sonarr and Radarr did not take it; "+
 			"it may have neither films nor series", indexer.Name)
 	}
-	if _, err := fmt.Fprintf(m.out, "\n%s works\n\nsearched by   %s\n",
-		indexer.Name, strings.ToLower(strings.Join(users, ", "))); err != nil {
+	if _, err := fmt.Fprintf(m.out, "\n%s works\n\n%s", indexer.Name,
+		style.Fact("searched by", strings.ToLower(strings.Join(users, ", ")))); err != nil {
 		return err
 	}
 	if !indexer.Public() && !clients.seeding {
-		_, err = fmt.Fprintf(m.out, "seeding       off, and private sites can suspend accounts that "+
-			"do not seed: %s seed on\n", underHome(m.command()))
+		m.printFact("seeding", "off, and private sites can suspend accounts that do not seed")
+		m.printFact("next", underHome(m.command())+" seed on")
 	}
-	return err
+	return nil
 }
 
 func (m *Manager) askAccount(
@@ -160,12 +162,12 @@ func (m *Manager) askAccount(
 	if len(settings) == 0 {
 		return nil, nil
 	}
-	fmt.Fprintf(m.out, "%s needs your account there. What you type stays hidden; "+
-		"press Enter to skip what you do not have.\n", indexer.Name)
+	fmt.Fprintf(m.out, "%s needs your account; what you type stays hidden, "+
+		"and enter skips what you do not have\n", indexer.Name)
 	account := map[string]string{}
 	prompt := newPrompt(m.out)
 	for _, setting := range settings {
-		answer, err := prompt.askSecret(ctx, string(setting.Label))
+		answer, err := prompt.askSecret(ctx, strings.ToLower(string(setting.Label)))
 		if err != nil {
 			return nil, err
 		}
@@ -184,7 +186,7 @@ func (m *Manager) testIndexer(ctx context.Context, clients clients, name string)
 	if err := clients.prowlarr.TestIndexer(ctx, indexer); err != nil {
 		return m.explainTest(indexer, "does not work now", "test", err)
 	}
-	_, err = fmt.Fprintf(m.out, "%s works.\n", indexer.Name)
+	_, err = fmt.Fprintf(m.out, "%s works\n", indexer.Name)
 	return err
 }
 
@@ -196,7 +198,7 @@ func (m *Manager) removeIndexer(ctx context.Context, clients clients, name strin
 	if err := clients.prowlarr.RemoveIndexer(ctx, indexer); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(m.out, "%s is removed.\n", indexer.Name)
+	_, err = fmt.Fprintf(m.out, "%s is removed\n", indexer.Name)
 	return err
 }
 
@@ -212,14 +214,32 @@ func findAdded(ctx context.Context, clients clients, name string) (servarr.Index
 	return indexer, nil
 }
 
-// explainTest says what the user can do about a site that the DNS does not find.
+// explainTest says what the user can do about it. What Prowlarr answered can hold their account.
 func (m *Manager) explainTest(
 	indexer servarr.Indexer, outcome, command string, err error,
 ) error {
+	again := style.Label("try again") + fmt.Sprintf("%s indexer %s %s",
+		underHome(m.command()), command, indexer.Definition)
+	if refused, ok := errors.AsType[*servarr.RefusedError](err); ok {
+		text := fmt.Sprintf("%s %s\n\n", indexer.Name, outcome)
+		width := 0
+		for _, label := range refused.Missing {
+			width = max(width, utf8.RuneCountInString(string(label))+2)
+		}
+		for _, label := range refused.Missing {
+			name := fmt.Sprintf("%-*s", width, strings.ToLower(string(label)))
+			text += style.Fact(name, "must not be empty")
+		}
+		if len(refused.Missing) == 0 {
+			text += style.Fact("why", "the site is down or blocked here, or it refuses the account") +
+				style.Fact("details", "in the log of prowlarr; `mazu status` shows its address")
+		}
+		return errors.New(text + again)
+	}
 	err = fmt.Errorf("%s %s: %w", indexer.Name, outcome, err)
 	if _, ok := errors.AsType[*servarr.SiteNotFoundError](err); !ok {
 		return err
 	}
-	return fmt.Errorf("%w\n\ncheck       the DNS of this machine or of the router\n"+
-		"try again   %s indexer %s %s", err, m.command(), command, indexer.Definition)
+	return fmt.Errorf("%w\n\n%s%s", err,
+		style.Fact("check", "the DNS of this machine or of the router"), again)
 }

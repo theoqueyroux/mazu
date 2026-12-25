@@ -7,16 +7,17 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/theoqueyroux/mazu/internal/api"
 	"github.com/theoqueyroux/mazu/internal/manage"
 	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/releases"
 	"github.com/theoqueyroux/mazu/internal/servarr"
 	"github.com/theoqueyroux/mazu/internal/solver"
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 type command func(m *manage.Manager, ctx context.Context) error
@@ -53,37 +54,37 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 		return run(manager, ctx, args[1])
 	}
 	if args[0] == "install" {
-		return withAnswer(install(ctx, manager, args[1:]))
+		return install(ctx, manager, args[1:])
 	}
 	if args[0] == "uninstall" {
-		return withAnswer(uninstall(ctx, manager, args[1:]))
+		return uninstall(ctx, manager, args[1:])
 	}
 	if args[0] == "get" {
-		return withAnswer(get(ctx, manager, args[1:]))
+		return get(ctx, manager, args[1:])
 	}
 	if args[0] == "ls" {
-		return withAnswer(list(ctx, manager, args[1:]))
+		return list(ctx, manager, args[1:])
 	}
 	if args[0] == "cancel" {
-		return withAnswer(cancel(ctx, manager, args[1:]))
+		return cancel(ctx, manager, args[1:])
 	}
 	if args[0] == "delete" {
-		return withAnswer(remove(ctx, manager, args[1:]))
+		return remove(ctx, manager, args[1:])
 	}
 	if args[0] == "subtitles" {
-		return withAnswer(subtitles(ctx, manager, args[1:]))
+		return subtitles(ctx, manager, args[1:])
 	}
 	if args[0] == "seed" {
-		return withAnswer(seed(ctx, manager, args[1:]))
+		return seed(ctx, manager, args[1:])
 	}
 	if args[0] == "indexer" {
-		return withAnswer(indexer(ctx, manager, args[1:]))
+		return indexer(ctx, manager, args[1:])
 	}
 	if args[0] == "update" {
-		return withAnswer(update(ctx, manager, args[1:]))
+		return update(ctx, manager, args[1:])
 	}
 	if run, ok := updateCommands[args[0]]; ok && len(args) == 1 {
-		return withAnswer(run(manager, ctx))
+		return run(manager, ctx)
 	}
 	if run, ok := ownCommands[args[0]]; ok && len(args) == 1 {
 		return run(manager, ctx)
@@ -94,14 +95,14 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 			args = args[1:]
 		}
 		if args[0] == "indexers" {
-			return errors.New("unknown command \"indexers\"\ntry         mazu indexer --help")
+			return unknown(args[0], "mazu indexer --help")
 		}
-		return fmt.Errorf("unknown command %q\ntry         mazu --help", args[0])
+		return unknown(args[0], "mazu --help")
 	}
 	if len(args) > 1 {
 		return wrong(args[0], fmt.Sprintf("unexpected argument %q", args[1]))
 	}
-	return withAnswer(run(manager, ctx))
+	return run(manager, ctx)
 }
 
 func install(ctx context.Context, manager *manage.Manager, args []string) error {
@@ -129,14 +130,17 @@ func get(ctx context.Context, manager *manage.Manager, args []string) error {
 	flags.StringVar(&order.Subtitles, "subtitles", "", "")
 	flags.Func("season", "", func(text string) error {
 		number, err := strconv.Atoi(text)
+		if err != nil {
+			return errors.New("--season takes a number")
+		}
 		order.Season = &number
-		return err
+		return nil
 	})
 	flags.Func("episodes", "", func(text string) error {
 		for part := range strings.SplitSeq(text, ",") {
 			number, err := strconv.Atoi(strings.TrimSpace(part))
 			if err != nil {
-				return err
+				return errors.New("--episodes takes numbers, such as 1,2")
 			}
 			order.Episodes = append(order.Episodes, number)
 		}
@@ -283,6 +287,8 @@ func parseTitle(flags *flag.FlagSet, args []string) (string, error) {
 	}
 }
 
+var notBoolean = regexp.MustCompile(`(?s)^invalid boolean value .* for -(\S+): `)
+
 // parse reads the options of a command, which help describes, and names a wrong one just once.
 func parse(flags *flag.FlagSet, args []string) error {
 	flags.SetOutput(io.Discard)
@@ -293,13 +299,23 @@ func parse(flags *flag.FlagSet, args []string) error {
 	text := err.Error()
 	if name, ok := strings.CutPrefix(text, "flag provided but not defined: -"); ok {
 		text = "unknown option --" + name
+	} else if name, ok := strings.CutPrefix(text, "flag needs an argument: -"); ok {
+		text = "--" + name + " needs a value"
+	} else if parts := notBoolean.FindStringSubmatch(text); parts != nil {
+		text = "--" + parts[1] + " takes true or false"
+	} else if strings.HasPrefix(text, "invalid value ") {
+		text = text[strings.LastIndex(text, ": ")+2:] // What the option itself said.
 	}
 	return wrong(flags.Name(), text)
 }
 
 // wrong tells what the user mistyped and where the command is explained.
 func wrong(command, text string) error {
-	return fmt.Errorf("%s: %s\ntry         mazu %s --help", command, text, command)
+	return fmt.Errorf("%s: %s\n%smazu %s --help", command, text, style.Label("try"), command)
+}
+
+func unknown(command, help string) error {
+	return fmt.Errorf("unknown command %q\n%s%s", command, style.Label("try"), help)
 }
 
 // choice stores a flag that was given, so that nil means it was not.
@@ -309,13 +325,4 @@ func choice(target **bool) func(string) error {
 		*target = &value
 		return err
 	}
-}
-
-// withAnswer adds what the service said, for a person to read. Commands of units leave it out,
-// because it can repeat a secret and what they print is kept in the journal.
-func withAnswer(err error) error {
-	if status, ok := errors.AsType[*api.StatusError](err); ok && status.Body != "" {
-		return fmt.Errorf("%w\nit answered: %q", err, status.Body)
-	}
-	return err
 }

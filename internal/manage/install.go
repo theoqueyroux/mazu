@@ -13,6 +13,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/host"
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/style"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 	"github.com/theoqueyroux/mazu/internal/tailscale"
 )
@@ -65,7 +66,7 @@ func (m *Manager) setUp(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	if options.byHand && options.Tailscale == nil && !saved.UsesTailnet() && tailscale.Installed() {
-		wanted, err := m.agree(ctx, "tailscale   open jellyfin on your tailnet? [y/N] ")
+		wanted, err := m.agree(ctx, style.Label("tailscale")+"open jellyfin on your tailnet? [y/N] ")
 		if err != nil {
 			return err
 		}
@@ -184,16 +185,19 @@ func indexerSteps(mazu string) [][2]string {
 }
 
 // printSteps shows each command that comes next, and what it is for.
-func (m *Manager) printSteps(steps [][2]string) {
+func (m *Manager) printSteps(steps [][2]string) { fmt.Fprint(m.out, listSteps(steps)) }
+
+func listSteps(steps [][2]string) string {
 	width := 0
 	for _, step := range steps {
 		width = max(width, len(step[0]))
 	}
-	label := "next"
+	text, label := "", "next"
 	for _, step := range steps {
-		m.printFact(label, fmt.Sprintf("%-*s  %s", width, step[0], step[1]))
+		text += style.Fact(label, fmt.Sprintf("%-*s  %s", width, step[0], step[1]))
 		label = ""
 	}
+	return text
 }
 
 // printAccess lists the pages that the user opened, the videos and the login.
@@ -222,7 +226,7 @@ func (m *Manager) printAccess(ctx context.Context, configuration config.Config) 
 }
 
 func (m *Manager) printFact(label, value string) {
-	fmt.Fprintf(m.out, "%-12s%s\n", label, value)
+	fmt.Fprint(m.out, style.Fact(label, value))
 }
 
 // underHome shortens a path for the user to read or paste into a shell.
@@ -429,7 +433,7 @@ func (m *Manager) setUpAgain(ctx context.Context, place *media.Place, saved conf
 	if err := place.Restore(saved.MediaID); err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "%s was emptied; setting it up again.\n", saved.Media)
+	fmt.Fprintf(m.out, "%s was emptied; setting it up again\n", saved.Media)
 	return nil
 }
 
@@ -541,7 +545,7 @@ func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
 		return "", errNoMediaPath
 	}
 	return newPrompt(m.out).askFolder(
-		ctx, "videos      folder for downloads and videos, such as /mnt/hdd/media: ")
+		ctx, style.Label("videos")+"folder for downloads and videos, such as /mnt/hdd/media: ")
 }
 
 func (m *Manager) writeFiles(ctx context.Context, configuration config.Config) error {

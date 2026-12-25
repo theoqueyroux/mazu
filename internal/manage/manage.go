@@ -87,7 +87,11 @@ func (m *Manager) Up(ctx context.Context) error {
 		return err
 	}
 	defer lock.Close()
-	return m.up(ctx)
+	if err := m.up(ctx); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(m.out, "mazu is on, and services start when they are needed")
+	return err
 }
 
 func (m *Manager) up(ctx context.Context) error {
@@ -109,14 +113,19 @@ func (m *Manager) Down(ctx context.Context) error {
 		return err
 	}
 	defer lock.Close()
-	return supervisor.Down(ctx)
+	if err := supervisor.Down(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintln(m.out, "mazu is off")
+	m.printFact("next", underHome(m.command())+" up")
+	return nil
 }
 
 // reportMedia tells the user when the media disk is missing and returns whether it is there.
 func (m *Manager) reportMedia(configuration config.Config) bool {
 	err := media.CheckMounted(configuration.Media, configuration.MediaID)
 	if err != nil {
-		fmt.Fprintf(m.out, "\nServices that need the media disk are off: %v\n", err)
+		fmt.Fprintf(m.out, "services that need the media disk are off: %v\n", err)
 	}
 	return err == nil
 }
@@ -198,12 +207,16 @@ func (m *Manager) Status(ctx context.Context) error {
 		return err
 	}
 	if seen.tailnetProblem != nil && len(configuration.Tailnet.Ports) > 0 {
-		fmt.Fprintf(m.out, "\nThe addresses on the tailnet are unknown: %v\n",
+		fmt.Fprintf(m.out, "\nthe addresses on the tailnet are unknown: %v\n",
 			seen.tailnetProblem)
 	}
-	m.reportMedia(configuration)
+	if media.CheckMounted(configuration.Media, configuration.MediaID) != nil {
+		fmt.Fprintln(m.out)
+		m.reportMedia(configuration)
+	}
 	if newer != "" {
-		fmt.Fprintf(m.out, "\n%s is out: %s update\n", releases.Name(newer), underHome(m.command()))
+		fmt.Fprintf(m.out, "\n%s is out\n", releases.Name(newer))
+		m.printFact("next", underHome(m.command())+" update")
 	}
 	return m.checkLANAddress(configuration.LANAddress)
 }

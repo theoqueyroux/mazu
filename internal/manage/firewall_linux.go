@@ -17,8 +17,8 @@ var firewallCommands = map[string]string{
 
 // explainFirewall says how to let other machines reach port.
 func (m *Manager) explainFirewall(port int) {
-	fmt.Fprintln(m.out, "\nIf a TV cannot connect, a firewall may block it; "+
-		"mazu never changes one. Allow it with:")
+	fmt.Fprintln(m.out, "\nif a TV cannot connect, a firewall may block it, and "+
+		"mazu never changes one; allow it with:")
 	known := false
 	for path, command := range firewallCommands {
 		if _, err := os.Stat(path); err == nil {

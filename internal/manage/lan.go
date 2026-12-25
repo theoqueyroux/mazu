@@ -68,7 +68,7 @@ func hasAddress(address string) (bool, error) {
 }
 
 func (m *Manager) explainLAN() {
-	fmt.Fprint(m.out, "\nJellyfin is open to your local network. "+
-		"Give this machine a fixed address in your router,\n"+
-		"or run `mazu install` again when it changes.\n")
+	fmt.Fprint(m.out, "\njellyfin is open to your local network; "+
+		"give this machine a fixed address in your router,\n"+
+		"or run `mazu install` again when it changes\n")
 }

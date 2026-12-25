@@ -5,9 +5,10 @@ import (
 	"io"
 	"os"
 	"strings"
-	"unicode/utf8"
 
 	"golang.org/x/term"
+
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 const (
@@ -50,7 +51,7 @@ func lastRows(text string, width, height int) string {
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	first := len(lines)
 	for first > 0 {
-		height -= max(1, (utf8.RuneCountInString(lines[first-1])+width-1)/width)
+		height -= max(1, (style.Width(lines[first-1])+width-1)/width)
 		if height < 0 {
 			break
 		}

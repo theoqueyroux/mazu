@@ -69,6 +69,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 | `internal/api`, `activity` | HTTP client; busy or idle |
 | `internal/media` | disk checks, the marker file, what the folder has, erasing |
 | `internal/config`, `files` | saved choices and secrets; atomic writes |
+| `internal/style` | labels, tables and dim text in the terminal |
 | `internal/solver` | the relay that wakes FlareSolverr |
 | `internal/tailscale` | serve rules |
 | `internal/image`, `releases` | image registries; the versions of mazu itself |
@@ -131,6 +132,8 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 **Secrets and untrusted text**
 - `config.json`, `password` and `secrets/*.env` have mode 0600. No secret goes into git, the Compose
   file, logs, the Nix store or MCP output.
+- What a service answers to a failed request can repeat a cookie or password. No error shows it, in
+  the terminal or over MCP: say in mazu's own words what is known.
 - Release names and other text from indexers are untrusted. MCP returns them only in fields that
   start with `untrusted_`.
 
@@ -162,12 +165,12 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   and no setting covers all titles. Built-in size limits stop absurd releases without a question.
 - No Blu-ray, remuxes included, or one codec, only if the user says so, and never a question about
   it. The title keeps it; if nothing is like that, say what is missing and start nothing.
-- In the terminal, "Change torrent" lists the torrents of the search that was made, each with
+- In the terminal, "change torrent" lists the torrents of the search that was made, each with
   its indexer and release group. The first question shows only the current one, without the
   group. Radarr and Sonarr choose what is best; add no ranking of mazu's own. Show as unknown
   what a release does not tell. One line stands for several torrents only if no single one
   has as many episodes.
-- That list is short, with the best of each quality. "Show all" adds the rest, and last what Radarr
+- That list is short, with the best of each quality. "show all" adds the rest, and last what Radarr
   or Sonarr refuse but can import, with the reason.
 - An anime is one to Sonarr too, by its genre, or it finds only releases with a season in the name.
 - A codec or source picked there is for that download. What the title keeps to since a request of
@@ -196,7 +199,14 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 What commands print, and what the guides tell an agent to say:
 
 - One idea per screen. Say what happened and what comes next, then stop.
-- Lowercase labels, aligned columns, one fact per line.
+- Aligned columns, one fact per line. A paragraph is for a warning or for help.
+- Lowercase for labels, headings, states, progress, questions, options and results, without a period
+  at the end. Services are lowercase too. Titles, languages, sites and units keep their capitals;
+  help and warnings about videos or disks are sentences.
+- Headings and labels are dim and nothing else has a color. `internal/style` writes both, as plain
+  text wherever an output is no terminal or `NO_COLOR` is set.
+- A command that changes something says so when it is done.
+- Text for assistants is worded for them. What the terminal shares with MCP has to fit people too.
 - Show a command rather than explain it.
 - Ask only what has no safe default. Fill in the rest, and let the user type what to change.
 - No emoji, banners, slogans or exclamation marks.

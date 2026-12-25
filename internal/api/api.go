@@ -11,7 +11,8 @@ import (
 	"strings"
 )
 
-const maxErrorBody = 512
+// maxErrorBody has room for a list of everything that a service refuses.
+const maxErrorBody = 64 << 10
 
 // Client sends requests to one service.
 type Client struct {
@@ -20,8 +21,8 @@ type Client struct {
 	HTTP    http.Client
 }
 
-// StatusError is a response outside the 2xx range. Its text leaves Body out, which can repeat a
-// secret from the request and would reach the journal.
+// StatusError is a response outside the 2xx range. Body can repeat a secret from the request, so it
+// is only there to be recognised: never print it, log it or pass it to an assistant.
 type StatusError struct {
 	Method, Path string
 	Code         int

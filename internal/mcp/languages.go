@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 // SubtitleOrder is a request from the terminal about the subtitles of a title in the library. With
@@ -27,7 +29,7 @@ func Subtitles(
 	signal.Ignore(syscall.SIGPIPE)
 	s := newServer(services)
 	defer s.close()
-	fmt.Fprintln(out, "asking Bazarr, which can take a minute if it sleeps")
+	fmt.Fprintln(out, "asking bazarr, which can take a minute if it sleeps")
 	done, err := s.wakeEach(ctx, "radarr", "sonarr", "bazarr")
 	if err != nil {
 		return err
@@ -52,7 +54,7 @@ func (s *server) pickKnown(ctx context.Context, text string, choose Chooser) (ma
 	if err != nil || len(found) == 1 {
 		return append(found, match{})[0], err
 	}
-	index, err := choose(ctx, "Which one do you mean?", labels(found))
+	index, err := choose(ctx, "which one do you mean?", labels(found))
 	if err != nil {
 		return match{}, err
 	}
@@ -99,12 +101,13 @@ func (o subtitlesOutput) text(of match) string {
 	lines := []string{"", name, ""}
 	switch {
 	case o.untold:
-		lines = append(lines, "wanted      "+o.Languages, "found       bazarr does not tell right now")
+		lines = append(lines, style.Label("wanted")+shown(o.Languages),
+			style.Label("found")+"bazarr does not tell right now")
 	case len(o.Subtitles) == 0:
 		lines = append(lines, "no subtitles, and none are wanted")
 		next = fmt.Sprintf("mazu subtitles %q --add English", name)
 	default:
-		text := table("SUBTITLES\tSTATE\tWHERE", o.Subtitles, func(s subtitles) []string {
+		text := table("subtitles\tstate\twhere", o.Subtitles, func(s subtitles) []string {
 			state := subtitlesInWords[s.State]
 			switch {
 			case s.State == isWaiting:
@@ -126,7 +129,7 @@ func (o subtitlesOutput) text(of match) string {
 		}
 	}
 	if next != "" {
-		lines = append(lines, "", "next        "+next)
+		lines = append(lines, "", style.Label("next")+next)
 	}
 	return strings.Join(lines, "\n") + "\n"
 }

@@ -72,7 +72,7 @@ func (p prompt) choose(ctx context.Context, question string, options []string) (
 		fmt.Fprintf(p.out, "  %2d  %s\n", i+1, option)
 	}
 	for {
-		answer, err := p.ask(ctx, "Number, or Enter for 1: ")
+		answer, err := p.ask(ctx, "number, or enter for 1: ")
 		if err != nil {
 			return 0, err
 		}
@@ -89,7 +89,7 @@ func (p prompt) choose(ctx context.Context, question string, options []string) (
 		if index >= 0 {
 			return index, nil
 		}
-		fmt.Fprintf(p.out, "Type a number from 1 to %d.\n", len(options))
+		fmt.Fprintf(p.out, "type a number from 1 to %d\n", len(options))
 	}
 }
 

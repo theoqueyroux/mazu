@@ -9,6 +9,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 // Cancel stops the unfinished download that text names, in the same way as the tool cancel.
@@ -33,8 +34,8 @@ func Cancel(
 	if _, err := s.cancel(ctx, cancelInput{ID: torrent.Hash}); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "canceled    %s\ndeleted     what was there of it\n",
-		readable(torrent.Name))
+	_, err = io.WriteString(out, style.Fact("canceled", readable(torrent.Name))+
+		style.Fact("deleted", "what was there of it"))
 	return err
 }
 
@@ -71,11 +72,11 @@ func pickUnfinished(
 	slices.SortFunc(similar, func(a, b qbittorrent.Torrent) int {
 		return strings.Compare(a.Name, b.Name)
 	})
-	options := []string{"None"} // The first is what Enter takes.
+	options := []string{"none"} // The first is what Enter takes.
 	for _, torrent := range similar {
 		options = append(options, readable(torrent.Name)+", "+amount(torrent, isPaused))
 	}
-	index, err := choose(ctx, "Cancel which one?", options)
+	index, err := choose(ctx, "cancel which one?", options)
 	if err != nil {
 		return qbittorrent.Torrent{}, problem("nothing was canceled, as several downloads match; " +
 			"type more of the name")

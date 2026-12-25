@@ -45,7 +45,7 @@ examples    mazu install --media /mnt/hdd/mazu
 	"get": `usage: mazu get <title> [options]
 
 Download a film or series. It shows what it found and asks before it starts.
-Change torrent lists what the indexers have, with the indexer and who made each release.
+"change torrent" lists what the indexers have, with the indexer and who made each release.
 
   --quality <quality>      720p, 1080p or 4K
   --audio <language>       such as English, or Any

@@ -220,9 +220,8 @@ func (s *server) downloadConfirmed(
 	return s.start(ctx, proposed, answer)
 }
 
-// name quotes the title, so that it cannot pass for a part of the text around it.
 func (p proposal) name() string {
-	name := titled(fmt.Sprintf("%q", p.title.name), p.title.year)
+	name := titled(string(p.title.name), p.title.year)
 	if p.wanted.kind == series {
 		name += ", " + part(p.wanted.season, p.title.episodes)
 	}
@@ -524,26 +523,34 @@ func whatIsThere(episodes []int, taken map[int]string) string {
 func (s *server) start(
 	ctx context.Context, agreed proposal, answer choice,
 ) (downloadOutput, error) {
+	out, _, err := s.begin(ctx, agreed, answer)
+	return out, err
+}
+
+// begin is start, and also returns what runs now.
+func (s *server) begin(
+	ctx context.Context, agreed proposal, answer choice,
+) (downloadOutput, []offer, error) {
 	chosen, subtitles, err := agreed.pick(answer)
 	if err != nil {
-		return downloadOutput{}, err
+		return downloadOutput{}, nil, err
 	}
 	s.starting.Add(1)
 	defer s.starting.Done()
 	if _, first := s.proposals.LoadAndDelete(agreed.id); !first {
-		return downloadOutput{}, problem("this proposal was used already")
+		return downloadOutput{}, nil, problem("this proposal was used already")
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), startTimeout)
 	defer cancel()
 	from := s.catalogs[agreed.wanted.kind]
 	done, err := s.wake(ctx, from.service())
 	if err != nil {
-		return downloadOutput{}, err
+		return downloadOutput{}, nil, err
 	}
 	defer done()
 	unlock, err := s.lock(ctx, "queue", agreed.wanted)
 	if err != nil {
-		return downloadOutput{}, err
+		return downloadOutput{}, nil, err
 	}
 	running, problems := grabAll(ctx, from, agreed.title, chosen)
 	if len(problems) > 0 {
@@ -556,7 +563,7 @@ func (s *server) start(
 			"it goes on when they wake up")
 	}
 	if len(running) == 0 {
-		return downloadOutput{}, problem(strings.Join(problems, "\n"))
+		return downloadOutput{}, nil, problem(strings.Join(problems, "\n"))
 	}
 	took := agreed.taken(answer)
 	if len(problems) == 0 {
@@ -589,7 +596,7 @@ func (s *server) start(
 	}
 	out := agreed.output(started, next)
 	out.Releases, out.Problems = describeAll(running), problems
-	return out, nil
+	return out, running, nil
 }
 
 // saveChoice leaves out the subtitles that the title had before: they are not for other titles.
@@ -619,6 +626,10 @@ func (s *server) keepQuality(
 	return nil
 }
 
+// errNotOffered is worded for assistants.
+const errNotOffered = problem("no indexer offers anymore what the user agreed to, so it was not " +
+	"started; call download again without confirm, for a new question")
+
 func grabAll(
 	ctx context.Context, from catalog, wanted title, chosen []offer,
 ) ([]offer, []string) {
@@ -634,8 +645,7 @@ func grabAll(
 			err = from.grab(ctx, wanted, o)
 		}
 		if errors.Is(err, servarr.ErrGone) {
-			err = problem("no indexer offers anymore what the user agreed to, so it was not started; " +
-				"call download again without confirm, for a new question")
+			err = errNotOffered
 		}
 		if errors.Is(err, servarr.ErrNotListed) {
 			problems = append(problems, "the download started, but "+from.service()+

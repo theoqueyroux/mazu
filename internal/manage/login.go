@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/theoqueyroux/mazu/internal/config"
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 const minPasswordLength = 6
@@ -42,7 +43,7 @@ func (m *Manager) changeLogin(ctx context.Context, login config.Login) error {
 func askLoginOnce(
 	ctx context.Context, prompt prompt, generated string,
 ) (config.Login, error) {
-	username, err := prompt.ask(ctx, "user        name for your login: ")
+	username, err := prompt.ask(ctx, style.Label("user")+"name for your login: ")
 	if err != nil {
 		return config.Login{}, err
 	}
@@ -53,7 +54,7 @@ func askLoginOnce(
 		return config.Login{}, mistake(
 			"use at least 3 characters in the name, only letters, digits, '.', '_' and '-'")
 	}
-	question := fmt.Sprintf("password    at least %d characters", minPasswordLength)
+	question := style.Label("password") + fmt.Sprintf("at least %d characters", minPasswordLength)
 	if generated != "" {
 		question += ", or enter for a generated one"
 	}
@@ -77,7 +78,7 @@ func (m *Manager) askLogin(ctx context.Context, generated string) (config.Login,
 		if !ok {
 			return login, err
 		}
-		fmt.Fprintf(m.out, "%v. Try again.\n", wrong)
+		fmt.Fprintf(m.out, "%v; try again\n", wrong)
 	}
 }
 

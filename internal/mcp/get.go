@@ -12,6 +12,7 @@ import (
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 // Order is a request from the terminal. What the user did not say is empty.
@@ -37,23 +38,57 @@ func Get(
 		return err
 	}
 	defer s.close()
-	begun, err := s.start(ctx, agreed, answer)
+	begun, running, err := s.begin(ctx, agreed, answer)
 	if err != nil {
-		return err
+		return forPeople(err)
 	}
-	fmt.Fprintf(out, "Downloading %s:\n", agreed.name())
-	for _, r := range begun.Releases {
-		fmt.Fprintf(out, "  %s\n", r.line())
-	}
-	fmt.Fprintln(out, "It will be in Jellyfin when it is complete. Until then, `mazu ls` shows its "+
-		"progress.")
-	if agreed.shownSubtitles(answer.Subtitles) != noSubtitles {
-		fmt.Fprintln(out, "Bazarr looks for the subtitles after that, and may find none.")
-	}
+	fmt.Fprint(out, agreed.receipt(running, answer))
 	if len(begun.Problems) > 0 {
-		return problem(strings.Join(begun.Problems, "\n"))
+		return forPeople(problem(strings.Join(begun.Problems, "\n")))
 	}
 	return nil
+}
+
+// forPeople puts what is worded for assistants in other words.
+func forPeople(err error) error {
+	if !strings.Contains(err.Error(), string(errNotOffered)) {
+		return err
+	}
+	return problem(strings.ReplaceAll(err.Error(), string(errNotOffered),
+		"no indexer offers this torrent anymore, so it was not started; run the command again"))
+}
+
+// receipt tells what was started, without the names of the releases, which are text from strangers.
+func (p proposal) receipt(running []offer, answer choice) string {
+	size, seeders := total(running)
+	quality := answer.Quality + ", " + formatSize(size)
+	if len(running) > 1 {
+		quality += fmt.Sprintf(", torrents: %d", len(running))
+	}
+	text := "downloading " + p.name() + "\n\n" + style.Fact("quality", shown(quality))
+	if p.wanted.kind == series {
+		text += style.Fact("episodes", fmt.Sprint(countEpisodes(running)))
+	}
+	if languages := spoken(running); len(languages) > 0 {
+		text += style.Fact("audio", strings.Join(languages, ", "))
+	}
+	if seeders < fewSeeders {
+		text += style.Fact("seeders", fmt.Sprintf("%d, so it may never finish", seeders))
+	}
+	if wanted := p.shownSubtitles(answer.Subtitles); wanted != noSubtitles {
+		text += style.Fact("subtitles", shown(wanted)+", if found after the download")
+	}
+	return text + style.Fact("next", "mazu ls --follow")
+}
+
+// shown writes the words of mazu itself as the terminal has them.
+func shown(text string) string {
+	for _, own := range []string{anyAudio, usualSubtitles, noSubtitles, unknownQuality} {
+		if rest, ok := strings.CutPrefix(text, own); ok && (rest == "" || rest[0] == ',') {
+			return strings.ToLower(own) + rest
+		}
+	}
+	return text
 }
 
 // tidyTime is how long a user who left waits at most. Tidying up usually takes a tenth of a second,
@@ -117,7 +152,7 @@ func (s *server) settleOrder(
 	if err != nil {
 		return proposal{}, choice{}, err
 	}
-	fmt.Fprintf(out, "Looking for %q...\n", order.Text)
+	fmt.Fprintf(out, "looking for %q\n", order.Text)
 	wanted, err := s.identify(ctx, order, out, choose)
 	if err != nil {
 		return proposal{}, choice{}, err
@@ -164,7 +199,7 @@ func (s *server) identify(
 	matches, clear := rank(found.Matches, order.Text)
 	index := 0
 	if !clear || len(found.Problems) > 0 {
-		if index, err = choose(ctx, "Which one do you mean?", labels(matches)); err != nil {
+		if index, err = choose(ctx, "which one do you mean?", labels(matches)); err != nil {
 			return target{}, err
 		}
 	}
@@ -178,7 +213,7 @@ func (s *server) identify(
 			return target{}, err
 		}
 	}
-	fmt.Fprintf(out, "Asking the indexers for %s, which can take a minute...\n", m.label())
+	fmt.Fprintf(out, "asking the indexers for %s, which can take a minute\n", m.label())
 	return chosen, nil
 }
 
@@ -248,7 +283,7 @@ func (m match) askSeason(ctx context.Context, choose Chooser) (int, error) {
 			labels[i] = "specials"
 		}
 	}
-	index, err := choose(ctx, "Which season?", labels)
+	index, err := choose(ctx, "which season?", labels)
 	if err != nil {
 		return 0, err
 	}
@@ -262,24 +297,24 @@ func (p proposal) confirm(
 	ctx context.Context, out io.Writer, choose Chooser,
 ) (proposal, choice, error) {
 	if p.missing() {
-		fmt.Fprintln(out, "Not everything that you asked for is available.")
+		fmt.Fprintln(out, "not everything that you asked for is available")
 	}
 	if reasons := p.reasons(); len(reasons) > 0 {
-		fmt.Fprintf(out, "Every release has a drawback: %q.\n", reasons)
+		fmt.Fprintf(out, "every release has a drawback: %q\n", reasons)
 	}
 	audio, answer := p.audio(), p.complete(choice{})
 	bundles, asKept := p.bundles(audioName(answer.Audio))
 	if !asKept {
-		fmt.Fprintf(out, "Nothing is %s, as you wanted this title before.\n",
+		fmt.Fprintf(out, "nothing is %s, as you wanted this title before\n",
 			strings.Join(p.kept.Limits(), " and "))
 	}
 	for {
-		change, err := choose(ctx, "Download "+p.name()+"?", []string{
-			"Yes",
-			"Change torrent    " + p.summary(bundles[0]),
-			"Change audio      " + answer.Audio,
-			"Change subtitles  " + p.shownSubtitles(answer.Subtitles),
-			"No",
+		change, err := choose(ctx, "download "+p.name()+"?", []string{
+			"yes",
+			"change torrent    " + p.summary(bundles[0]),
+			"change audio      " + shown(answer.Audio),
+			"change subtitles  " + shown(p.shownSubtitles(answer.Subtitles)),
+			"no",
 		})
 		if err != nil {
 			return p, choice{}, err
@@ -294,7 +329,8 @@ func (p proposal) confirm(
 				bundles = startWith(bundles, picked)
 			}
 		case 2:
-			picked, err = choose(ctx, "Audio, guessed from the names of the releases:", audio)
+			picked, err = choose(ctx, "audio, guessed from the names of the releases:",
+				append([]string{shown(anyAudio)}, audio[1:]...))
 			if err == nil {
 				answer.Audio = audio[picked]
 				// Only what exists with the audio.
@@ -314,31 +350,19 @@ func (p proposal) confirm(
 
 // chooseSubtitles takes one language after the other, until the user wants no more.
 func chooseSubtitles(ctx context.Context, choose Chooser) (string, error) {
-	picked, err := choose(ctx, "Subtitles, looked for once the video is in the library:",
-		append([]string{usualSubtitles}, languageNames(bazarr.Languages)...))
+	picked, err := choose(ctx, "subtitles, looked for once the video is in the library:",
+		append([]string{shown(usualSubtitles)}, languageNames(bazarr.Languages)...))
 	if err != nil || picked == 0 {
 		return usualSubtitles, err
 	}
 	chosen := bazarr.Set(bazarr.Languages[picked-1 : picked])
 	for {
 		others := bazarr.Set(bazarr.Languages).Without(chosen)
-		picked, err := choose(ctx, "Subtitles: "+chosen.String()+". Another language too?",
-			append([]string{"No"}, languageNames(others)...))
+		picked, err := choose(ctx, "subtitles: "+chosen.String()+"; another language too?",
+			append([]string{"no"}, languageNames(others)...))
 		if err != nil || picked == 0 {
 			return chosen.String(), err
 		}
 		chosen = chosen.With(others[picked-1 : picked])
 	}
-}
-
-// line describes a release without its name, which is text from strangers.
-func (r release) line() string {
-	parts := []string{r.Quality, r.Size, fmt.Sprintf("seeders: %d", r.Seeders)}
-	if len(r.Languages) > 0 {
-		parts = append(parts, "audio: "+strings.Join(r.Languages, " and "))
-	}
-	if len(r.Episodes) > 0 {
-		parts = append(parts, "episodes: "+joinEpisodes(r.Episodes))
-	}
-	return strings.Join(append(parts, r.Warnings...), ", ")
 }

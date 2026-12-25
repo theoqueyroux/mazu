@@ -2,6 +2,7 @@ package servarr
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -188,19 +189,54 @@ type SiteNotFoundError struct{ Host string }
 
 func (e *SiteNotFoundError) Error() string { return "the DNS did not find " + e.Host }
 
+// RefusedError means that an indexer did not pass Prowlarr's test.
+type RefusedError struct {
+	// Missing are the labels of the settings that must not be empty, if that is why.
+	Missing []Untrusted
+	cause   error
+}
+
+func (e *RefusedError) Error() string { return "it did not pass the test of Prowlarr" }
+
+func (e *RefusedError) Unwrap() error { return e.cause }
+
+// missing returns the settings that Prowlarr wants. Its other complaints can hold an address with a
+// key in it.
+func (i Indexer) missing(answer string) []Untrusted {
+	var complaints []struct{ PropertyName, ErrorMessage string }
+	if json.Unmarshal([]byte(answer), &complaints) != nil {
+		return nil
+	}
+	var missing []Untrusted
+	for _, setting := range i.Settings() {
+		for _, c := range complaints {
+			if strings.EqualFold(c.PropertyName, setting.Name) &&
+				strings.HasSuffix(c.ErrorMessage, " must not be empty.") {
+				missing = append(missing, setting.Label)
+				break
+			}
+		}
+	}
+	return missing
+}
+
 // TestIndexer makes Prowlarr search the site.
 func (p *Prowlarr) TestIndexer(ctx context.Context, indexer Indexer) error {
 	err := p.api.Do(ctx, http.MethodPost, "/indexer/test", indexer.entry, nil)
 	status, ok := errors.AsType[*api.StatusError](err)
-	if !ok || !slices.ContainsFunc(nameFailures, func(failure string) bool {
+	if !ok || status.Code != http.StatusBadRequest {
+		return err
+	}
+	refused := &RefusedError{indexer.missing(status.Body), err}
+	if !slices.ContainsFunc(nameFailures, func(failure string) bool {
 		return strings.Contains(status.Body, failure)
 	}) {
-		return err
+		return refused
 	}
 	address, _ := indexer.entry.field("baseUrl")["value"].(string)
 	site, parseErr := url.Parse(address)
 	if parseErr != nil || site.Host == "" {
-		return err
+		return refused
 	}
 	return &SiteNotFoundError{site.Host}
 }

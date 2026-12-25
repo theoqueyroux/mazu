@@ -16,6 +16,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 const (
@@ -97,8 +98,8 @@ func Delete(
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "\n%-12s%s\n%-12s%s\n", "deleted", wanted.name(),
-		"free again", formatSize(freed))
+	_, err = io.WriteString(out, "\n"+style.Fact("deleted", wanted.name())+
+		style.Fact("free again", formatSize(freed)))
 	return err
 }
 
@@ -108,7 +109,7 @@ func (r remover) pick(ctx context.Context, text string, choose Chooser) (match, 
 	if err != nil || len(found) == 1 {
 		return append(found, match{})[0], err
 	}
-	index, err := choose(ctx, "Delete which one?", append([]string{"None"}, labels(found)...))
+	index, err := choose(ctx, "delete which one?", append([]string{"none"}, labels(found)...))
 	if err != nil || index == 0 {
 		return match{}, problem("nothing was deleted")
 	}
@@ -280,7 +281,7 @@ func (w removal) text(wanted match) (string, error) {
 		return "", err
 	}
 	text := "\n"
-	add := func(label, value string) { text += fmt.Sprintf("%-12s%s\n", label, value) }
+	add := func(label, value string) { text += style.Fact(label, value) }
 	add(string(wanted.Kind), wanted.name())
 	if wanted.Kind == series {
 		add("seasons", joinSeasons(w.contents.Seasons))
@@ -336,8 +337,8 @@ func (r remover) remove(ctx context.Context, wanted match, shown removal) (int64
 	defer cancel()
 	service, id := from.service(), current.title.id
 	stopped := func(service, action string, err error) error {
-		return problem(fmt.Sprintf("%v\n\n%-12s%s\n%-12smazu delete %q", failed(service, action, err),
-			"left", current.left(), "to finish", wanted.name()))
+		return problem(fmt.Sprintf("%v\n\n%s%smazu delete %q", failed(service, action, err),
+			style.Fact("left", current.left()), style.Label("to finish"), wanted.name()))
 	}
 	if err := from.Ignore(ctx, id); err != nil {
 		return 0, stopped(service, "stop looking for the title", err)
@@ -353,8 +354,8 @@ func (r remover) remove(ctx context.Context, wanted match, shown removal) (int64
 	}
 	if err := waitGone(ctx, current.folder); err != nil {
 		return 0, problem(fmt.Sprintf("the title is out of the library, but %s did not delete all "+
-			"of its folder\n\n%-12s%s\n%-12sdelete that folder yourself", service,
-			"left", current.folder, "to finish"))
+			"of its folder\n\n%s%sdelete that folder yourself", service,
+			style.Fact("left", current.folder), style.Label("to finish")))
 	}
 	return freed, nil
 }

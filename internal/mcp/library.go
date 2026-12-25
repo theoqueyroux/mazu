@@ -8,10 +8,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"text/tabwriter"
+	"time"
 
 	"github.com/theoqueyroux/mazu/internal/media"
+	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 // List shows what the library has and what is on its way there. With text, it shows only the names
@@ -72,8 +74,8 @@ func look(
 	}
 	for _, d := range downloads {
 		if d.State == isBlocked {
-			parts = append(parts, fmt.Sprintf("%-12s%s\n%-12s%s\n%-12s%s\n",
-				"needs you", readable(d.torrent.Name), "why", d.why, "what to do", d.remedy))
+			parts = append(parts, style.Fact("needs you", readable(d.torrent.Name))+
+				style.Fact("why", d.why)+style.Fact("what to do", d.remedy))
 		}
 	}
 	if len(parts) == 0 {
@@ -158,13 +160,13 @@ func underWay(
 }
 
 func filmTable(films []media.Title) string {
-	return table("FILM\tSIZE", films, func(t media.Title) []string {
+	return table("film\tsize", films, func(t media.Title) []string {
 		return []string{string(servarr.CleanText(t.Name)), formatSize(t.Bytes)}
 	})
 }
 
 func seriesTable(series []media.Title) string {
-	return table("SERIES\tSEASONS\tVIDEOS\tSIZE", series, func(t media.Title) []string {
+	return table("series\tseasons\tvideos\tsize", series, func(t media.Title) []string {
 		return []string{
 			string(servarr.CleanText(t.Name)), joinSeasons(t.Seasons),
 			strconv.Itoa(t.Videos), formatSize(t.Bytes),
@@ -173,27 +175,32 @@ func seriesTable(series []media.Title) string {
 }
 
 func downloadTable(downloads []download) string {
-	return table("DOWNLOAD\tDONE\tSTATE", downloads, func(d download) []string {
-		state := inWords[d.State]
-		if d.torrent.Size > 0 && d.torrent.Progress < 1 {
-			state += ", " + amount(d.torrent, d.State)
+	return table("download\tdone\tsize\tleft\tstate", downloads, func(d download) []string {
+		t, size, left, state := d.torrent, "-", "-", inWords[d.State]
+		if t.Size > 0 {
+			size = formatSize(t.Size)
+		}
+		switch {
+		case d.State == isDownloading && t.Speed > 0 && t.SecondsLeft < qbittorrent.Forever:
+			left = strings.TrimPrefix(formatTime(time.Duration(t.SecondsLeft)*time.Second), "about ")
+		case d.State == isStalled && t.Seeders >= 0:
+			state = fmt.Sprintf("stalled, seeders: %d", t.Seeders)
+		case d.State == isStalled:
+			state = "stalled"
 		}
 		return []string{
-			readable(d.torrent.Name), fmt.Sprintf("%d%%", int(d.torrent.Progress*100)), state,
+			readable(t.Name), fmt.Sprintf("%d%%", int(t.Progress*100)), size, left, state,
 		}
 	})
 }
 
 // table aligns one line for each row below the heading.
 func table[T any](heading string, rows []T, cells func(T) []string) string {
-	var text strings.Builder
-	lines := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(lines, heading)
-	for _, row := range rows {
-		fmt.Fprintln(lines, strings.Join(cells(row), "\t"))
+	lines := make([][]string, len(rows))
+	for i, row := range rows {
+		lines[i] = cells(row)
 	}
-	lines.Flush() // A Builder takes everything.
-	return text.String()
+	return style.Table(strings.Split(heading, "\t"), lines)
 }
 
 // joinSeasons writes sorted numbers such as "1-3, 5, specials".

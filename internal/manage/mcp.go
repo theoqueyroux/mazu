@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 
 	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/media"
@@ -26,7 +27,12 @@ func (m *Manager) Get(ctx context.Context, order mcp.Order) error {
 	if err != nil {
 		return err
 	}
-	return mcp.Get(ctx, services, order, m.out, newPrompt(m.out).choose)
+	err = mcp.Get(ctx, services, order, m.out, newPrompt(m.out).choose)
+	if errors.Is(err, mcp.ErrNoIndexer) {
+		return errors.New("no indexer yet, so there is nowhere to look\n\n" +
+			strings.TrimSuffix(listSteps(indexerSteps(underHome(m.command()))), "\n"))
+	}
+	return err
 }
 
 // List shows the library and what is on its way there, or only what has text in its name.

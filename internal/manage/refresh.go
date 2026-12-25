@@ -37,7 +37,7 @@ func (m *Manager) refresh(ctx context.Context) error {
 		if errors.Is(err, errBusy) {
 			fmt.Fprintf(m.out, "%s keeps running as it was: %v\n", s.Name, err)
 			if staleListener {
-				fmt.Fprintln(m.out, "Run `mazu install` again later to finish its change.")
+				m.printFact("later", underHome(m.command())+" install")
 			}
 			continue
 		}

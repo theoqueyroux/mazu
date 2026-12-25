@@ -170,7 +170,7 @@ func closest(bundles []bundle, wanted bundle) int {
 func (p proposal) chooseBundle(
 	ctx context.Context, bundles []bundle, choose Chooser,
 ) (int, error) {
-	const question = "Torrent:"
+	const question = "torrent:"
 	few := shortList(bundles)
 	if len(few) == len(bundles) {
 		return choose(ctx, question, p.lines(bundles))
@@ -180,7 +180,7 @@ func (p proposal) chooseBundle(
 		shown[i] = bundles[index]
 	}
 	picked, err := choose(ctx, question,
-		append(p.lines(shown), fmt.Sprintf("Show all %d", len(bundles))))
+		append(p.lines(shown), fmt.Sprintf("show all %d", len(bundles))))
 	if err != nil || picked < len(few) {
 		return few[min(picked, len(few)-1)], err
 	}
@@ -209,7 +209,7 @@ func shortList(bundles []bundle) []int {
 
 // facts describes a bundle without its seeders and where it comes from.
 func (p proposal) facts(b bundle) []string {
-	name, codec, source := b.name, b.codec, b.source
+	name, codec, source := shown(b.name), b.codec, b.source
 	if b.lower {
 		name = "up to " + name
 	}

@@ -13,6 +13,7 @@ import (
 const (
 	anyAudio       = "Any"
 	usualSubtitles = "As set in Bazarr"
+	unknownQuality = "Unknown quality"
 )
 
 // choice is what the user picked, with nothing for the usual one.
@@ -282,7 +283,7 @@ func (p proposal) qualities(audio string) []quality {
 	qualities := make([]quality, len(resolutions))
 	for i, resolution := range resolutions {
 		offers := best(p.offers, resolution, audio)
-		name := "Unknown quality"
+		name := unknownQuality
 		if resolution > 0 {
 			name = servarr.ResolutionName(resolution)
 		}

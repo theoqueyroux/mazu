@@ -68,7 +68,7 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 					func(_ context.Context, question string, options []string) (int, error) {
 						next := answers[0]
 						answers = answers[1:]
-						if question != "Torrent:" {
+						if question != "torrent:" {
 							return next, nil
 						}
 						if line == 0 {

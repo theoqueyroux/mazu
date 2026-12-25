@@ -12,6 +12,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/files"
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/style"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 )
 
@@ -47,7 +48,7 @@ func (m *Manager) Uninstall(ctx context.Context, videos bool) error {
 		}
 	}
 	if err := media.RemoveTraces(configuration.Media, configuration.MediaID); err != nil {
-		fmt.Fprintf(m.out, "The files called .mazu stay with your videos: %v\n", err)
+		fmt.Fprintf(m.out, "the files called .mazu stay with your videos: %v\n", err)
 	}
 	// The answer and the services took time, in which something could be mounted there.
 	if err := m.checkData(configuration); err != nil {
@@ -63,7 +64,7 @@ func (m *Manager) Uninstall(ctx context.Context, videos bool) error {
 	if videos {
 		kept = "deleted, with the downloads"
 	}
-	_, err = fmt.Fprintf(m.out, "\nmazu is removed\n\n%-12s%s\n", "videos", kept)
+	_, err = fmt.Fprint(m.out, "\nmazu is removed\n\n"+style.Fact("videos", kept))
 	return err
 }
 

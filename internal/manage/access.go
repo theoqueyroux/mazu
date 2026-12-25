@@ -183,8 +183,9 @@ func (m *Manager) openAccess(ctx context.Context, plan access) error {
 			return fmt.Errorf("open Jellyfin on the local network: %w", err)
 		}
 		if waits {
-			fmt.Fprintf(m.out, "\nJellyfin does not listen on %s yet, because somebody is connected "+
-				"to it.\nRun `mazu install` again later to finish this change.\n", plan.lanAddress)
+			fmt.Fprintf(m.out, "\njellyfin does not listen on %s yet, because somebody is connected to it\n",
+				plan.lanAddress)
+			m.printFact("later", underHome(m.command())+" install")
 		} else {
 			m.explainLAN()
 		}
@@ -255,8 +256,8 @@ func (m *Manager) withdraw(ctx context.Context) error {
 	}
 	changed, err := tailscale.Withdraw(ctx, configuration.Tailnet)
 	if refused, ok := errors.AsType[*tailscale.RootOnly](err); ok {
-		fmt.Fprintf(m.out, "\nStill published on your tailnet, because Tailscale lets only root "+
-			"change that here.\nTo stop it, run:\n%s\n\n", refused.Commands())
+		fmt.Fprintf(m.out, "\nstill published on your tailnet, because tailscale lets only root "+
+			"change that here; to stop it, run:\n%s\n\n", refused.Commands())
 		configuration.TailnetOff = true
 		return m.store.Save(configuration)
 	}
@@ -265,7 +266,7 @@ func (m *Manager) withdraw(ctx context.Context) error {
 		return errors.Join(err, m.store.Save(configuration))
 	}
 	for _, port := range changed {
-		fmt.Fprintf(m.out, "Tailscale keeps serving port %d: "+
+		fmt.Fprintf(m.out, "tailscale keeps serving port %d: "+
 			"its rule changed since mazu made it\n", port)
 	}
 	configuration.Tailnet, configuration.TailnetOff = tailscale.Published{}, false
@@ -323,12 +324,12 @@ func (m *Manager) forgetAccess(ctx context.Context) error {
 		ctx, configuration.Tailnet,
 		append(tailnetPorts(configuration, true), configuration.Port("prowlarr")))
 	if byHand != "" {
-		fmt.Fprintf(m.out, "\nThe tailnet rules that you made for mazu stay, and work again after "+
-			"a new install.\nTo remove them, run:\n%s\n\n", byHand)
+		fmt.Fprintf(m.out, "\nthe tailnet rules that you made for mazu stay, and work again after "+
+			"a new install;\nto remove them, run:\n%s\n\n", byHand)
 	}
 	if err := m.withdraw(ctx); err != nil {
-		fmt.Fprintf(m.out, "The tailnet rules of mazu stay and lead nowhere: %v\n"+
-			"Remove them later with:\n", err)
+		fmt.Fprintf(m.out, "the tailnet rules of mazu stay and lead nowhere: %v\n"+
+			"remove them later with:\n", err)
 		for _, port := range configuration.Tailnet.Ports {
 			fmt.Fprintf(m.out, "  tailscale serve --http=%d --set-path=/ off\n", port)
 		}
