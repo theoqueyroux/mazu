@@ -66,9 +66,6 @@ type Config struct {
 // UsesTailnet reports whether the user wants mazu to publish there.
 func (c Config) UsesTailnet() bool { return c.Tailnet.Name != "" && !c.TailnetOff }
 
-// OpensRequests reports whether Radarr and Sonarr belong on the tailnet, if anything does.
-func (c Config) OpensRequests() bool { return c.TailnetRequests }
-
 // Port is where the service listens for users.
 func (c Config) Port(service string) int {
 	if port, ok := c.Ports[service]; ok {

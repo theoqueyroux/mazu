@@ -177,7 +177,7 @@ func (m *Manager) printSteps(steps [][2]string) {
 // printAccess lists the pages that the user opened, the videos and the login.
 func (m *Manager) printAccess(ctx context.Context, configuration config.Config) {
 	pages := []string{"jellyfin"}
-	if configuration.UsesTailnet() && configuration.OpensRequests() {
+	if configuration.UsesTailnet() && configuration.TailnetRequests {
 		pages = append(pages, "radarr", "sonarr")
 	}
 	tailnet, _ := servedOnTailnet(ctx) // Without an answer, only the addresses there are missing.

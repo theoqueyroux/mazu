@@ -125,7 +125,7 @@ func unwantedPorts(configuration config.Config) []int {
 	if configuration.TailnetOff {
 		return slices.Clone(configuration.Tailnet.Ports)
 	}
-	wanted := tailnetPorts(configuration, configuration.OpensRequests())
+	wanted := tailnetPorts(configuration, configuration.TailnetRequests)
 	return slices.DeleteFunc(slices.Clone(configuration.Tailnet.Ports),
 		func(port int) bool { return slices.Contains(wanted, port) })
 }
@@ -222,7 +222,7 @@ func (m *Manager) publish(ctx context.Context) error {
 		return err
 	}
 	planned, err := tailscale.Check(
-		ctx, configuration.Tailnet, tailnetPorts(configuration, configuration.OpensRequests()))
+		ctx, configuration.Tailnet, tailnetPorts(configuration, configuration.TailnetRequests))
 	if err != nil {
 		return err
 	}
