@@ -15,12 +15,22 @@ import (
 )
 
 // List shows what the library has and what is on its way there. With text, it shows only the names
-// that contain it. The files tell what is there; services only wake for a download that waits.
+// that contain it. The files, which read looks at, tell what is there; services only wake for a
+// download that waits.
 func List(
-	ctx context.Context, services Services, contents media.Contents, text string, out io.Writer,
+	ctx context.Context, services Services, read func() (media.Contents, error), text string,
+	out io.Writer,
 ) error {
+	contents, err := read()
+	if err != nil {
+		return err
+	}
 	downloads, problems, err := underWay(ctx, services, contents)
 	if err != nil {
+		return err
+	}
+	// What was imported meanwhile is no download any more, and has to show up in the library.
+	if contents, err = read(); err != nil {
 		return err
 	}
 	has := func(name string) bool {

@@ -36,15 +36,12 @@ func (m *Manager) List(ctx context.Context, text string) error {
 	if err := media.CheckMounted(configuration.Media, configuration.MediaID); err != nil {
 		return err
 	}
-	contents, err := media.Read(configuration.Media)
-	if err != nil {
-		return err
-	}
 	services, err := m.requests()
 	if err != nil {
 		return err
 	}
-	return mcp.List(ctx, services, contents, text, m.out)
+	read := func() (media.Contents, error) { return media.Read(configuration.Media) }
+	return mcp.List(ctx, services, read, text, m.out)
 }
 
 // Subtitles shows and changes the subtitles of a title in the library.
