@@ -206,6 +206,34 @@ func TestOnlyTheExactProposalStarts(t *testing.T) {
 	}
 }
 
+func TestAnotherCodecKeepsTheRestOfTheAnswer(t *testing.T) {
+	add := func(guid string, resolution int, audio string) offer {
+		o := newOffer(guid, false, 0)
+		o.Quality.Resolution, o.Languages = resolution, []servarr.Language{{Name: audio}}
+		return o
+	}
+	shown := add("x264", 1080, "French")
+	in := downloadInput{Kind: film, ID: 1}
+	for want, other := range map[string]offer{
+		"no release has this quality": add("x265", 2160, "French"),
+		"no release has this audio":   add("x265", 1080, "German"),
+	} {
+		s := &server{} // It has no services, so starting anything would panic.
+		in.Confirm = nil
+		s.proposals.Store("p", proposal{
+			id: "p", asked: in.String(), title: title{name: "Film"},
+			offers: []offer{shown}, listed: []offer{shown, other},
+			first: servarr.Choice{Audio: "French"},
+		})
+		in.Confirm = &confirmation{
+			Proposal: "p", Title: "Film", Agreed: true, Codec: servarr.X265,
+		}
+		if _, err := s.download(t.Context(), in); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got error %v, want %q", err, want)
+		}
+	}
+}
+
 func TestANoStartsNothing(t *testing.T) {
 	in := downloadInput{Kind: film, ID: 1}
 	s := &server{} // It has no services, so starting anything would panic.

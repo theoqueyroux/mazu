@@ -193,16 +193,21 @@ func (s *server) downloadConfirmed(
 		s.withdraw(ctx, proposed)
 		return proposed.output(declined, noDownload), nil
 	}
+	answer := choice{confirm.Quality, confirm.Audio, confirm.Subtitles}
 	if confirm.Source != "" || confirm.Codec != "" {
 		said, err := downloadInput{Source: confirm.Source, Codec: confirm.Codec}.said()
 		if err != nil {
 			return downloadOutput{}, err
 		}
+		// The yes to the rest is for what the question named, not for the usual of what is left.
+		shown := proposed.complete(choice{})
 		if proposed, err = proposed.within(said); err != nil {
 			return downloadOutput{}, err
 		}
+		answer.Quality = cmp.Or(answer.Quality, shown.Quality)
+		answer.Audio = cmp.Or(answer.Audio, shown.Audio)
 	}
-	return s.start(ctx, proposed, choice{confirm.Quality, confirm.Audio, confirm.Subtitles})
+	return s.start(ctx, proposed, answer)
 }
 
 // name quotes the title, so that it cannot pass for a part of the text around it.
