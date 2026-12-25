@@ -34,11 +34,10 @@ func TestSubtitlesAreOnlyFoundIfTheyAreThere(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			answers := map[string]string{
-				"/api/movies":        `{"data":[` + test.videos + `]}`,
-				"/api/system/jobs":   `{"data":[` + test.jobs + `]}`,
-				"/api/v3/movie/7":    `{"id":7,"tags":[1]}`,
-				"/api/v3/tag":        `[{"id":1,"label":"subtitles-pb"}]`,
-				"/api/v3/tag/detail": `[{"id":1,"label":"subtitles-pb"}]`,
+				"/api/movies":      `{"data":[` + test.videos + `]}`,
+				"/api/system/jobs": `{"data":[` + test.jobs + `]}`,
+				"/api/v3/movie/7":  `{"id":7,"tags":[1]}`,
+				"/api/v3/tag":      `[{"id":1,"label":"subtitles-pb"}]`,
 
 				"/api/system/languages/profiles": `[]`,
 				"/api/system/settings":           `{}`,
