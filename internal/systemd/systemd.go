@@ -106,7 +106,9 @@ func Hold(ctx context.Context, units ...string) (release func() error, err error
 		// A unit of its own, connected to this process, that also starts units about to stop.
 		"--user", "--quiet", "--collect", "--wait", "--pipe", "--job-mode=replace",
 		"--property=Requires="+all, "--property=After="+all,
-		"/bin/sh", "-c", "echo held; exec cat")
+		// If this process ends before the units are up, nobody reads the line, and the shell would
+		// complain in the terminal. cat then ends at once, as its input is closed too.
+		"/bin/sh", "-c", "echo held 2>/dev/null; exec cat")
 	process.Env = environment()
 	process.Stderr = os.Stderr
 	// Ctrl-C reaches the whole process group of the terminal; the caller decides when to let go.
