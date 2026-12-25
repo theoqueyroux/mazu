@@ -52,6 +52,8 @@ type Config struct {
 	TailnetRequests bool
 	// LANAddress is where Jellyfin listens for the local network, if anywhere.
 	LANAddress string
+	// Seeding shares complete downloads until qBittorrent's limits, instead of not at all.
+	Seeding bool
 	// Ports maps a service to the port it has instead of its usual one, which was taken.
 	Ports map[string]int `json:",omitempty"`
 	// Asked is set once somebody at a terminal answered what install asks besides the folder.

@@ -122,10 +122,11 @@ func runAgent(t *testing.T) (
 				return ctx.Err()
 			}
 		},
-		WhileUp: func(context.Context, string) {},
-		Keep:    func(context.Context, string) error { return nil },
-		Check:   func(context.Context, string) error { return nil },
-		Running: func(context.Context) []string { return nil },
+		WhileUp:    func(context.Context, string) {},
+		Keep:       func(context.Context, string) error { return nil },
+		Check:      func(context.Context, string) error { return nil },
+		Running:    func(context.Context) []string { return nil },
+		Unfinished: func() []string { return nil },
 		HasDisk: func() bool {
 			m.mu.Lock()
 			defer m.mu.Unlock()

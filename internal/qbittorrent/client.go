@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,10 +43,13 @@ func NewClient(baseURL, username, password string) (*Client, error) {
 	}, nil
 }
 
-// Configure sets what the first configuration cannot: the categories, and an end for downloads that
-// nobody asks for. It is safe to repeat.
-func (c *Client) Configure(ctx context.Context) error {
+// Configure sets what the first configuration cannot: the categories, whether their downloads are
+// shared, and an end for those that nobody asks for. It is safe to repeat.
+func (c *Client) Configure(ctx context.Context, seeding bool) error {
 	if err := c.ensureCategories(ctx); err != nil {
+		return err
+	}
+	if err := c.SetSeeding(ctx, seeding); err != nil {
 		return err
 	}
 	return c.setPreferences(ctx, map[string]any{
@@ -54,13 +58,58 @@ func (c *Client) Configure(ctx context.Context) error {
 	})
 }
 
+// categories are those of Radarr and Sonarr.
+var categories = []string{"radarr", "sonarr"}
+
+// SetSeeding decides whether the downloads of Radarr and Sonarr are shared up to the limits for all
+// of qBittorrent, or stop once they are complete. Only their categories get the limit that stops
+// them. Radarr and Sonarr do not look at it, but at the one for all: with that at 0, they would
+// move files out of a download instead of linking them, and break one that is imported in part.
+func (c *Client) SetSeeding(ctx context.Context, on bool) error {
+	limits := url.Values{
+		"ratioLimit": {"-2"}, "shareLimitsMode": {"Default"}, "shareLimitAction": {"Default"},
+	}
+	if !on {
+		// The user may have chosen another action for all, such as to delete the files.
+		limits = url.Values{
+			"ratioLimit": {"0"}, "shareLimitsMode": {"MatchAny"}, "shareLimitAction": {"Stop"},
+		}
+	}
+	for _, name := range categories {
+		limits.Set("category", name)
+		if err := c.call(ctx, http.MethodPost, "torrents/editCategory", limits, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// LetGo allows Radarr or Sonarr to remove a download that stopped without being shared. They still
+// check themselves that it is imported.
+func (c *Client) LetGo(ctx context.Context, torrent Torrent) error {
+	form := url.Values{
+		"hashes": {torrent.Hash}, "ratioLimit": {"0"},
+		"seedingTimeLimit": {"-2"}, "inactiveSeedingTimeLimit": {"-2"},
+		"shareLimitsMode": {"MatchAny"}, "shareLimitAction": {"Stop"},
+	}
+	return c.call(ctx, http.MethodPost, "torrents/setShareLimits", form, nil)
+}
+
+// IsSharing reports whether a complete download is there for others, also if nobody asks for it.
+func (c *Client) IsSharing(ctx context.Context) (bool, error) {
+	torrents, err := c.Torrents(ctx)
+	return slices.ContainsFunc(torrents, func(t Torrent) bool {
+		return t.State.IsShared() || t.State == StalledUploading || t.State == QueuedUploading
+	}), err
+}
+
 // ensureCategories creates the categories of Radarr and Sonarr unless they exist.
 func (c *Client) ensureCategories(ctx context.Context) error {
 	var existing map[string]any
 	if err := c.call(ctx, http.MethodGet, "torrents/categories", nil, &existing); err != nil {
 		return err
 	}
-	for _, name := range []string{"radarr", "sonarr"} {
+	for _, name := range categories {
 		if _, ok := existing[name]; ok {
 			continue
 		}
@@ -86,7 +135,7 @@ func (c *Client) Activity(ctx context.Context) (activity.State, error) {
 		return activity.Unknown, err
 	}
 	for _, t := range torrents {
-		if state := t.State.Activity(); state != activity.Idle {
+		if state := t.Activity(); state != activity.Idle {
 			return state, nil
 		}
 	}

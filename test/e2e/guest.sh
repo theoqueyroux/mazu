@@ -187,6 +187,7 @@ accept_test_certificate() {
 }
 
 film() {
+  product seed on
   accept_test_certificate
   add_indexer
   request radarr movie tmdb:10331 '{addOptions: {searchForMovie: true}}'
@@ -213,6 +214,22 @@ check_import() {
   wrong=$(find "$library" -type f ! -name '*.mkv' ! -name '*.srt' ! -name ".$PRODUCT")
   [[ -z $wrong ]] || fail "imported by mistake: $wrong"
 }
+
+# Nobody asks for the film, so only the seeding keeps qBittorrent up. Without it, the download goes
+# and the video stays.
+seeding() {
+  local video before
+  video=$(library_video movies)
+  before=$(sha256sum "$video")
+  sleep $((3 * idle_seconds))
+  is_active "$PRODUCT-qbittorrent.service" || fail 'qBittorrent stopped although seeding is on'
+  [[ -n $(find "$media/downloads" -samefile "$video") ]] || fail 'the shared download is gone'
+  product seed off
+  wait_until 120 'the imported download is removed' download_is_gone radarr
+  sha256sum --check --quiet <<< "$before" || fail 'the video of the library changed'
+}
+
+download_is_gone() { [[ -z $(find "$media/downloads/$1" -type f ! -name ".$PRODUCT") ]]; }
 
 check_playback() {
   local token item
@@ -256,6 +273,8 @@ stay_awake() {
   proxies_stopped || fail 'a connection kept the services up'
   limit_downloads 0
   wait_for_import series
+  wait_until 120 'the imported download is removed' download_is_gone sonarr
+  library_video series > /dev/null || fail 'the video went with its download'
 }
 
 # An unfinished download lives in the incomplete folder, so this needs no connection.
@@ -348,7 +367,7 @@ media_state() {
 uninstall() {
   local before after
   before=$(media_state)
-  [[ $(grep -c '\.mkv$' <<< "$before") -ge 4 ]] || fail 'the media folder has no videos to keep'
+  [[ $(grep -c '\.mkv$' <<< "$before") -ge 2 ]] || fail 'the media folder has no videos to keep'
   ! product uninstall <<< no || fail 'uninstall went on without a yes'
   every_service_accepts_login
   product uninstall <<< yes

@@ -10,6 +10,7 @@ import (
 // ownCommands and unitCommands are for the systemd units, so usage leaves them out.
 var ownCommands = map[string]command{
 	"release-docker": (*manage.Manager).ReleaseDocker,
+	"settle":         (*manage.Manager).Settle,
 	"gate":           func(_ *manage.Manager, ctx context.Context) error { return solver.Gate(ctx) },
 }
 

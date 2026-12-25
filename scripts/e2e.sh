@@ -82,6 +82,7 @@ step 'start a new VM' start_vm
 step 'install' guest install
 step 'login: change killed halfway, then another one' guest interrupt_login
 step 'a: request, download, import and play a film' guest film
+step 'b: seeding lasts until it is turned off' guest seeding
 step 'b: everything stops when idle' guest wait_for_sleep
 step 'b: a slow download keeps its services up' guest stay_awake
 step 'b: everything stops after the import' guest wait_for_sleep

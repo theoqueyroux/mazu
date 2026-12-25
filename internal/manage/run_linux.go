@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/theoqueyroux/mazu/internal/stack"
+	"github.com/theoqueyroux/mazu/internal/supervisor"
 	"github.com/theoqueyroux/mazu/internal/systemd"
 )
 
@@ -66,6 +67,14 @@ func (m *Manager) waitForNeeds(ctx context.Context, service string) error {
 			return nil
 		}
 	}
+}
+
+// Settle runs after a start of the machine and after `up`. What was being shared goes on.
+func (m *Manager) Settle(ctx context.Context) error {
+	if !m.isSeeding() {
+		return nil
+	}
+	return supervisor.KeepWhileBusy(ctx, "qbittorrent")
 }
 
 // Knock opens and closes one connection to the proxy of service.

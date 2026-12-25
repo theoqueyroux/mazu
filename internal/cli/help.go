@@ -11,6 +11,7 @@ const usage = `usage: mazu <command> [options]
   delete     delete a film or series of the library
   subtitles  show or change the subtitles of a title
   indexer    manage where to look for releases
+  seed       choose whether complete downloads are shared
   status     show each service and its address
   up         start services on demand
   down       stop every service
@@ -120,6 +121,20 @@ And for those that you added:
 
 examples    mazu indexer search --public
             mazu indexer search french --private
+`,
+	"seed": `usage: mazu seed [on|off]
+
+Show or change whether complete downloads are shared with others. It is off until you turn it on.
+
+  on   share each one until it sent as much as it received, or for a week without activity;
+       qBittorrent stays awake meanwhile
+  off  stop each one once it is complete, and remove it once it is in the library
+
+On holds for the downloads that are still there and for new ones. The library stays as it is.
+Private indexers can suspend accounts that do not seed.
+
+examples    mazu seed
+            mazu seed on
 `,
 	"status": `usage: mazu status
 

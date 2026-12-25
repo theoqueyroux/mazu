@@ -43,9 +43,9 @@ brew install --cask docker-desktop
 brew install --cask tailscale-app # Recommended.
 ```
 
-mazu runs while you are logged in. It keeps the Mac awake during playback and downloads, unless you
-close the lid. To eject the disk of the videos, wait a few minutes after the last use, or quit
-Docker.
+mazu runs while you are logged in. It keeps the Mac awake during playback, downloads and seeding,
+unless you close the lid. To eject the disk of the videos, wait a few minutes after the last use, or
+quit Docker.
 
 ## Install
 
@@ -72,7 +72,8 @@ mazu indexer search <text>
 mazu indexer add <name>
 ```
 
-`mazu --help` has the rest.
+mazu stops sharing a download once it is complete. Private indexers often require more: turn seeding
+on with `mazu seed on`. `mazu --help` has the rest.
 
 ## Use
 

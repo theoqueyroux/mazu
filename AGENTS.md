@@ -97,6 +97,10 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Touch only units, containers and rules that mazu made.
 - A service lives while its proxy, hold or check unit needs it (`StopWhenUnneeded`). FlareSolverr
   only wakes through its socket.
+- Complete downloads stop unless the user wants seeding. Only the limit of the categories says so:
+  Radarr and Sonarr read the one for all, and at 0 would move files instead of linking them.
+- After an import, Radarr and Sonarr remove the download, never mazu: they know if it is complete.
+- With seeding on, qBittorrent stays up while anything is shared, also after a reboot.
 - Unknown activity counts as busy. `install` and `update` leave busy services alone.
 - Radarr and Sonarr stay up for their own downloads only, and not while others get their copy.
 - An update backs up and replaces one service at a time; `update.json` lets a later run undo it.

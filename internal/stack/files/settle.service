@@ -6,7 +6,7 @@ After=mazu-docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/env true
+ExecStart={{.Binary}} settle
 
 [Install]
 WantedBy=default.target

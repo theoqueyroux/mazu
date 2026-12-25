@@ -67,6 +67,30 @@ type Torrent struct {
 	SavePath     string `json:"save_path"`
 	DownloadPath string `json:"download_path"`
 	CompletedAt  int64  `json:"completion_on"`
+
+	MaxRatio float64 `json:"max_ratio"`   // What applies, wherever it is set.
+	OwnRatio float64 `json:"ratio_limit"` // What is set for this one alone; negative for nothing.
+}
+
+// Activity is that of its state, except that a download which is about to stop is busy: only then
+// can Radarr or Sonarr remove it.
+func (t Torrent) Activity() activity.State {
+	if t.IsStopping() {
+		return activity.Busy
+	}
+	return t.State.Activity()
+}
+
+// IsStopping reports whether a complete download may not be shared, but still is. qBittorrent looks
+// every 10 seconds.
+func (t Torrent) IsStopping() bool {
+	return t.MaxRatio == 0 && (t.State == Uploading || t.State == StalledUploading)
+}
+
+// IsKept reports whether a download stopped without being shared, while Radarr or Sonarr may not
+// remove it yet.
+func (t Torrent) IsKept() bool {
+	return t.State == StoppedUploading && t.MaxRatio == 0 && t.OwnRatio != 0
 }
 
 // IsUnsettled reports whether the files are being checked or moved, so that they must stay.

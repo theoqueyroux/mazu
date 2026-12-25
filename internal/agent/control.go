@@ -147,6 +147,9 @@ func (a *Agent) act(
 			err = a.memory.setListening(true)
 		}
 		err = errors.Join(err, a.listen(request.Do == supervisor.CutOff))
+		if request.Do == supervisor.Listen {
+			a.resume()
+		}
 	case supervisor.StopAll:
 		err = a.stopAll()
 	case supervisor.Renew:

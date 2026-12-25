@@ -26,7 +26,7 @@ func (m *Manager) Hold(ctx context.Context, service string) error {
 			return err
 		}
 		// Work that began meanwhile found this unit running, so nothing else waits for it.
-		if state, err := clients.activity(ctx, service); err == nil && state.MayStop() {
+		if state, err := clients.readiness(ctx, service); err == nil && state.MayStop() {
 			return nil
 		}
 	}
@@ -40,7 +40,7 @@ func (m *Manager) waitIdle(ctx context.Context, service string) (clients, error)
 	}
 	downloads := downloadWatch{category: service}
 	for {
-		state, err := clients.activity(ctx, service)
+		state, err := clients.readiness(ctx, service)
 		if err == nil && state.MayStop() {
 			return clients, nil
 		}
@@ -62,6 +62,9 @@ func (m *Manager) waitIdle(ctx context.Context, service string) (clients, error)
 }
 
 func (m *Manager) prepareSleep(ctx context.Context, clients clients, service string) error {
+	if err := clients.letGoOfImported(ctx, service); err != nil {
+		return err
+	}
 	if err := clients.startSubtitleSearch(ctx, service); err != nil {
 		return err
 	}
@@ -77,7 +80,7 @@ func (m *Manager) prepareSleep(ctx context.Context, clients clients, service str
 // holdBusyNeeds keeps up what started only because service needs it, and found work since.
 func (c clients) holdBusyNeeds(ctx context.Context, service string) error {
 	for _, need := range stack.ByName(service).Needs {
-		if state, err := c.activity(ctx, need); err == nil && state.MayStop() {
+		if state, err := c.readiness(ctx, need); err == nil && state.MayStop() {
 			continue
 		}
 		if err := supervisor.KeepWhileBusy(ctx, need); err != nil {

@@ -112,7 +112,8 @@ type agentHost struct {
 func (h *agentHost) work() agent.Work {
 	return agent.Work{
 		Start: h.startForAgent, Stop: h.stopForAgent, Wait: h.waitForAgent, WhileUp: h.whileUp,
-		Keep: h.Hold, Check: h.Check, Running: h.running, HasDisk: h.hasDisk, Doors: h.doors,
+		Keep: h.Hold, Check: h.Check, Running: h.running,
+		Unfinished: h.unfinished, HasDisk: h.hasDisk, Doors: h.doors,
 		Outdated: h.isOutdated,
 	}
 }
@@ -169,6 +170,13 @@ func (h *agentHost) running(ctx context.Context) []string {
 		}
 	}
 	return running
+}
+
+func (h *agentHost) unfinished() []string {
+	if h.isSeeding() {
+		return []string{"qbittorrent"}
+	}
+	return nil
 }
 
 func (h *agentHost) hasDisk() bool {

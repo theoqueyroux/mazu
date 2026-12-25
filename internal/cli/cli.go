@@ -66,6 +66,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if args[0] == "subtitles" {
 		return withAnswer(subtitles(ctx, manager, args[1:]))
 	}
+	if args[0] == "seed" {
+		return withAnswer(seed(ctx, manager, args[1:]))
+	}
 	if args[0] == "indexer" {
 		return withAnswer(indexer(ctx, manager, args[1:]))
 	}
@@ -213,6 +216,16 @@ func indexer(ctx context.Context, manager *manage.Manager, args []string) error 
 		access = servarr.OnlyPrivate
 	}
 	return manager.SearchIndexers(ctx, text, access)
+}
+
+func seed(ctx context.Context, manager *manage.Manager, args []string) error {
+	switch {
+	case len(args) == 0:
+		return manager.ShowSeeding(ctx)
+	case len(args) == 1 && (args[0] == "on" || args[0] == "off"):
+		return manager.SetSeeding(ctx, args[0] == "on")
+	}
+	return wrong("seed", "use on, off or nothing")
 }
 
 func uninstall(ctx context.Context, manager *manage.Manager, args []string) error {

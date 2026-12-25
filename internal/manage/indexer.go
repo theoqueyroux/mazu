@@ -142,8 +142,14 @@ func (m *Manager) addIndexer(ctx context.Context, clients clients, name string) 
 		return fmt.Errorf("%s is in Prowlarr, but Sonarr and Radarr did not take it; "+
 			"it may have neither films nor series", indexer.Name)
 	}
-	_, err = fmt.Fprintf(m.out, "\n%s works\n\nsearched by   %s\n",
-		indexer.Name, strings.ToLower(strings.Join(users, ", ")))
+	if _, err := fmt.Fprintf(m.out, "\n%s works\n\nsearched by   %s\n",
+		indexer.Name, strings.ToLower(strings.Join(users, ", "))); err != nil {
+		return err
+	}
+	if !indexer.Public() && !clients.seeding {
+		_, err = fmt.Fprintf(m.out, "seeding       off, and private sites can suspend accounts that "+
+			"do not seed: %s seed on\n", underHome(m.command()))
+	}
 	return err
 }
 

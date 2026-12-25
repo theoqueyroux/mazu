@@ -21,6 +21,9 @@ const (
 	loadInterval = 100 * time.Millisecond
 )
 
+const leavesList = "A download leaves this list soon after it is in the library, unless the user " +
+	"turned seeding on; the tools search and subtitles tell what the library has."
+
 type statusInput struct {
 	Wake bool `json:"wake,omitempty" jsonschema:"start sleeping services to list every download"`
 }
@@ -92,7 +95,7 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 	}
 	if byName(services, "qbittorrent").State != stateRunning {
 		out.Note = "qBittorrent is not running, so nothing is being downloaded. Set wake to " +
-			"list paused and past downloads too."
+			"list paused downloads too. " + leavesList
 		return out, nil
 	}
 	var problems []string
@@ -107,6 +110,9 @@ func (s *server) status(ctx context.Context, in statusInput) (statusOutput, erro
 	if out.has(isImported) && !asks {
 		notes = append(notes, "Bazarr sleeps, so this does not tell whether the subtitles are there. "+
 			"Do not say that they are; the tool subtitles tells, and so does wake.")
+	}
+	if len(out.Downloads) == 0 {
+		notes = append(notes, leavesList)
 	}
 	out.Note = strings.Join(notes, " ")
 	return out, nil

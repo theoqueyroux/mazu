@@ -44,6 +44,8 @@ type Work struct {
 	Check func(ctx context.Context, service string) error
 	// Running lists the services that run already, such as from an earlier agent.
 	Running func(ctx context.Context) []string
+	// Unfinished lists the services with work that goes on after a restart of the machine.
+	Unfinished func() []string
 	// HasDisk reports whether the disk of the videos is there.
 	HasDisk func() bool
 	// Doors says where to listen for each service.
@@ -131,6 +133,16 @@ func (a *Agent) adopt() {
 			continue
 		}
 		go a.settle(a.ctx, service)
+	}
+	a.resume()
+}
+
+// resume starts what has to go on, unless mazu is turned off.
+func (a *Agent) resume() {
+	for _, service := range a.work.Unfinished() {
+		if a.mayListen(a.units[service].service) {
+			go a.keep(a.ctx, service)
+		}
 	}
 }
 

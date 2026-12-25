@@ -22,6 +22,7 @@ type clients struct {
 	prowlarr    *servarr.Prowlarr
 	bazarr      *bazarr.Bazarr
 	qbittorrent *qbittorrent.Client
+	seeding     bool
 }
 
 // clients loads the saved configuration to reach every service.
@@ -50,6 +51,7 @@ func newClients(configuration config.Config) (clients, error) {
 		prowlarr:    servarr.NewProwlarr(address("prowlarr"), keys["prowlarr"]),
 		bazarr:      bazarr.New(address("bazarr"), keys["bazarr"]),
 		qbittorrent: downloader,
+		seeding:     configuration.Seeding,
 	}, nil
 }
 
@@ -65,6 +67,23 @@ func (c clients) activity(ctx context.Context, service string) (activity.State, 
 		}
 	}
 	return c.ownActivity(ctx, service)
+}
+
+// readiness is the activity, except that qBittorrent also stays up for downloads that nobody asks
+// for now, if the user wants seeding. An update need not wait for those.
+func (c clients) readiness(ctx context.Context, service string) (activity.State, error) {
+	state, err := c.activity(ctx, service)
+	if err != nil || !state.MayStop() || service != "qbittorrent" || !c.seeding {
+		return state, err
+	}
+	sharing, err := c.qbittorrent.IsSharing(ctx)
+	if err != nil {
+		return activity.Unknown, err
+	}
+	if sharing {
+		return activity.Busy, nil
+	}
+	return activity.Idle, nil
 }
 
 // importDelay is more than the minute in which Sonarr and Radarr learn of a complete download.
@@ -83,8 +102,8 @@ func (c clients) downloadActivity(
 	state := activity.Idle // min picks the most cautious state.
 	for _, t := range torrents {
 		known := time.Since(time.Unix(t.CompletedAt, 0)) > importDelay
-		if t.Category == service && !(t.State.IsShared() && known) {
-			state = min(state, t.State.Activity())
+		if t.Category == service && (t.IsStopping() || !(t.State.IsShared() && known)) {
+			state = min(state, t.Activity())
 		}
 	}
 	return state, nil
