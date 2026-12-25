@@ -8,6 +8,7 @@ const usage = `usage: mazu <command> [options]
   get        download a film or series
   ls         show the library and what is downloading
   cancel     stop a download that is not complete
+  delete     delete a film or series of the library
   subtitles  show or change the subtitles of a title
   indexer    manage where to look for releases
   status     show each service and its address
@@ -78,6 +79,18 @@ Sonarr looks again for the episodes of a series that you follow.
 
 examples    mazu cancel His Girl Friday
             mazu cancel "The Beverly Hillbillies, season 1, episode 2"
+`,
+	"delete": `usage: mazu delete <title>
+
+Delete a film or a whole series: its videos, its downloads and its place in the library.
+It shows what goes and how much space comes back, and asks before it deletes for good.
+Part of the title is enough. If several match, it asks which one.
+
+A download that has other videos too stays, and mazu says so.
+mazu cancel stops a download and leaves the library as it is.
+
+examples    mazu delete His Girl Friday
+            mazu delete The Beverly Hillbillies
 `,
 	"subtitles": `usage: mazu subtitles <title> [options]
 

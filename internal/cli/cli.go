@@ -60,6 +60,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if args[0] == "cancel" {
 		return withAnswer(cancel(ctx, manager, args[1:]))
 	}
+	if args[0] == "delete" {
+		return withAnswer(remove(ctx, manager, args[1:]))
+	}
 	if args[0] == "subtitles" {
 		return withAnswer(subtitles(ctx, manager, args[1:]))
 	}
@@ -161,6 +164,18 @@ func cancel(ctx context.Context, manager *manage.Manager, args []string) error {
 			`mazu cancel "His Girl Friday"`)
 	}
 	return manager.Cancel(ctx, text)
+}
+
+func remove(ctx context.Context, manager *manage.Manager, args []string) error {
+	text, err := parseTitle(flag.NewFlagSet("delete", flag.ContinueOnError), args)
+	if err != nil {
+		return err
+	}
+	if text == "" {
+		return errors.New("delete: name a film or series of the library, such as: " +
+			`mazu delete "His Girl Friday"`)
+	}
+	return manager.Delete(ctx, text)
 }
 
 func subtitles(ctx context.Context, manager *manage.Manager, args []string) error {

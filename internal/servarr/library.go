@@ -20,6 +20,7 @@ type library struct {
 	titles        string // The API resource of a film or series.
 	titleID       string
 	unknownItems  string
+	files         string // The API resource of the videos in the library.
 	refresh       string // The command that completes a new title.
 	isNew         string
 }

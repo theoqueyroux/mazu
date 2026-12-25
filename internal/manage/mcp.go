@@ -2,6 +2,7 @@ package manage
 
 import (
 	"context"
+	"errors"
 
 	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/media"
@@ -51,6 +52,31 @@ func (m *Manager) Cancel(ctx context.Context, text string) error {
 		return err
 	}
 	return mcp.Cancel(ctx, services, text, m.out, newPrompt(m.out).choose)
+}
+
+// Delete deletes a title of the library with its videos and downloads, once the user confirms it.
+func (m *Manager) Delete(ctx context.Context, text string) error {
+	if !isTerminal() {
+		return errors.New("mazu delete asks before it deletes, so run it in a terminal")
+	}
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	services, err := m.requests()
+	if err != nil {
+		return err
+	}
+	prompt := newPrompt(m.out)
+	if err := mcp.Delete(ctx, services, configuration.Media, text, m.out, prompt.choose,
+		prompt.ask); err != nil {
+		return err
+	}
+	clients, err := m.clients()
+	if err == nil {
+		clients.announceImport(ctx) // Jellyfin has to see that the videos are gone, too.
+	}
+	return err
 }
 
 // Subtitles shows and changes the subtitles of a title in the library.

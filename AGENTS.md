@@ -79,7 +79,10 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 ## Rules
 
 **Media**
-- Never use sudo, chown, reformat or move the user's media. Only `uninstall --all` deletes it.
+- Never use sudo, chown, reformat or move the user's media. Only `uninstall --all` deletes all of
+  it, and `delete` one title, both only once the user confirmed in a terminal.
+- `delete` works through Radarr or Sonarr and qBittorrent, never by path. A download that may have
+  videos of another title stays.
 - The `.mazu` marker holds the ID of the disk. If it is missing or different, refuse; only `install`
   restores one, after the checks in `internal/media`.
 - A copy of the disk has the marker too. `install` asks before it accepts one, and refuses it with

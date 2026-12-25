@@ -98,6 +98,13 @@ type catalog interface {
 	Queue(ctx context.Context) ([]servarr.QueueItem, error)
 	FreshQueue(ctx context.Context) ([]servarr.QueueItem, error)
 	Imported(ctx context.Context) (map[string]int, error)
+
+	// The rest is for Delete, which only a user in the terminal reaches, never for a tool.
+	Folder(ctx context.Context, titleID int) (string, error)
+	Downloads(ctx context.Context) (map[string][]int, error)
+	Ignore(ctx context.Context, titleID int) error
+	DeleteVideos(ctx context.Context, titleID int) error
+	Delete(ctx context.Context, titleID int) error
 }
 
 const (

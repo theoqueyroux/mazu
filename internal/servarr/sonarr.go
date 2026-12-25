@@ -22,6 +22,7 @@ func NewSonarr(baseURL, key string) *Sonarr {
 		titles:        "/series",
 		titleID:       "seriesId",
 		unknownItems:  "includeUnknownSeriesItems",
+		files:         "/episodefile",
 		refresh:       "RefreshSeries",
 		isNew:         "isNewSeries",
 	}}

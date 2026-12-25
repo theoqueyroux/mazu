@@ -1,7 +1,7 @@
 // Package mcp lets an AI assistant find and download films and series, over the Model Context
-// Protocol on standard input and output. Get does the same for a user in the terminal. Nothing here
-// can delete media. Nothing downloads, and no indexer is added, before the user agreed
-// to exactly that.
+// Protocol on standard input and output. Get does the same for a user in the terminal. No tool can
+// delete media: only Delete does, which no client reaches. Nothing downloads, and no indexer is
+// added, before the user agreed to exactly that.
 package mcp
 
 import (

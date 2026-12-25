@@ -19,6 +19,7 @@ func NewRadarr(baseURL, key string) *Radarr {
 		titles:        "/movie",
 		titleID:       "movieId",
 		unknownItems:  "includeUnknownMovieItems",
+		files:         "/moviefile",
 		refresh:       "RefreshMovie",
 		isNew:         "isNewMovie",
 	}}

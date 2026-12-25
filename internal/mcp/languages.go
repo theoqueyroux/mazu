@@ -48,12 +48,26 @@ func Subtitles(
 
 // pickKnown finds the title of the library that the user means.
 func (s *server) pickKnown(ctx context.Context, text string, choose Chooser) (match, error) {
+	found, err := s.findKnown(ctx, text)
+	if err != nil || len(found) == 1 {
+		return append(found, match{})[0], err
+	}
+	index, err := choose(ctx, "Which one do you mean?", labels(found))
+	if err != nil {
+		return match{}, err
+	}
+	return found[index], nil
+}
+
+// findKnown returns the titles of the library that are called text or, if none is, that have it in
+// their name. There is at least one.
+func (s *server) findKnown(ctx context.Context, text string) ([]match, error) {
 	var exact, similar []match
 	for _, kind := range []kind{film, series} {
 		from := s.catalogs[kind]
 		titles, err := from.all(ctx)
 		if err != nil {
-			return match{}, failed(from.service(), "list the library", err)
+			return nil, failed(from.service(), "list the library", err)
 		}
 		for _, m := range titles {
 			if m.is(text) {
@@ -66,19 +80,12 @@ func (s *server) pickKnown(ctx context.Context, text string, choose Chooser) (ma
 	if len(exact) > 0 {
 		similar = exact
 	}
-	switch len(similar) {
-	case 0:
-		return match{}, problem(fmt.Sprintf("nothing in the library is called %q; `mazu ls` shows "+
+	if len(similar) == 0 {
+		return nil, problem(fmt.Sprintf("nothing in the library is called %q; `mazu ls` shows "+
 			"what is there", text))
-	case 1:
-		return similar[0], nil
 	}
 	slices.SortFunc(similar, func(a, b match) int { return strings.Compare(a.label(), b.label()) })
-	index, err := choose(ctx, "Which one do you mean?", labels(similar))
-	if err != nil {
-		return match{}, err
-	}
-	return similar[index], nil
+	return similar, nil
 }
 
 // text writes the answer for people.

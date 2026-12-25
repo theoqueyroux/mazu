@@ -111,8 +111,8 @@ for an indexer first if there is none. From then on the MCP server guides the as
 - Upgrading mazu itself is steps 1 and 3; `mazu update` only updates the services.
 - The other services open through an SSH tunnel with the same port on both sides, such as
   `ssh -L 9696:127.0.0.1:9696 <server>` for Prowlarr. `mazu status` shows the ports.
-- Films and series are deleted in Radarr or Sonarr, with their files. The space is free only once
-  the copy in `downloads` is gone too, because both are the same file on disk.
+- `mazu delete <title>` deletes a film or series with its download, which is the same file on disk.
+  The user runs it in their own terminal and confirms there.
 - `mazu uninstall` and `mazu down` stop everything at once, even while somebody is watching.
   `uninstall --all` deletes every video for good. The user runs `uninstall` in their own terminal
   and confirms there.

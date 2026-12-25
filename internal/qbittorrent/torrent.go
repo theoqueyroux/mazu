@@ -68,3 +68,12 @@ type Torrent struct {
 	DownloadPath string `json:"download_path"`
 	CompletedAt  int64  `json:"completion_on"`
 }
+
+// IsUnsettled reports whether the files are being checked or moved, so that they must stay.
+func (s State) IsUnsettled() bool {
+	switch s {
+	case CheckingIncomplete, CheckingComplete, CheckingResumeData, Moving:
+		return true
+	}
+	return false
+}

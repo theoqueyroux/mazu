@@ -9,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -94,15 +95,42 @@ func (c *Client) Activity(ctx context.Context) (activity.State, error) {
 
 // Cancel removes an unfinished download and its partial data. It refuses any other torrent.
 func (c *Client) Cancel(ctx context.Context, hash string) error {
+	return c.remove(ctx, hash, Torrent.checkCancel)
+}
+
+// Delete removes a download with its files, complete or not.
+func (c *Client) Delete(ctx context.Context, hash string) error {
+	return c.remove(ctx, hash, Torrent.checkFiles)
+}
+
+func (c *Client) remove(ctx context.Context, hash string, check func(Torrent) error) error {
 	torrent, err := c.find(ctx, hash)
 	if err != nil {
 		return err
 	}
-	if err := torrent.checkCancel(); err != nil {
-		return fmt.Errorf("cancel %q: %w", torrent.Name, err)
+	if err := check(torrent); err != nil {
+		return fmt.Errorf("remove %q: %w", torrent.Name, err)
 	}
 	form := url.Values{"hashes": {torrent.Hash}, "deleteFiles": {"true"}}
 	return c.call(ctx, http.MethodPost, "torrents/delete", form, nil)
+}
+
+// Files returns where the files of a torrent are or will be, relative to its SavePath, or to its
+// DownloadPath while it is incomplete.
+func (c *Client) Files(ctx context.Context, hash string) ([]string, error) {
+	var files []struct{ Name string }
+	endpoint := "torrents/files?" + url.Values{"hash": {hash}}.Encode()
+	if err := c.call(ctx, http.MethodGet, endpoint, nil, &files); err != nil {
+		return nil, err
+	}
+	names := make([]string, len(files))
+	for i, file := range files {
+		if !filepath.IsLocal(file.Name) {
+			return nil, fmt.Errorf("a file of %s is outside its folder", hash)
+		}
+		names[i] = file.Name
+	}
+	return names, nil
 }
 
 // find compares hashes itself, because the API gives "all" and "|" a meaning.
@@ -120,17 +148,25 @@ func (c *Client) find(ctx context.Context, hash string) (Torrent, error) {
 }
 
 func (t Torrent) checkCancel() error {
-	switch t.State {
-	case CheckingIncomplete, CheckingComplete, CheckingResumeData, Moving:
-		return errors.New("its files are being checked or moved; try again later")
-	}
 	if t.CompletedAt > 0 || t.Progress >= 1 {
 		return errors.New("it is already complete")
 	}
-	if !inDownloads(t.SavePath) || t.DownloadPath != "" && !inDownloads(t.DownloadPath) {
+	return t.checkFiles()
+}
+
+func (t Torrent) checkFiles() error {
+	if t.State.IsUnsettled() {
+		return errors.New("its files are being checked or moved; try again later")
+	}
+	if !t.InDownloads() {
 		return errors.New("its files are outside " + downloads)
 	}
 	return nil
+}
+
+// InDownloads reports whether the torrent only has files where mazu puts those of downloads.
+func (t Torrent) InDownloads() bool {
+	return inDownloads(t.SavePath) && (t.DownloadPath == "" || inDownloads(t.DownloadPath))
 }
 
 func inDownloads(folder string) bool {
