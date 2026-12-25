@@ -34,7 +34,8 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 			add("c", 1080, "webdl", 0), add("d.x265.BluRay", 1080, "bluray", 0),
 			add("e.HEVC", 2160, "webdl", 0), dub,
 		}, "", servarr.Choice{}, []string{
-			"1080p x264 no Blu-ray: a.x264.WEB-DL", "1080p x265 Blu-ray: d.x265.BluRay",
+			"1080p x264 no Blu-ray: a.x264.WEB-DL", "1080p x264 no Blu-ray: b.x264.WEB-DL",
+			"1080p codec ? source ?: c", "1080p x265 Blu-ray: d.x265.BluRay",
 			"4K x265 source ?: e.HEVC",
 		}},
 		{"dub", target{kind: film}, []offer{add("a.x264", 1080, "webdl", 0), dub}, "French",
@@ -62,12 +63,12 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 			p.said.Audio, p.first.Audio = test.audio, test.audio
 			var got []string
 			for line := 0; line == 0 || line < len(got); line++ {
-				answers := []int{1, line, 0} // Change quality, a line of the list, and yes.
+				answers := []int{1, line, 0} // Change torrent, a line of the list, and yes.
 				agreed, answer, err := p.confirm(t.Context(), io.Discard,
 					func(_ context.Context, question string, options []string) (int, error) {
 						next := answers[0]
 						answers = answers[1:]
-						if question != "Quality:" {
+						if question != "Torrent:" {
 							return next, nil
 						}
 						if line == 0 {
@@ -103,5 +104,33 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 				t.Errorf("Enter starts %s, not %s", got[0], usual[0].GUID)
 			}
 		})
+	}
+}
+
+// What Radarr or Sonarr refuse must not pass for what they would pick.
+func TestShortListOfTorrents(t *testing.T) {
+	var offers []offer
+	for i := range maxLines + 2 {
+		offers = append(offers, newOffer(fmt.Sprint(i), false, 0))
+	}
+	small := newOffer("small", false, 0)
+	small.Quality.Resolution = 720
+	remux, full := newOffer("remux", true, 0), newOffer("full disk", true, 0)
+	remux.Quality.Name = "Remux-1080p"
+	remux.Rejections = []servarr.Untrusted{"Remux-1080p is not wanted in profile"}
+	full.Rejections = append(remux.Rejections, "Importing after download will exceed available "+
+		"disk space")
+	offers = append(offers, small)
+	p := proposal{
+		wanted: target{kind: film}, offers: offers, listed: append(slices.Clone(offers), remux, full),
+	}
+	bundles, _ := p.bundles("")
+	last := bundles[len(bundles)-1]
+	if len(bundles) != len(offers)+1 || last.refused != "remux" || last.offers[0].GUID != "remux" {
+		t.Errorf("%d lines, the last one is %+v", len(bundles), last)
+	}
+	few := shortList(bundles)
+	if len(few) != maxLines || bundles[few[maxLines-1]].offers[0].GUID != "small" {
+		t.Errorf("the short list has %v", few)
 	}
 }

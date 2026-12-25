@@ -155,10 +155,13 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   and no setting covers all titles. Built-in size limits stop absurd releases without a question.
 - No Blu-ray, remuxes included, or one codec, only if the user says so, and never a question about
   it. The title keeps it; if nothing is like that, say what is missing and start nothing.
-- In the terminal, "Change quality" lists the qualities that exist: resolution, codec and Blu-ray
-  or not, each once, never single releases, and from the search that was made. The first question
-  shows only the current one. Radarr and Sonarr choose what is best; add no ranking of mazu's own.
-  Show as unknown what a release does not tell.
+- In the terminal, "Change torrent" lists the torrents of the search that was made, each with
+  its indexer and release group. The first question shows only the current one, without the
+  group. Radarr and Sonarr choose what is best; add no ranking of mazu's own. Show as unknown
+  what a release does not tell. One line stands for several torrents only if no single one
+  has as many episodes.
+- That list is short, with the best of each quality. "Show all" adds the rest, and last what Radarr
+  or Sonarr refuse but can import, with the reason.
 - An anime is one to Sonarr too, by its genre, or it finds only releases with a season in the name.
 - A codec or source picked there is for that download. What the title keeps to since a request of
   an assistant comes first.

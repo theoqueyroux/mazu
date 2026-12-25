@@ -17,7 +17,8 @@ import (
 type Release struct {
 	GUID       string // Identifies the release within its indexer; opaque.
 	IndexerID  int
-	Indexer    string
+	Indexer    Untrusted
+	Group      Untrusted `json:"releaseGroup"` // Who made it, or empty.
 	Title      Untrusted
 	Quality    Quality
 	Size       int64
@@ -35,6 +36,33 @@ type Release struct {
 	SeasonNumbers []int // Every season in the name. Sonarr only.
 
 	QualityWeight, CustomFormatScore int // What the app compares first.
+}
+
+// Refusal says in short why the app would not pick a release that it can download and import all
+// the same. It is empty if there is no such reason, or another one too.
+func (r Release) Refusal() string {
+	reason := ""
+	for _, rejection := range r.Rejections {
+		text := string(rejection)
+		switch {
+		case WantsOriginal(rejection):
+		case strings.Contains(text, " is larger than maximum allowed "):
+			reason = "too large"
+		case strings.Contains(text, " is smaller than minimum allowed "):
+			reason = "too small"
+		// Radarr imports no copy of a whole disc.
+		case !strings.HasSuffix(text, " is not wanted in profile") ||
+			r.Quality.Name == "BR-DISK" || r.Quality.Name == "DVD-R":
+			return ""
+		case strings.Contains(r.Quality.Name, "Remux"):
+			reason = "remux"
+		case r.Quality.Resolution < minResolution:
+			reason = "low resolution"
+		default:
+			return ""
+		}
+	}
+	return reason
 }
 
 // MergeReleases joins what several searches for parts of a season found, each best first, in the

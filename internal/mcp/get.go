@@ -206,7 +206,7 @@ func (m match) askSeason(ctx context.Context, choose Chooser) (int, error) {
 
 // confirm shows what would be downloaded until the user says yes or no. It starts with what they
 // said or, for the rest, the usual, so that Enter is enough. The proposal that it returns offers
-// only the quality that they agreed to.
+// only the torrents that they agreed to.
 func (p proposal) confirm(
 	ctx context.Context, out io.Writer, choose Chooser,
 ) (proposal, choice, error) {
@@ -217,7 +217,7 @@ func (p proposal) confirm(
 		fmt.Fprintf(out, "Every release has a drawback: %q.\n", reasons)
 	}
 	audio, answer := p.audio(), p.complete(choice{})
-	varieties, asKept := p.varieties(audioName(answer.Audio))
+	bundles, asKept := p.bundles(audioName(answer.Audio))
 	if !asKept {
 		fmt.Fprintf(out, "Nothing is %s, as you wanted this title before.\n",
 			strings.Join(p.kept.Limits(), " and "))
@@ -225,7 +225,7 @@ func (p proposal) confirm(
 	for {
 		change, err := choose(ctx, "Download "+p.name()+"?", []string{
 			"Yes",
-			"Change quality    " + p.summary(varieties[0]),
+			"Change torrent    " + p.summary(bundles[0]),
 			"Change audio      " + answer.Audio,
 			"Change subtitles  " + p.shownSubtitles(answer.Subtitles),
 			"No",
@@ -236,19 +236,19 @@ func (p proposal) confirm(
 		picked := 0
 		switch change {
 		case 0:
-			answer.Quality = varieties[0].name
-			return p.only(varieties[0]), answer, nil
+			answer.Quality = bundles[0].name
+			return p.only(bundles[0]), answer, nil
 		case 1:
-			if picked, err = choose(ctx, "Quality:", p.lines(varieties)); err == nil {
-				varieties = startWith(varieties, picked)
+			if picked, err = p.chooseBundle(ctx, bundles, choose); err == nil {
+				bundles = startWith(bundles, picked)
 			}
 		case 2:
 			picked, err = choose(ctx, "Audio, guessed from the names of the releases:", audio)
 			if err == nil {
 				answer.Audio = audio[picked]
 				// Only what exists with the audio.
-				others, _ := p.varieties(audioName(answer.Audio))
-				varieties = startWith(others, closest(others, varieties[0]))
+				others, _ := p.bundles(audioName(answer.Audio))
+				bundles = startWith(others, closest(others, bundles[0]))
 			}
 		case 3:
 			answer.Subtitles, err = chooseSubtitles(ctx, choose)
