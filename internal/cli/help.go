@@ -98,13 +98,17 @@ examples    mazu delete His Girl Friday
 	"subtitles": `usage: mazu subtitles <title> [options]
 
 Show which subtitles a title of the library has and which are missing.
-The options change its languages and keep the others. No file is deleted.
+--add and --remove change its languages and keep the others. They delete no file.
 
   --add <languages>     one or several, such as "English, French"
   --remove <languages>  stop looking for these
+  --replace <language>  pick another subtitle; the old one goes once the new one is there
+  --season <number>     with --replace, for a series
+  --episode <number>    the same; without these two, it asks
 
 examples    mazu subtitles His Girl Friday
             mazu subtitles His Girl Friday --add French
+            mazu subtitles His Girl Friday --replace English
             mazu subtitles The Beverly Hillbillies --add "English, French" --remove German
 `,
 	"indexer": `usage: mazu indexer <command>

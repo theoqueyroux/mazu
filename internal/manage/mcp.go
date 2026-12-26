@@ -121,6 +121,27 @@ func (m *Manager) Subtitles(ctx context.Context, order mcp.SubtitleOrder) error 
 	return mcp.Subtitles(ctx, services, order, m.out, newPrompt(m.out).choose)
 }
 
+// ReplaceSubtitles gives a film or an episode another subtitle, which the user picks.
+func (m *Manager) ReplaceSubtitles(ctx context.Context, order mcp.Replacement) error {
+	configuration, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	services, err := m.requests()
+	if err != nil {
+		return err
+	}
+	if err := mcp.ReplaceSubtitles(ctx, services, configuration.Media, order, m.out,
+		newPrompt(m.out).choose); err != nil {
+		return err
+	}
+	clients, err := m.clients()
+	if err == nil {
+		clients.announceImport(ctx) // The new file can have another name.
+	}
+	return err
+}
+
 // requests is what it takes to find and download titles.
 func (m *Manager) requests() (mcp.Services, error) {
 	configuration, err := m.store.Load()

@@ -209,6 +209,8 @@ func subtitles(ctx context.Context, manager *manage.Manager, args []string) erro
 	flags := flag.NewFlagSet("subtitles", flag.ContinueOnError)
 	flags.Func("add", "", collect(&add))
 	flags.Func("remove", "", collect(&remove))
+	replace := flags.String("replace", "", "")
+	season, episode := flags.Int("season", -1, ""), flags.Int("episode", -1, "")
 	text, err := parseTitle(flags, args)
 	if err != nil {
 		return err
@@ -216,6 +218,22 @@ func subtitles(ctx context.Context, manager *manage.Manager, args []string) erro
 	if text == "" {
 		return errors.New("subtitles: name a film or series, such as: " +
 			`mazu subtitles "His Girl Friday" --add French`)
+	}
+	if *replace != "" {
+		if len(add)+len(remove) > 0 {
+			return wrong(flags.Name(), "use --replace without --add and --remove")
+		}
+		order := mcp.Replacement{Text: text, Language: *replace}
+		if *season >= 0 {
+			order.Season = season
+		}
+		if *episode >= 0 {
+			order.Episode = episode
+		}
+		return manager.ReplaceSubtitles(ctx, order)
+	}
+	if *season >= 0 || *episode >= 0 {
+		return wrong(flags.Name(), "--season and --episode only go with --replace")
 	}
 	return manager.Subtitles(ctx, mcp.SubtitleOrder{
 		Text: text, Add: strings.Join(add, ", "), Remove: strings.Join(remove, ", "),

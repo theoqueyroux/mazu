@@ -182,6 +182,8 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Subtitles belong to one title too, in one or several languages. Bazarr follows one tag per title,
   so each set of languages has a tag and a profile. Adding a language keeps the others, and the
   question about another season starts with those of the series.
+- Only the terminal replaces a subtitle, never a tool. The old one stays until the new one is there,
+  and Bazarr blocks it. Its blacklist deletes a file too, so mazu gives the old one a second name.
 - A language that was asked for may have no subtitles anywhere. Call them found only if Bazarr has
   the file or the track, and else still searching or not found.
 - New indexers need the user's yes. Accounts and passwords never pass through it.
