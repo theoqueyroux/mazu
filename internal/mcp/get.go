@@ -384,11 +384,15 @@ func chooseSubtitles(ctx context.Context, choose Chooser) (string, error) {
 		question := "subtitles, looked for once the video is in the library:"
 		enough, answer := shown(usualSubtitles), usualSubtitles
 		if len(chosen) > 0 {
-			question = "subtitles: " + chosen.String() + "; another language too?"
 			enough, answer = "no", chosen.String()
+			question = "subtitles: " + answer + "; another language too?"
 		}
 		others := bazarr.Set(bazarr.Languages).Without(chosen)
-		picked, err := choose(ctx, question, append([]string{enough}, languageNames(others)...))
+		options := []string{enough}
+		for _, language := range others {
+			options = append(options, language.Name)
+		}
+		picked, err := choose(ctx, question, options)
 		switch {
 		case errors.Is(err, ErrBack) && len(chosen) > 0:
 			chosen = nil

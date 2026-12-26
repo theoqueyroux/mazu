@@ -115,14 +115,6 @@ func (p proposal) usual() (quality, string) {
 	return spoken[0], p.first.Audio
 }
 
-func languageNames(languages bazarr.Set) []string {
-	names := make([]string, len(languages))
-	for i, language := range languages {
-		names[i] = language.Name
-	}
-	return names
-}
-
 // namedSubtitles writes one or several languages in the words of mazu, or returns nothing if it
 // does not know one.
 func namedSubtitles(text string) string {
@@ -135,7 +127,7 @@ func namedSubtitles(text string) string {
 
 func unknownSubtitles(before string) error {
 	return problem("subtitles can be " + before + "one or several of these, such as \"English, " +
-		"French\": " + strings.Join(languageNames(bazarr.Languages), ", "))
+		"French\": " + bazarr.Set(bazarr.Languages).String())
 }
 
 // said refuses what no title could have, so that the client corrects it without the user.
