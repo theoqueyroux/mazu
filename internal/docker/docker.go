@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/theoqueyroux/mazu/internal/api"
 )
@@ -30,7 +31,8 @@ func NewClient() *Client {
 		var dialer net.Dialer
 		return dialer.DialContext(ctx, "unix", Socket())
 	}
-	transport := &http.Transport{DialContext: dial}
+	// Every client has connections of its own, which would stay open in the agent on macOS.
+	transport := &http.Transport{DialContext: dial, IdleConnTimeout: time.Second}
 	return &Client{api.Client{BaseURL: "http://docker", HTTP: http.Client{Transport: transport}}}
 }
 
