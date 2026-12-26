@@ -23,7 +23,8 @@ func (r *Radarr) Check(ctx context.Context) error {
 	if err := r.syncRSS(ctx); err != nil {
 		return err
 	}
-	return r.SearchMissing(ctx)
+	_, err := r.run(ctx, "MissingMoviesSearch", nil)
+	return err
 }
 
 // Check does for episodes what Radarr's does for films. Before that, it asks for new episodes of
@@ -42,7 +43,8 @@ func (s *Sonarr) Check(ctx context.Context) error {
 	if err := s.syncRSS(ctx); err != nil {
 		return err
 	}
-	return s.SearchMissing(ctx)
+	_, err = s.run(ctx, "MissingEpisodeSearch", map[string]any{"monitored": true})
+	return err
 }
 
 // syncRSS waits for the end: run together with a search, both would grab the same release.

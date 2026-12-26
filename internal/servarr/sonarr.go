@@ -231,10 +231,3 @@ func (s *Sonarr) expected(ctx context.Context) (followed []int, next time.Time, 
 	}
 	return followed, next, nil
 }
-
-// SearchMissing starts a search for every episode that Missing counts. Prowlarr and
-// qBittorrent must be awake until Sonarr is idle again.
-func (s *Sonarr) SearchMissing(ctx context.Context) error {
-	_, err := s.run(ctx, "MissingEpisodeSearch", map[string]any{"monitored": true})
-	return err
-}

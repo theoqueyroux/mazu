@@ -80,10 +80,3 @@ func (r *Radarr) Grab(ctx context.Context, movieID int, release Release) error {
 	search := func() ([]Release, error) { return r.Releases(ctx, movieID) }
 	return r.grab(ctx, movieID, release, search)
 }
-
-// SearchMissing starts a search for every monitored film without a file. Prowlarr and
-// qBittorrent must be awake until Radarr is idle again.
-func (r *Radarr) SearchMissing(ctx context.Context) error {
-	_, err := r.run(ctx, "MissingMoviesSearch", nil)
-	return err
-}
