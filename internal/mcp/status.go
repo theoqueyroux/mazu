@@ -71,15 +71,24 @@ type imports struct {
 
 func (s *server) status(ctx context.Context, in statusInput) (statusOutput, error) {
 	if in.Wake {
+		waking, cancel := context.WithCancel(ctx)
+		defer cancel()
+		var bazarrDone func()
+		var group sync.WaitGroup
+		// Without Bazarr, status can still tell the rest, and it does say what it cannot.
+		group.Go(func() { bazarrDone, _ = s.wake(waking, "bazarr") })
 		done, err := s.wakeEach(ctx, "radarr", "sonarr")
+		if err != nil {
+			cancel()
+		}
+		group.Wait()
+		if bazarrDone != nil {
+			defer bazarrDone()
+		}
 		if err != nil {
 			return statusOutput{}, err
 		}
 		defer done()
-		// Without Bazarr, status can still tell the rest, and it does say what it cannot.
-		if done, err := s.wake(ctx, "bazarr"); err == nil {
-			defer done()
-		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
