@@ -51,9 +51,13 @@ func (m *Manager) SearchIndexers(ctx context.Context, text string, access servar
 	if err != nil {
 		return err
 	}
-	return m.whileAwake(ctx, func() error {
+	err = m.whileAwake(ctx, func() error {
 		return m.searchIndexers(ctx, clients, text, access)
 	}, "prowlarr")
+	if err != nil && ctx.Err() != nil {
+		return errors.New("interrupted") // Whatever it cut off is no cause.
+	}
+	return err
 }
 
 func (m *Manager) searchIndexers(

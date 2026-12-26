@@ -47,7 +47,11 @@ func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	defer lock.Close()
-	return m.setUp(ctx, options)
+	err = m.setUp(ctx, options)
+	if err != nil && ctx.Err() != nil {
+		return errors.New("interrupted; run `mazu install` again") // Whatever it cut off is no cause.
+	}
+	return err
 }
 
 // setUp is Install for a caller that has the lock.

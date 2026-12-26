@@ -22,7 +22,10 @@ func failed(service, action string, err error) error {
 	if known, ok := errors.AsType[problem](err); ok {
 		return known
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.Canceled) {
+		return errInterrupted
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
 		return problem(fmt.Sprintf("%s did not %s in time; try again", service, action))
 	}
 	if status, ok := errors.AsType[*api.StatusError](err); ok {

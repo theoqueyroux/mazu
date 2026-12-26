@@ -68,7 +68,7 @@ func (p prompt) wait(ctx context.Context, read func() (string, error)) (string, 
 	}()
 	select {
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", errors.New("interrupted")
 	case given := <-answers:
 		if given.err != nil {
 			return "", errNoInput
