@@ -30,6 +30,19 @@ var commands = map[string]command{
 	"mcp":    (*manage.Manager).MCP,
 }
 
+var argumentCommands = map[string]func(context.Context, *manage.Manager, []string) error{
+	"install":   install,
+	"uninstall": uninstall,
+	"get":       get,
+	"ls":        list,
+	"cancel":    cancel,
+	"delete":    remove,
+	"subtitles": subtitles,
+	"seed":      seed,
+	"indexer":   indexer,
+	"update":    update,
+}
+
 // updateCommands are the steps of an update that a new version does for the one before it. Both
 // know them by these names, so the names have to stay. Usage leaves them out.
 var updateCommands = map[string]command{
@@ -57,35 +70,8 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if args[0] != "mcp" { // There, an assistant writes to standard input.
 		defer terminal.Hush(stdout)()
 	}
-	if args[0] == "install" {
-		return install(ctx, manager, args[1:])
-	}
-	if args[0] == "uninstall" {
-		return uninstall(ctx, manager, args[1:])
-	}
-	if args[0] == "get" {
-		return get(ctx, manager, args[1:])
-	}
-	if args[0] == "ls" {
-		return list(ctx, manager, args[1:])
-	}
-	if args[0] == "cancel" {
-		return cancel(ctx, manager, args[1:])
-	}
-	if args[0] == "delete" {
-		return remove(ctx, manager, args[1:])
-	}
-	if args[0] == "subtitles" {
-		return subtitles(ctx, manager, args[1:])
-	}
-	if args[0] == "seed" {
-		return seed(ctx, manager, args[1:])
-	}
-	if args[0] == "indexer" {
-		return indexer(ctx, manager, args[1:])
-	}
-	if args[0] == "update" {
-		return update(ctx, manager, args[1:])
+	if run, ok := argumentCommands[args[0]]; ok {
+		return run(ctx, manager, args[1:])
 	}
 	if run, ok := updateCommands[args[0]]; ok && len(args) == 1 {
 		return run(manager, ctx)
