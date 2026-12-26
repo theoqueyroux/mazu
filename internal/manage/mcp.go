@@ -144,11 +144,7 @@ func (m *Manager) ReplaceSubtitles(ctx context.Context, order mcp.Replacement) e
 
 // requests is what it takes to find and download titles.
 func (m *Manager) requests() (mcp.Services, error) {
-	configuration, err := m.store.Load()
-	if err != nil {
-		return mcp.Services{}, err
-	}
-	clients, err := newClients(configuration)
+	clients, err := m.clients()
 	if err != nil {
 		return mcp.Services{}, err
 	}
