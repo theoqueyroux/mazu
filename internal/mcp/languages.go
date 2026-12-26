@@ -44,7 +44,7 @@ func Subtitles(
 	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(out, told.text(wanted))
+	_, err = io.WriteString(out, told.text())
 	return err
 }
 
@@ -91,7 +91,7 @@ func (s *server) findKnown(ctx context.Context, text string) ([]match, error) {
 }
 
 // text writes the answer for people.
-func (o subtitlesOutput) text(of match) string {
+func (o subtitlesOutput) text() string {
 	next := map[subtitleChange]string{
 		changeWaits:    "bazarr looks for them once the video is in the library",
 		changeSearches: "bazarr looks for the missing ones now, which takes some minutes",
