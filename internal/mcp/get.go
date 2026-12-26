@@ -333,6 +333,7 @@ func (p proposal) confirm(
 		fmt.Fprintf(out, "nothing is %s, as you wanted this title before\n",
 			strings.Join(p.kept.Limits(), " and "))
 	}
+	wanted := bundles[0] // To return to once the audio allows it again.
 	for {
 		change, err := choose(ctx, "download "+p.name()+"?", []string{
 			"yes",
@@ -353,6 +354,7 @@ func (p proposal) confirm(
 			audio := audioName(answer.Audio)
 			if picked, err = p.chooseBundle(ctx, out, bundles, audio, choose); err == nil {
 				bundles = startWith(bundles, picked)
+				wanted = bundles[0]
 			}
 		case 2:
 			picked, err = choose(ctx, "audio, guessed from the names of the releases:",
@@ -361,7 +363,7 @@ func (p proposal) confirm(
 				answer.Audio = audio[picked]
 				// Only what exists with the audio.
 				others, _ := p.bundles(audioName(answer.Audio))
-				bundles = startWith(others, closest(others, bundles[0]))
+				bundles = startWith(others, closest(others, wanted))
 			}
 		case 3:
 			var subtitles string
