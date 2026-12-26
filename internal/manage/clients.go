@@ -132,8 +132,12 @@ func (c clients) ownActivity(ctx context.Context, service string) (activity.Stat
 
 // syncIndexers does nothing for the services that search no indexers.
 func (c clients) syncIndexers(ctx context.Context, service string) error {
-	if _, ok := c.importer(service); !ok {
+	app, ok := c.importer(service)
+	if !ok {
 		return nil
 	}
-	return c.prowlarr.SyncIndexers(ctx)
+	if err := c.prowlarr.SyncIndexers(ctx); err != nil {
+		return err
+	}
+	return app.ExpectOriginal(ctx)
 }

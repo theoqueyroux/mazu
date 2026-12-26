@@ -16,6 +16,7 @@ type importer interface {
 	checker
 	Activity(ctx context.Context) (activity.State, error)
 	RefreshDownloads(ctx context.Context) error
+	ExpectOriginal(ctx context.Context) error
 	HasImported(ctx context.Context) (bool, error)
 	Queue(ctx context.Context) ([]servarr.QueueItem, error)
 	Imported(ctx context.Context) (map[string]int, error)

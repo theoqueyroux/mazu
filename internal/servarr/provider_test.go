@@ -5,8 +5,37 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
+
+// The app hides the key in its answer, and gets it back like that.
+func TestExpectOriginalKeepsWhatTheUserChose(t *testing.T) {
+	const existing = `[
+		{"id": 1, "fields": [{"name": "multiLanguages", "value": [2]}]},
+		{"id": 2, "fields": [{"name": "apiKey", "value": "********"},
+			{"name": "multiLanguages", "value": []}]},
+		{"id": 3, "fields": [{"name": "baseUrl", "value": "no such setting"}]}
+	]`
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			io.WriteString(w, existing)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		sent = append(sent, r.URL.Path+" "+string(body))
+	}))
+	defer server.Close()
+	if err := NewRadarr(server.URL, "key").ExpectOriginal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := `/api/v3/indexer/2 {"fields":[{"name":"apiKey","value":"********"},` +
+		`{"name":"multiLanguages","value":[-2]}],"id":2}`
+	if len(sent) != 1 || strings.TrimSpace(sent[0]) != want {
+		t.Errorf("sent %q", sent)
+	}
+}
 
 func TestEnsureKeepsWhatTheUserChanged(t *testing.T) {
 	const existing = `[

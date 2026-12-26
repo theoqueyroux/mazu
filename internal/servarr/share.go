@@ -81,8 +81,37 @@ func ShareIndexer(
 		if copied == 0 {
 			return nil, fmt.Errorf("%s did not get it from Prowlarr", users[i])
 		}
+		if err := l.ExpectOriginal(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return users, nil
+}
+
+// originalLanguage is the ID that Radarr and Sonarr have for the one that a title was made in.
+const originalLanguage = -2
+
+// ExpectOriginal makes the app count on the original language in a release that says "MULTi" and
+// another one, such as "MULTi.VFF". Otherwise it takes that for a dub. Prowlarr does not set this
+// and keeps it when it updates its copies, but new copies lack it. What the user set stays.
+func (l *library) ExpectOriginal(ctx context.Context) error {
+	var entries []providerEntry
+	if err := l.api.Get(ctx, "/indexer", &entries); err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		languages := entry.field("multiLanguages")
+		if chosen, _ := languages["value"].([]any); len(languages) == 0 || len(chosen) > 0 {
+			continue
+		}
+		languages["value"] = []int{originalLanguage}
+		// Without forceSave, the app searches the site first, which can be slow or down.
+		path := fmt.Sprintf("/indexer/%v?forceSave=true", entry["id"])
+		if err := l.api.Do(ctx, http.MethodPut, path, entry, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type sharedIndexer struct {

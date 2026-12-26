@@ -3,11 +3,13 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/style"
 )
 
 // bundle is what one line of the list downloads: a torrent or, where no single one has as many
@@ -89,33 +91,77 @@ func (p proposal) bundles(audio string) (kept []bundle, asKept bool) {
 			kept = append(kept, b)
 		}
 	}
-	return append(kept, p.refused(audio, countEpisodes(all[0].offers))...), asKept
+	return append(kept, p.refused(audio)...), asKept
 }
 
 // refused has what Radarr or Sonarr would not pick, but can download and import.
-func (p proposal) refused(audio string, episodes int) []bundle {
-	if p.beyond {
-		return nil // The others are all like that.
-	}
+func (p proposal) refused(audio string) []bundle {
 	var refused []bundle
 	for _, o := range p.listed {
-		reason := o.Refusal()
-		wantsOriginal := slices.ContainsFunc(o.Rejections, servarr.WantsOriginal)
-		if reason == "" || o.Seeders == 0 || o.Quality.Resolution == 0 || !o.speaks(audio) ||
-			audio == "" && wantsOriginal || len(o.episodes) < episodes ||
-			checkFree(o, p.there) != nil {
-			continue
+		if reason, _ := p.verdict(o, audio); reason != "" {
+			name := servarr.ResolutionName(o.Quality.Resolution)
+			b := quality{name: name, resolution: o.Quality.Resolution}.bundle(o)
+			b.refused = reason
+			refused = append(refused, b)
 		}
-		// It can be a season whose name Sonarr misread, and would bring episodes that are there.
-		if p.wanted.kind == series && reason == "too large" && len(o.episodes) == 1 {
-			continue
-		}
-		name := servarr.ResolutionName(o.Quality.Resolution)
-		b := quality{name: name, resolution: o.Quality.Resolution}.bundle(o)
-		b.refused = reason
-		refused = append(refused, b)
 	}
 	return refused
+}
+
+// omission is how many torrents of the search are not in the list, for one reason.
+type omission struct {
+	reason string
+	count  int
+}
+
+// omissions has the most common reason first.
+func (p proposal) omissions(audio string) []omission {
+	var all []omission
+	for _, o := range p.listed {
+		_, reason := p.verdict(o, audio)
+		if reason == "" {
+			continue
+		}
+		i := slices.IndexFunc(all, func(o omission) bool { return o.reason == reason })
+		if i < 0 {
+			i, all = len(all), append(all, omission{reason: reason})
+		}
+		all[i].count++
+	}
+	slices.SortStableFunc(all, func(a, b omission) int { return b.count - a.count })
+	return all
+}
+
+// verdict says why Radarr or Sonarr refuse a release that they can download all the same, or why
+// the list has to omit it. It says nothing about one that is among the offers.
+func (p proposal) verdict(o offer, audio string) (refused, omitted string) {
+	const other = "refused for another reason"
+	reason := o.Refusal()
+	switch {
+	case checkFree(o, p.there) != nil:
+		return "", "with something that is there already"
+	case !o.speaks(audio):
+		return "", "without " + audio + " audio"
+	case len(o.Rejections) == 0:
+		return "", ""
+	case o.Seeders == 0:
+		return "", "without seeders"
+	case o.Quality.Resolution == 0:
+		return "", "of unknown quality, such as cinema recordings"
+	case p.beyond || audio != "" && o.IsDub():
+		return "", ""
+	case o.IsDub():
+		return "no original audio", ""
+	case reason == "":
+		return "", other
+	// It can be a season whose name Sonarr misread, and would bring episodes that are there.
+	case p.wanted.kind == series && reason == "too large" && len(o.episodes) == 1:
+		return "", other
+	case audio == "" && slices.ContainsFunc(o.Rejections, servarr.WantsOriginal):
+		return "no original audio, " + reason, ""
+	default:
+		return reason, ""
+	}
 }
 
 // rank is where Radarr or Sonarr lists the first release, with the best first.
@@ -125,11 +171,17 @@ func (o offer) is(other offer) bool {
 	return o.GUID == other.GUID && o.IndexerID == other.IndexerID
 }
 
-// needless reports whether other makes b superfluous: it is the same, or tells as much or more and
-// brings more episodes or, instead of several torrents, as many.
+// needless reports whether other makes b superfluous: it is the same or, if b is several torrents,
+// covers it. A torrent of its own always has a line.
 func (b bundle) needless(other bundle) bool {
-	return slices.EqualFunc(b.offers, other.offers, offer.is) || other.covers(b) &&
-		(len(b.offers) > 1 || countEpisodes(other.offers) > countEpisodes(b.offers))
+	same := slices.EqualFunc(b.offers, other.offers, offer.is)
+	return same || len(b.offers) > 1 && other.covers(b)
+}
+
+// outdone reports whether other covers b and brings more episodes.
+func (b bundle) outdone(other bundle) bool {
+	return other.refused == "" && other.covers(b) &&
+		countEpisodes(other.offers) > countEpisodes(b.offers)
 }
 
 // covers reports whether b tells as much as other or more, and brings as many episodes.
@@ -168,12 +220,20 @@ func closest(bundles []bundle, wanted bundle) int {
 
 // chooseBundle shows a few and, if the user wants, all.
 func (p proposal) chooseBundle(
-	ctx context.Context, bundles []bundle, choose Chooser,
+	ctx context.Context, out io.Writer, bundles []bundle, audio string, choose Chooser,
 ) (int, error) {
 	const question = "torrent:"
+	chooseFromAll := func() (int, error) {
+		label := "left out"
+		for _, o := range p.omissions(audio) {
+			fmt.Fprint(out, style.Fact(label, fmt.Sprintf("%d %s", o.count, o.reason)))
+			label = ""
+		}
+		return choose(ctx, question, p.lines(bundles))
+	}
 	few := shortList(bundles)
 	if len(few) == len(bundles) {
-		return choose(ctx, question, p.lines(bundles))
+		return chooseFromAll()
 	}
 	shown := make([]bundle, len(few))
 	for i, index := range few {
@@ -184,25 +244,43 @@ func (p proposal) chooseBundle(
 	if err != nil || picked < len(few) {
 		return few[min(picked, len(few)-1)], err
 	}
-	return choose(ctx, question, p.lines(bundles))
+	return chooseFromAll()
 }
 
-// shortList returns where the current one is, the best of each resolution, the best of each quality
-// and then the next ones, up to maxLines and in their order.
+// shortList returns where the current one is, the best of each resolution, the best of each indexer
+// even if refused, the best of each quality and then the next ones, in the order of bundles. Only
+// the indexers can make it longer than maxLines.
 func shortList(bundles []bundle) []int {
 	chosen := []int{0}
-	for _, alike := range []func(a, b bundle) bool{
-		func(a, b bundle) bool { return a.resolution == b.resolution },
-		bundle.alike,
-		func(bundle, bundle) bool { return false },
-	} {
-		for i, b := range bundles {
-			if len(chosen) < maxLines && b.refused == "" && !slices.Contains(chosen, i) &&
-				!slices.ContainsFunc(bundles[:i], func(a bundle) bool { return alike(a, b) }) {
+	var candidates, indexers []int
+	for i, b := range bundles {
+		if b.refused == "" && !slices.ContainsFunc(bundles, b.outdone) {
+			candidates = append(candidates, i)
+		}
+	}
+	addFirst := func(alike func(a, b bundle) bool) {
+		for n, i := range candidates {
+			if len(chosen) < maxLines && !slices.Contains(chosen, i) &&
+				!slices.ContainsFunc(candidates[:n], func(before int) bool {
+					return alike(bundles[before], bundles[i])
+				}) {
 				chosen = append(chosen, i)
 			}
 		}
 	}
+	addFirst(func(a, b bundle) bool { return a.resolution == b.resolution })
+	for i, b := range bundles {
+		id := b.offers[0].IndexerID
+		if len(b.offers) > 1 || slices.Contains(indexers, id) {
+			continue
+		}
+		indexers = append(indexers, id)
+		if !slices.Contains(chosen, i) {
+			chosen = append(chosen, i)
+		}
+	}
+	addFirst(bundle.alike)
+	addFirst(func(bundle, bundle) bool { return false })
 	slices.Sort(chosen)
 	return chosen
 }

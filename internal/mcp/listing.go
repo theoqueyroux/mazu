@@ -108,6 +108,9 @@ func (s *server) checkIndexers(ctx context.Context, from catalog) error {
 	if err := s.Prowlarr.SyncIndexers(ctx); err != nil {
 		return failed("prowlarr", "share its indexers", err)
 	}
+	if err := from.ExpectOriginal(ctx); err != nil {
+		return failed(from.service(), "set up its indexers", err)
+	}
 	return nil
 }
 

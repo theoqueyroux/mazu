@@ -134,3 +134,27 @@ func TestShortListOfTorrents(t *testing.T) {
 		t.Errorf("the short list has %v", few)
 	}
 }
+
+// An indexer whose torrents are all refused once vanished without a word.
+func TestEveryIndexerIsListed(t *testing.T) {
+	var offers []offer
+	for i := range maxLines + 2 {
+		offers = append(offers, newOffer(fmt.Sprint(i), false, 0))
+	}
+	dub, dead := newOffer("dub", false, 0), newOffer("dead", true, 0)
+	dub.IndexerID, dead.IndexerID, dead.Seeders = 2, 2, 0
+	dub.Rejections = []servarr.Untrusted{"Original Language (English) is wanted, but found French"}
+	p := proposal{
+		wanted: target{kind: film}, offers: offers, listed: append(slices.Clone(offers), dub, dead),
+	}
+	bundles, _ := p.bundles("")
+	few := shortList(bundles)
+	last := bundles[few[len(few)-1]]
+	if len(bundles) != len(offers)+1 || last.offers[0].GUID != "dub" ||
+		last.refused != "no original audio" {
+		t.Errorf("%d lines, and the short list ends with %+v", len(bundles), last)
+	}
+	if got := p.omissions(""); !slices.Equal(got, []omission{{"without seeders", 1}}) {
+		t.Errorf("left out: %v", got)
+	}
+}

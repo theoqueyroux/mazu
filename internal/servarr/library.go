@@ -25,8 +25,8 @@ type library struct {
 	isNew         string
 }
 
-// Configure sets up the login, imports, the media folder and qBittorrent. It is
-// safe to repeat. qBittorrent must be awake.
+// Configure sets up the login, imports, the media folder, qBittorrent and the
+// indexers that are there. It is safe to repeat. qBittorrent must be awake.
 func (l *library) Configure(ctx context.Context, login Login) error {
 	if err := l.setLogin(ctx, login); err != nil {
 		return fmt.Errorf("set the login: %w", err)
@@ -46,6 +46,9 @@ func (l *library) Configure(ctx context.Context, login Login) error {
 	}
 	if err := l.ensure(ctx, l.qbittorrent(login)); err != nil {
 		return fmt.Errorf("connect to qBittorrent: %w", err)
+	}
+	if err := l.ExpectOriginal(ctx); err != nil {
+		return fmt.Errorf("set up the languages of the indexers: %w", err)
 	}
 	return nil
 }

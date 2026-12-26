@@ -50,6 +50,10 @@ func (r Release) Refusal() string {
 			reason = "too large"
 		case strings.Contains(text, " is smaller than minimum allowed "):
 			reason = "too small"
+		case text == "Release is blocklisted":
+			reason = "on the blocklist"
+		case strings.HasPrefix(text, "Hardcode subs found: "):
+			reason = "burned-in subtitles"
 		// Radarr imports no copy of a whole disc.
 		case !strings.HasSuffix(text, " is not wanted in profile") ||
 			r.Quality.Name == "BR-DISK" || r.Quality.Name == "DVD-R":

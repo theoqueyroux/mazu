@@ -157,7 +157,9 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 - Add titles unmonitored, or Radarr and Sonarr download more without asking. Only `follow`, when the
   user asks for it, monitors a series, and only what airs from then on.
 - Refuse what the library has: an import deletes the video it replaces.
-- Offer a dub only to a user who names its audio. Otherwise the original language wins.
+- Offer a dub only to a user who names its audio. Otherwise the original language wins, and "show
+  all" has the dubs last. A release that says "MULTi" has the original too: mazu tells Radarr and
+  Sonarr so for each indexer, or they take it for a dub.
 - Start exactly the release that the user agreed to. If a new search differs, start nothing.
 - Say in mazu's own words why an import failed: messages of Radarr and Sonarr repeat release names.
 - Each conversation has a process of its own: share through `Lock` and `Claim`, not a mutex.
@@ -170,8 +172,9 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   group. Radarr and Sonarr choose what is best; add no ranking of mazu's own. Show as unknown
   what a release does not tell. One line stands for several torrents only if no single one
   has as many episodes.
-- That list is short, with the best of each quality. "show all" adds the rest, and last what Radarr
-  or Sonarr refuse but can import, with the reason.
+- That list is short, with the best of each indexer and quality. "show all" adds the rest, and last
+  what Radarr or Sonarr refuse but can import, with the reason. It says how many are left out and
+  why.
 - An anime is one to Sonarr too, by its genre, or it finds only releases with a season in the name.
 - A codec or source picked there is for that download. What the title keeps to since a request of
   an assistant comes first.

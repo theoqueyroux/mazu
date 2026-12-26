@@ -325,7 +325,8 @@ func (p proposal) confirm(
 			answer.Quality = bundles[0].name
 			return p.only(bundles[0]), answer, nil
 		case 1:
-			if picked, err = p.chooseBundle(ctx, bundles, choose); err == nil {
+			audio := audioName(answer.Audio)
+			if picked, err = p.chooseBundle(ctx, out, bundles, audio, choose); err == nil {
 				bundles = startWith(bundles, picked)
 			}
 		case 2:

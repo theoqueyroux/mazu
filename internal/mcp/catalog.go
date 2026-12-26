@@ -96,6 +96,7 @@ type catalog interface {
 	Tag(ctx context.Context, titleID int, prefix string) (string, error)
 	SetTag(ctx context.Context, titleID int, prefix, label string) error
 	Indexers(ctx context.Context) (int, error)
+	ExpectOriginal(ctx context.Context) error
 	Queue(ctx context.Context) ([]servarr.QueueItem, error)
 	FreshQueue(ctx context.Context) ([]servarr.QueueItem, error)
 	Imported(ctx context.Context) (map[string]int, error)
