@@ -129,7 +129,7 @@ func New(media, mediaID string) Config {
 
 // AddKeys generates a key for each service that has none, such as one a new version adds.
 func (c *Config) AddKeys() {
-	for service := range KeyVariables {
+	for service := range keyVariables {
 		if c.APIKeys[service] == "" {
 			c.APIKeys[service] = newKey()
 		}
@@ -143,8 +143,8 @@ func newKey() string {
 	return hex.EncodeToString(key)
 }
 
-// KeyVariables names the services that take a generated API key, and the variable it is in.
-var KeyVariables = map[string]string{
+// keyVariables names the services that take a generated API key, and the variable it is in.
+var keyVariables = map[string]string{
 	"bazarr":   "DYNACONF_AUTH__APIKEY",
 	"prowlarr": "PROWLARR__AUTH__APIKEY",
 	"radarr":   "RADARR__AUTH__APIKEY",
@@ -154,7 +154,7 @@ var KeyVariables = map[string]string{
 // EnvironmentFiles returns what Compose reads next to its file, keyed by relative path.
 func (c Config) EnvironmentFiles() map[string][]byte {
 	environment := map[string][]byte{".env": fmt.Appendf(nil, "MAZU_MEDIA='%s'\n", c.Media)}
-	for service, variable := range KeyVariables {
+	for service, variable := range keyVariables {
 		// Bazarr parses the value and needs the inner quotes to see text in a key of digits.
 		value := c.APIKeys[service]
 		if service == "bazarr" {

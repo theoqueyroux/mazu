@@ -41,11 +41,11 @@ func Lookup(ctx context.Context, current Image) (Release, error) {
 
 func lookup(ctx context.Context, current Image) (Release, error) {
 	repository := newRepository(current.Repository)
-	tags, err := repository.tags(ctx, current.Version.Major())
+	tags, err := repository.tags(ctx, current.Version.major())
 	if err != nil {
 		return Release{}, err
 	}
-	version, nextMajor := newest(tags, current.Version.Major())
+	version, nextMajor := newest(tags, current.Version.major())
 	if current.Version.Newer(version) {
 		return Release{Newest: current, NextMajor: nextMajor}, nil
 	}
@@ -71,10 +71,10 @@ func newest(tags []string, major int) (within, beyond Version) {
 		if !ok {
 			continue
 		}
-		if version.Major() == major && version.Newer(within) {
+		if version.major() == major && version.Newer(within) {
 			within = version
 		}
-		if version.Major() > major && version.Newer(beyond) {
+		if version.major() > major && version.Newer(beyond) {
 			beyond = version
 		}
 	}

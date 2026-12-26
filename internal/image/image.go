@@ -52,8 +52,8 @@ func (v Version) String() string {
 	return strings.Join(parts, ".")
 }
 
-// Major is the number that changes with an incompatible version.
-func (v Version) Major() int { return v[0] }
+// major is the number that changes with an incompatible version.
+func (v Version) major() int { return v[0] }
 
 // Newer reports whether v comes after other. Of 5.3 and 5.3.0, which are the same version,
 // the longer one wins, because registries move the shorter one to every new patch.
