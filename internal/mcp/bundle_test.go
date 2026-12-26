@@ -65,7 +65,7 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 			for line := 0; line == 0 || line < len(got); line++ {
 				answers := []int{1, line, 0} // Change torrent, a line of the list, and yes.
 				agreed, answer, err := p.confirm(t.Context(), io.Discard,
-					func(_ context.Context, question string, options []string) (int, error) {
+					func(_ context.Context, question string, options []string, _ ...string) (int, error) {
 						next := answers[0]
 						answers = answers[1:]
 						if question != "torrent:" {

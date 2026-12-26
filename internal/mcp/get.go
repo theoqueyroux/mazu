@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/signal"
@@ -24,7 +25,15 @@ type Order struct {
 }
 
 // Chooser lets the user pick one of the options and returns its index. The first is the usual one.
-type Chooser func(ctx context.Context, question string, options []string) (int, error)
+// Where typing filters the list, it searches all instead, if given. Their indexes follow those of
+// the options.
+type Chooser func(
+	ctx context.Context, question string, options []string, all ...string,
+) (int, error)
+
+// ErrBack is what a Chooser returns if the user wants the question before this one. If there is
+// none, they leave.
+const ErrBack = problem("nothing was started")
 
 // Get downloads what the user orders in the terminal, in the same way as the tool download.
 func Get(
@@ -112,10 +121,10 @@ func (s *server) settleOrLeave(
 	settled := make(chan outcome, 1)
 	go func() {
 		agreed, answer, err := s.settleOrder(leaving, order, out, func(
-			ctx context.Context, question string, options []string,
+			ctx context.Context, question string, options []string, all ...string,
 		) (int, error) {
-			index, err := choose(ctx, question, options)
-			if err != nil {
+			index, err := choose(ctx, question, options, all...)
+			if err != nil && !errors.Is(err, ErrBack) {
 				leave()
 			}
 			return index, err
@@ -197,24 +206,40 @@ func (s *server) identify(
 		return target{}, problem("nothing was found; check the spelling or try the original title")
 	}
 	matches, clear := rank(found.Matches, order.Text)
-	index := 0
-	if !clear || len(found.Problems) > 0 {
-		if index, err = choose(ctx, "which one do you mean?", labels(matches)); err != nil {
+	asks := !clear || len(found.Problems) > 0
+	for {
+		index := 0
+		if asks {
+			if index, err = choose(ctx, "which one do you mean?", labels(matches)); err != nil {
+				return target{}, err
+			}
+		}
+		m := matches[index]
+		chosen, err := order.of(ctx, m, choose)
+		if err == nil {
+			fmt.Fprintf(out, "asking the indexers for %s, which can take a minute\n", m.label())
+			return chosen, nil
+		}
+		if !errors.Is(err, ErrBack) || !asks {
 			return target{}, err
 		}
 	}
-	m := matches[index]
+}
+
+// of is what the user wants of a title, once they said the season.
+func (order Order) of(ctx context.Context, m match, choose Chooser) (target, error) {
 	chosen := target{kind: m.Kind, id: m.ID}
-	if m.Kind == series {
-		chosen.episodes = joinEpisodes(order.Episodes)
-		if order.Season != nil {
-			chosen.season = *order.Season
-		} else if chosen.season, err = m.askSeason(ctx, choose); err != nil {
-			return target{}, err
-		}
+	if m.Kind != series {
+		return chosen, nil
 	}
-	fmt.Fprintf(out, "asking the indexers for %s, which can take a minute\n", m.label())
-	return chosen, nil
+	chosen.episodes = joinEpisodes(order.Episodes)
+	if order.Season != nil {
+		chosen.season = *order.Season
+		return chosen, nil
+	}
+	var err error
+	chosen.season, err = m.askSeason(ctx, choose)
+	return chosen, err
 }
 
 func (m match) label() string {
@@ -339,11 +364,14 @@ func (p proposal) confirm(
 				bundles = startWith(others, closest(others, bundles[0]))
 			}
 		case 3:
-			answer.Subtitles, err = chooseSubtitles(ctx, choose)
+			var subtitles string
+			if subtitles, err = chooseSubtitles(ctx, choose); err == nil {
+				answer.Subtitles = subtitles
+			}
 		default:
-			err = problem("nothing was started")
+			return p, choice{}, problem("nothing was started")
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrBack) {
 			return p, choice{}, err
 		}
 	}
@@ -351,19 +379,23 @@ func (p proposal) confirm(
 
 // chooseSubtitles takes one language after the other, until the user wants no more.
 func chooseSubtitles(ctx context.Context, choose Chooser) (string, error) {
-	picked, err := choose(ctx, "subtitles, looked for once the video is in the library:",
-		append([]string{shown(usualSubtitles)}, languageNames(bazarr.Languages)...))
-	if err != nil || picked == 0 {
-		return usualSubtitles, err
-	}
-	chosen := bazarr.Set(bazarr.Languages[picked-1 : picked])
+	var chosen bazarr.Set
 	for {
-		others := bazarr.Set(bazarr.Languages).Without(chosen)
-		picked, err := choose(ctx, "subtitles: "+chosen.String()+"; another language too?",
-			append([]string{"no"}, languageNames(others)...))
-		if err != nil || picked == 0 {
-			return chosen.String(), err
+		question := "subtitles, looked for once the video is in the library:"
+		enough, answer := shown(usualSubtitles), usualSubtitles
+		if len(chosen) > 0 {
+			question = "subtitles: " + chosen.String() + "; another language too?"
+			enough, answer = "no", chosen.String()
 		}
-		chosen = chosen.With(others[picked-1 : picked])
+		others := bazarr.Set(bazarr.Languages).Without(chosen)
+		picked, err := choose(ctx, question, append([]string{enough}, languageNames(others)...))
+		switch {
+		case errors.Is(err, ErrBack) && len(chosen) > 0:
+			chosen = nil
+		case err != nil || picked == 0:
+			return answer, err
+		default:
+			chosen = chosen.With(others[picked-1 : picked])
+		}
 	}
 }

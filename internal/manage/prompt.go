@@ -78,8 +78,10 @@ func (p prompt) wait(ctx context.Context, read func() (string, error)) (string, 
 }
 
 // choose lists the options and returns the index of the one that the user takes, by its number or
-// its text. Enter takes the first.
-func (p prompt) choose(ctx context.Context, question string, options []string) (int, error) {
+// its text. Enter takes the first. Only pick can search for the others.
+func (p prompt) choose(
+	ctx context.Context, question string, options []string, _ ...string,
+) (int, error) {
 	fmt.Fprintf(p.out, "\n%s\n", question)
 	for i, option := range options {
 		fmt.Fprintf(p.out, "  %2d  %s\n", i+1, option)

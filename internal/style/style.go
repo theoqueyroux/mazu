@@ -20,7 +20,8 @@ const (
 var dims = os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" &&
 	term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
 
-func dim(text string) string {
+// Dim is for headings, labels and the keys of a list.
+func Dim(text string) string {
 	if !dims || strings.TrimSpace(text) == "" {
 		return text
 	}
@@ -28,7 +29,7 @@ func dim(text string) string {
 }
 
 // Label is what stands before a fact, as wide as every other one.
-func Label(text string) string { return dim(fmt.Sprintf("%-12s", text)) }
+func Label(text string) string { return Dim(fmt.Sprintf("%-12s", text)) }
 
 // Fact is a line with a label.
 func Fact(label, value string) string { return Label(label) + value + "\n" }
@@ -43,7 +44,7 @@ func Table(heading []string, rows [][]string) string {
 	}
 	lines.Flush() // A Builder takes everything.
 	first, others, _ := strings.Cut(text.String(), "\n")
-	return dim(first) + "\n" + others
+	return Dim(first) + "\n" + others
 }
 
 // Width is how many columns line takes.

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -218,7 +219,7 @@ func closest(bundles []bundle, wanted bundle) int {
 	return 0
 }
 
-// chooseBundle shows a few and, if the user wants, all.
+// chooseBundle shows a few and, if the user wants, all. Typing filters all of them at once.
 func (p proposal) chooseBundle(
 	ctx context.Context, out io.Writer, bundles []bundle, audio string, choose Chooser,
 ) (int, error) {
@@ -239,12 +240,21 @@ func (p proposal) chooseBundle(
 	for i, index := range few {
 		shown[i] = bundles[index]
 	}
-	picked, err := choose(ctx, question,
-		append(p.lines(shown), fmt.Sprintf("show all %d", len(bundles))))
-	if err != nil || picked < len(few) {
-		return few[min(picked, len(few)-1)], err
+	options := append(p.lines(shown), fmt.Sprintf("show all %d", len(bundles)))
+	for {
+		picked, err := choose(ctx, question, options, p.lines(bundles)...)
+		switch {
+		case err != nil:
+			return 0, err
+		case picked < len(few):
+			return few[picked], nil
+		case picked >= len(options):
+			return picked - len(options), nil
+		}
+		if picked, err = chooseFromAll(); !errors.Is(err, ErrBack) {
+			return picked, err
+		}
 	}
-	return chooseFromAll()
 }
 
 // shortList returns where the current one is, the best of each resolution, the best of each indexer

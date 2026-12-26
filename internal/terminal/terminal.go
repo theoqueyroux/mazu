@@ -36,6 +36,15 @@ var state struct {
 // IsTerminal reports whether somebody can answer.
 func IsTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
+// Waiting reports whether something typed is there to be read, or comes within the time.
+func Waiting(within time.Duration) bool {
+	input, limit := int(os.Stdin.Fd()), unix.NsecToTimeval(within.Nanoseconds())
+	var set unix.FdSet
+	set.Set(input)
+	ready, err := unix.Select(input+1, &set, nil, nil, &limit) // Poll knows no terminals on macOS.
+	return err == nil && ready > 0
+}
+
 // Hush hides and drops what is typed until restore, except for Listen. It does nothing unless both
 // standard input and out are a terminal.
 func Hush(out io.Writer) (restore func()) {
@@ -84,6 +93,7 @@ func Listen(mode Mode) (done func() error, err error) {
 }
 
 // OnPause has pause called before Ctrl-Z stops mazu, and resume once it has the terminal again.
+// Both can be nil.
 func OnPause(pause, resume func()) {
 	state.Lock()
 	defer state.Unlock()

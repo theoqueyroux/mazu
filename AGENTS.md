@@ -175,7 +175,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   has as many episodes.
 - That list is short, with the best of each indexer and quality. "show all" adds the rest, and last
   what Radarr or Sonarr refuse but can import, with the reason. It says how many are left out and
-  why.
+  why. Typing filters all of them from the start.
 - An anime is one to Sonarr too, by its genre, or it finds only releases with a season in the name.
 - A codec or source picked there is for that download. What the title keeps to since a request of
   an assistant comes first.
@@ -214,6 +214,8 @@ What commands print, and what the guides tell an agent to say:
 - Show a command rather than explain it.
 - What is typed while mazu works neither shows nor answers a later question. Ask through `prompt`,
   which sees to that, and never read standard input directly.
+- `prompt.pick` is a list to move in and filter; without a terminal it is the plain `choose`. It
+  shows a long line whole or at least when marked, as the reason of a refusal is at its end.
 - Ask only what has no safe default. Fill in the rest, and let the user type what to change.
 - No emoji, banners, slogans or exclamation marks.
 - Do not alarm. Warn only when the user could lose videos or access, or has something to do.

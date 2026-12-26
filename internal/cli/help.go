@@ -47,6 +47,9 @@ examples    mazu install --media /mnt/hdd/mazu
 Download a film or series. It shows what it found and asks before it starts.
 "change torrent" lists what the indexers have, with the indexer and who made each release.
 
+Typing filters a list, such as "c411 x265", also by what only "show all" shows. The number of a
+line marks that line. Enter chooses it and Esc goes back.
+
   --quality <quality>      720p, 1080p or 4K
   --audio <language>       such as English, or Any
   --subtitles <languages>  one or several, such as "English, French", or "As set in Bazarr"

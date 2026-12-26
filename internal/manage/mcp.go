@@ -28,7 +28,7 @@ func (m *Manager) Get(ctx context.Context, order mcp.Order) error {
 	if err != nil {
 		return err
 	}
-	err = mcp.Get(ctx, services, order, m.out, newPrompt(m.out).choose)
+	err = mcp.Get(ctx, services, order, m.out, newPrompt(m.out).pick)
 	if errors.Is(err, mcp.ErrNoIndexer) {
 		return errors.New("no indexer yet, so there is nowhere to look\n\n" +
 			strings.TrimSuffix(listSteps(indexerSteps(underHome(m.command()))), "\n"))
