@@ -356,17 +356,24 @@ func (p proposal) summary(b bundle) string {
 
 // lines describes the bundles in aligned columns.
 func (p proposal) lines(bundles []bundle) []string {
-	var text strings.Builder
-	table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
+	var rows strings.Builder
 	for _, b := range bundles {
 		_, seeders := total(b.offers)
 		refused := ""
 		if b.refused != "" {
 			refused = "refused: " + b.refused
 		}
-		fmt.Fprintf(table, "%s\tseeders: %d\t%s\t%s\t%s\n",
+		fmt.Fprintf(&rows, "%s\tseeders: %d\t%s\t%s\t%s\n",
 			strings.Join(p.facts(b), "\t"), seeders, b.indexers(), b.group(), refused)
 	}
+	return aligned(rows.String())
+}
+
+// aligned turns rows with tabs between the cells into lines to choose from.
+func aligned(rows string) []string {
+	var text strings.Builder
+	table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
+	io.WriteString(table, rows) // A Builder takes everything.
 	table.Flush()
 	lines := strings.Split(strings.TrimSuffix(text.String(), "\n"), "\n")
 	for i, line := range lines {

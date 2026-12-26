@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"text/tabwriter"
 	"time"
 
 	"github.com/theoqueyroux/mazu/internal/bazarr"
@@ -237,8 +236,7 @@ func chooseFound(
 
 // foundLines describes the subtitles in aligned columns.
 func foundLines(found []bazarr.Found) []string {
-	var text strings.Builder
-	table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
+	var rows strings.Builder
 	for _, f := range found {
 		name := []rune(strings.TrimSpace(string(servarr.CleanText(append(f.Releases, "")[0]))))
 		if len(name) > maxReleaseName {
@@ -248,15 +246,10 @@ func foundLines(found []bazarr.Found) []string {
 		if f.HI == "True" {
 			impaired = "hearing impaired"
 		}
-		fmt.Fprintf(table, "%s\tfit: %d%%\t%s\t%s\n", cmp.Or(string(name), "unknown release"), f.Score,
+		fmt.Fprintf(&rows, "%s\tfit: %d%%\t%s\t%s\n", cmp.Or(string(name), "unknown release"), f.Score,
 			servarr.CleanText(f.Provider), impaired)
 	}
-	table.Flush()
-	lines := strings.Split(strings.TrimSuffix(text.String(), "\n"), "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " ")
-	}
-	return lines
+	return aligned(rows.String())
 }
 
 // kept is a subtitle file with a second name, so that it survives when Bazarr writes the new one
