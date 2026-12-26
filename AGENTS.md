@@ -70,6 +70,7 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
 | `internal/media` | disk checks, the marker file, what the folder has, erasing |
 | `internal/config`, `files` | saved choices and secrets; atomic writes |
 | `internal/style` | labels, tables and dim text in the terminal |
+| `internal/terminal` | what is typed: hidden while mazu works, heard at a question |
 | `internal/solver` | the relay that wakes FlareSolverr |
 | `internal/tailscale` | serve rules |
 | `internal/image`, `releases` | image registries; the versions of mazu itself |
@@ -211,6 +212,8 @@ What commands print, and what the guides tell an agent to say:
 - A command that changes something says so when it is done.
 - Text for assistants is worded for them. What the terminal shares with MCP has to fit people too.
 - Show a command rather than explain it.
+- What is typed while mazu works neither shows nor answers a later question. Ask through `prompt`,
+  which sees to that, and never read standard input directly.
 - Ask only what has no safe default. Fill in the rest, and let the user type what to change.
 - No emoji, banners, slogans or exclamation marks.
 - Do not alarm. Warn only when the user could lose videos or access, or has something to do.

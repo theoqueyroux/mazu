@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/term"
+
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 // maxRows limits the list of folders that Tab shows.
@@ -22,21 +24,22 @@ const clearBelow = "\x1b[J" // From the cursor to the end of the screen.
 func (p prompt) askFolder(ctx context.Context, question string) (path string, err error) {
 	// Unlike the raw mode of the package term, this leaves Ctrl-C to the terminal, so it interrupts
 	// mazu here as everywhere else.
-	if err := setTerminal("-icanon", "min", "1", "-echo"); err != nil {
+	done, err := terminal.Listen(terminal.Keys)
+	if err != nil {
 		return "", err
 	}
-	defer func() { err = errors.Join(err, setTerminal("icanon", "echo")) }()
+	defer func() { err = errors.Join(err, done()) }()
 
 	width, height, err := term.GetSize(int(os.Stdin.Fd()))
 	if err != nil || width <= 0 || height <= 0 {
 		width, height = 80, 24
 	}
 	keys := &folderKeys{prompt: p}
-	terminal := term.NewTerminal(keys, question)
-	if err := terminal.SetSize(width, height); err != nil {
+	editor := term.NewTerminal(keys, question)
+	if err := editor.SetSize(width, height); err != nil {
 		return "", err
 	}
-	terminal.AutoCompleteCallback = func(line string, position int, key rune) (string, int, bool) {
+	editor.AutoCompleteCallback = func(line string, position int, key rune) (string, int, bool) {
 		if key != '\t' || position != len(line) {
 			return "", 0, false
 		}
@@ -46,7 +49,7 @@ func (p prompt) askFolder(ctx context.Context, question string) (path string, er
 		}
 		return completed, len(completed), true
 	}
-	path, err = p.wait(ctx, terminal.ReadLine)
+	path, err = p.wait(ctx, editor.ReadLine)
 	if err != nil {
 		fmt.Fprintln(p.out, clearBelow)
 	}

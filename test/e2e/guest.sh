@@ -115,10 +115,22 @@ shorten_idle_time() {
   done
 }
 
-# Answers the questions of --login on a terminal, which `script` provides.
+# Answers the questions of --login on a terminal, which `script` provides. mazu drops what is typed
+# before a question shows.
 install_with_login() {
-  printf '%s\n' "$1" "$2" "$2" \
-    | script --quiet --return --command "$HOME/.local/bin/$PRODUCT install --login" /dev/null
+  local shown
+  shown=$(mktemp)
+  {
+    answer "$shown" 'name for your login' "$1"
+    answer "$shown" 'at least 6 characters' "$2"
+    answer "$shown" 'the same again' "$2"
+  } | script --quiet --return --command "$HOME/.local/bin/$PRODUCT install --login" /dev/null \
+    | tee "$shown"
+}
+
+answer() {
+  wait_until 60 "asked for the $2" grep -q "$2" "$1" >&2
+  printf '%s\n' "$3"
 }
 
 interrupt_login() {

@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 var errNoInput = errors.New("the input ended early")
@@ -32,12 +33,24 @@ func newPrompt(out io.Writer) prompt {
 
 // ask returns one line, or an error as soon as the user interrupts it.
 func (p prompt) ask(ctx context.Context, question string) (string, error) {
+	return p.askLine(ctx, terminal.Shell, question)
+}
+
+// askLine takes only what is typed once the question shows, as earlier keys were no answer to it.
+func (p prompt) askLine(
+	ctx context.Context, mode terminal.Mode, question string,
+) (line string, err error) {
+	done, err := terminal.Listen(mode)
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, done()) }()
 	if _, err := fmt.Fprint(p.out, question); err != nil {
 		return "", err // Nobody can answer what they did not see.
 	}
-	line, err := p.wait(ctx, func() (string, error) { return p.in.ReadString('\n') })
-	if errors.Is(err, errNoInput) {
-		fmt.Fprintln(p.out) // Ctrl-D leaves the cursor behind the question.
+	line, err = p.wait(ctx, func() (string, error) { return p.in.ReadString('\n') })
+	if errors.Is(err, errNoInput) || err != nil && terminal.Hushed() {
+		fmt.Fprintln(p.out) // Ctrl-D and Ctrl-C leave the cursor behind the question.
 	}
 	return strings.TrimRight(line, "\r\n"), err
 }
@@ -94,15 +107,11 @@ func (p prompt) choose(ctx context.Context, question string, options []string) (
 }
 
 // askSecret hides what the user types.
-func (p prompt) askSecret(ctx context.Context, question string) (secret string, err error) {
-	if !isTerminal() {
+func (p prompt) askSecret(ctx context.Context, question string) (string, error) {
+	if !terminal.IsTerminal() {
 		return p.ask(ctx, "")
 	}
-	if err := setTerminal("-echo"); err != nil {
-		return "", err
-	}
-	defer func() { err = errors.Join(err, setTerminal("echo")) }()
-	secret, err = p.ask(ctx, question+": ")
+	secret, err := p.askLine(ctx, terminal.Hidden, question+": ")
 	if err == nil {
 		fmt.Fprintln(p.out)
 	}
@@ -112,7 +121,7 @@ func (p prompt) askSecret(ctx context.Context, question string) (secret string, 
 // askSecretTwice also makes sure that they typed what they meant.
 func (p prompt) askSecretTwice(ctx context.Context, question string) (string, error) {
 	secret, err := p.askSecret(ctx, question)
-	if err != nil || secret == "" || !isTerminal() {
+	if err != nil || secret == "" || !terminal.IsTerminal() {
 		return secret, err
 	}
 	repeated, err := p.askSecret(ctx, "            the same again")
@@ -120,21 +129,6 @@ func (p prompt) askSecretTwice(ctx context.Context, question string) (string, er
 		err = mistake("the two answers differ")
 	}
 	return secret, err
-}
-
-func isTerminal() bool {
-	command := exec.Command("tty", "-s")
-	command.Stdin = os.Stdin
-	return command.Run() == nil
-}
-
-func setTerminal(modes ...string) error {
-	command := exec.Command("stty", modes...)
-	command.Stdin = os.Stdin
-	if err := command.Run(); err != nil {
-		return fmt.Errorf("stty %s: %w", strings.Join(modes, " "), err)
-	}
-	return nil
 }
 
 func (m *Manager) agree(ctx context.Context, question string) (bool, error) {

@@ -5,10 +5,12 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 
 	"golang.org/x/term"
 
 	"github.com/theoqueyroux/mazu/internal/style"
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 const (
@@ -18,15 +20,51 @@ const (
 	clearScreen = "\x1b[H" + clearBelow
 )
 
-// screen shows one text at a time in the whole window, or nothing if out is no terminal.
+// screen shows one text at a time in the whole window, or nothing if out is no terminal. Ctrl-Z
+// brings the first screen back until mazu goes on.
 type screen struct {
-	out    io.Writer
+	out io.Writer
+
+	sync.Mutex
+	text   string
 	opened bool
+	paused bool
+}
+
+func newScreen(out io.Writer) *screen {
+	s := &screen{out: out}
+	terminal.OnPause(func() { s.pause(true) }, func() { s.pause(false) })
+	return s
 }
 
 func (s *screen) show(text string) {
+	s.Lock()
+	defer s.Unlock()
+	s.text = text
+	s.draw()
+}
+
+func (s *screen) pause(paused bool) {
+	s.Lock()
+	defer s.Unlock()
+	s.paused = paused
+	if paused {
+		s.leave()
+	} else {
+		s.draw()
+	}
+}
+
+func (s *screen) close() {
+	s.Lock()
+	defer s.Unlock()
+	s.text = ""
+	s.leave()
+}
+
+func (s *screen) draw() {
 	file, ok := s.out.(*os.File)
-	if !ok {
+	if !ok || s.paused || s.text == "" {
 		return
 	}
 	width, height, err := term.GetSize(int(file.Fd()))
@@ -37,11 +75,12 @@ func (s *screen) show(text string) {
 		s.opened = true
 		fmt.Fprint(s.out, openScreen)
 	}
-	fmt.Fprint(s.out, clearScreen+lastRows(text, width, height))
+	fmt.Fprint(s.out, clearScreen+lastRows(s.text, width, height))
 }
 
-func (s *screen) close() {
+func (s *screen) leave() {
 	if s.opened {
+		s.opened = false
 		fmt.Fprint(s.out, closeScreen)
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/servarr"
 	"github.com/theoqueyroux/mazu/internal/solver"
 	"github.com/theoqueyroux/mazu/internal/style"
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 type command func(m *manage.Manager, ctx context.Context) error
@@ -52,6 +53,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if run, ok := unitCommands[args[0]]; ok && len(args) == 2 {
 		return run(manager, ctx, args[1])
+	}
+	if args[0] != "mcp" { // There, an assistant writes to standard input.
+		defer terminal.Hush(stdout)()
 	}
 	if args[0] == "install" {
 		return install(ctx, manager, args[1:])

@@ -10,6 +10,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/qbittorrent"
 	"github.com/theoqueyroux/mazu/internal/servarr"
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 // MCP serves an AI assistant on standard input and output until it disconnects.
@@ -51,7 +52,7 @@ func (m *Manager) Watch(ctx context.Context, text string) error {
 	if err != nil {
 		return err
 	}
-	screen := screen{out: m.out}
+	screen := newScreen(m.out)
 	last, err := mcp.Watch(ctx, services, read, text, screen.show)
 	screen.close()
 	if err != nil {
@@ -88,7 +89,7 @@ func (m *Manager) Cancel(ctx context.Context, text string) error {
 
 // Delete deletes a title of the library with its videos and downloads, once the user confirms it.
 func (m *Manager) Delete(ctx context.Context, text string) error {
-	if !isTerminal() {
+	if !terminal.IsTerminal() {
 		return errors.New("mazu delete asks before it deletes, so run it in a terminal")
 	}
 	configuration, err := m.store.Load()

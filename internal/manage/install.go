@@ -16,6 +16,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/style"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
 	"github.com/theoqueyroux/mazu/internal/tailscale"
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 // InstallOptions are the choices the user makes on the command line.
@@ -35,7 +36,7 @@ type InstallOptions struct {
 // Install checks the host, writes every file, downloads the images, wires the services
 // together and starts listening. Running it again repairs an installation.
 func (m *Manager) Install(ctx context.Context, options InstallOptions) error {
-	if options.Login && !isTerminal() {
+	if options.Login && !terminal.IsTerminal() {
 		return errors.New("--login asks for a password, so run it in a terminal")
 	}
 	if err := host.Check(ctx); err != nil {
@@ -56,7 +57,7 @@ func (m *Manager) setUp(ctx context.Context, options InstallOptions) error {
 		return err
 	}
 	options.byHand = options.update == nil && options.Media == "" && !options.Login &&
-		!saved.Asked && isTerminal()
+		!saved.Asked && terminal.IsTerminal()
 	plan, err := m.planAccess(ctx, options)
 	if err != nil {
 		return err
@@ -404,7 +405,7 @@ func (m *Manager) checkDisk(
 func (m *Manager) acceptCopy(
 	ctx context.Context, place *media.Place, path string, mayAsk bool,
 ) error {
-	if !mayAsk || !isTerminal() {
+	if !mayAsk || !terminal.IsTerminal() {
 		return fmt.Errorf("%s may be a copy: it is not where mazu was installed; mount the first "+
 			"disk there,\nor run `mazu install` without --media in a terminal to use this one", path)
 	}
@@ -482,7 +483,7 @@ func (m *Manager) createMedia(ctx context.Context, path string, typed bool) erro
 func (m *Manager) confirmPlace(
 	ctx context.Context, place *media.Place, path, situation string,
 ) error {
-	if !isTerminal() {
+	if !terminal.IsTerminal() {
 		return fmt.Errorf("%s has none of mazu's files, so it may be the wrong disk; "+
 			"run `mazu install` in a terminal to decide", path)
 	}
@@ -541,7 +542,7 @@ var errNoMediaPath = errors.New(
 	"choose where videos are stored: mazu install --media <path>")
 
 func (m *Manager) askMediaPath(ctx context.Context) (string, error) {
-	if !isTerminal() {
+	if !terminal.IsTerminal() {
 		return "", errNoMediaPath
 	}
 	return newPrompt(m.out).askFolder(

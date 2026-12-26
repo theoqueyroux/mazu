@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/theoqueyroux/mazu/internal/cli"
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 func main() {
@@ -18,7 +19,7 @@ func main() {
 	interrupted := ctx.Err() != nil
 	stop()
 	if err != nil {
-		if interrupted {
+		if interrupted && !terminal.Hushed() {
 			fmt.Fprintln(os.Stderr) // The terminal shows ^C on the last line.
 		}
 		fmt.Fprintln(os.Stderr, "mazu:", err)
