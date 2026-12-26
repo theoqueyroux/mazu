@@ -142,7 +142,7 @@ func (r *Radarr) AddProfiles(ctx context.Context, overwrite bool) error {
 			return err
 		}
 	}
-	return r.saveProfiles(ctx, overwrite)
+	return r.library.AddProfiles(ctx, overwrite)
 }
 
 // limitSizes is for Radarr, which keeps the sizes for all profiles in one place.
@@ -157,11 +157,6 @@ func (r *Radarr) limitSizes(ctx context.Context) error {
 		}
 	}
 	return r.api.Do(ctx, http.MethodPut, "/qualitydefinition/update", definitions, nil)
-}
-
-// AddProfiles is the same for Sonarr, whose profiles hold the sizes.
-func (s *Sonarr) AddProfiles(ctx context.Context, overwrite bool) error {
-	return s.saveProfiles(ctx, overwrite)
 }
 
 // NewTitleProfile returns the profile for a title that the user has not chosen a quality for.
@@ -300,8 +295,9 @@ func (l *library) findProfile(ctx context.Context, name string) (qualityProfile,
 	return nil, err
 }
 
-// saveProfiles creates those that are missing, and changes the others only with overwrite.
-func (l *library) saveProfiles(ctx context.Context, overwrite bool) error {
+// AddProfiles creates those that are missing, and changes the others only with overwrite.
+// Sonarr keeps the sizes in the profiles themselves.
+func (l *library) AddProfiles(ctx context.Context, overwrite bool) error {
 	save := func(name string, resolution int) error {
 		current, err := l.findProfile(ctx, name)
 		if err != nil || current != nil && !overwrite {
