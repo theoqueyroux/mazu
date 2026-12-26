@@ -217,8 +217,7 @@ func run(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, errors.New("missing Tailscale; get it with\n  " + HowToInstall() +
 			"\nthen " + howToJoin)
 	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return nil, fmt.Errorf("tailscale %s: %w: %s",
 			strings.Join(args, " "), err, strings.TrimSpace(string(exit.Stderr)))
 	}

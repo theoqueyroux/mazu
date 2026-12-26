@@ -57,8 +57,7 @@ func (c *Client) checkOtherUsers(ctx context.Context, username string) error {
 
 func (c *Client) accepts(ctx context.Context, username, password string) (bool, error) {
 	token, err := authenticate(ctx, c.api.BaseURL, username, password)
-	var status *api.StatusError
-	if errors.As(err, &status) && status.Code == http.StatusUnauthorized {
+	if e, ok := errors.AsType[*api.StatusError](err); ok && e.Code == http.StatusUnauthorized {
 		return false, nil
 	}
 	if err != nil {

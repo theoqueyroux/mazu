@@ -158,8 +158,7 @@ func (l *library) grab(
 		"guid": release.GUID, "indexerId": release.IndexerID, l.titleID: titleID,
 	}
 	err := l.api.Do(ctx, http.MethodPost, "/release", body, nil)
-	var status *api.StatusError
-	if errors.As(err, &status) && status.Code == http.StatusNotFound {
+	if e, ok := errors.AsType[*api.StatusError](err); ok && e.Code == http.StatusNotFound {
 		offered, searchError := search()
 		if searchError != nil {
 			return searchError
