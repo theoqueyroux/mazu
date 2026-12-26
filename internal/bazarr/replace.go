@@ -103,6 +103,27 @@ func (b *Bazarr) Find(
 	return found, nil
 }
 
+// Pause is a site that Bazarr does not ask for a while, because of an error there. Until is such as
+// "in 10 minutes".
+type Pause struct{ Site, Until string }
+
+// Pauses returns the sites that Find leaves out now.
+func (b *Bazarr) Pauses(ctx context.Context) ([]Pause, error) {
+	var sites struct {
+		Data []struct{ Name, Retry string }
+	}
+	if err := b.api.Get(ctx, "/providers", &sites); err != nil {
+		return nil, err
+	}
+	var pauses []Pause
+	for _, site := range sites.Data {
+		if site.Retry != "-" {
+			pauses = append(pauses, Pause{site.Name, site.Retry})
+		}
+	}
+	return pauses, nil
+}
+
 // Origin tells which subtitle of a site a file is. It is empty if Bazarr did not download it.
 type Origin struct{ Provider, ID string }
 

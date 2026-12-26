@@ -92,7 +92,7 @@ func ReplaceSubtitles(
 		})
 	})
 	if len(found) == 0 {
-		return problem("no other " + r.language.Name + " subtitles were found, so nothing was changed")
+		return r.noOther(ctx)
 	}
 	picked, err := chooseFound(ctx, fmt.Sprintf("%s subtitles for %s:", r.language.Name, name), found,
 		choose)
@@ -118,6 +118,21 @@ func ReplaceSubtitles(
 	}
 	_, err = io.WriteString(out, text)
 	return err
+}
+
+// noOther says that nothing was found, and which sites Bazarr leaves out for now. A download that
+// just failed is a usual reason, and what the site has comes back after the pause.
+func (r *replacer) noOther(ctx context.Context) error {
+	text := "no other " + r.language.Name + " subtitles were found, so nothing was changed"
+	pauses, err := r.Bazarr.Pauses(ctx)
+	if err != nil || len(pauses) == 0 {
+		return problem(text) // It is true without the reason too.
+	}
+	text += "\n\n"
+	for _, pause := range pauses {
+		text += style.Fact("paused", pause.Site+", after an error; bazarr asks it again "+pause.Until)
+	}
+	return problem(strings.TrimSuffix(text, "\n"))
 }
 
 // pickVideo finds the film or episode that the user means and returns its name.
