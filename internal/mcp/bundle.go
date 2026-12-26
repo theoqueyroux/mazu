@@ -202,7 +202,7 @@ func (b bundle) alike(other bundle) bool {
 
 // startWith moves one to the front, where Enter keeps it. The others stay in their order.
 func startWith(bundles []bundle, index int) []bundle {
-	return slices.Insert(slices.Delete(slices.Clone(bundles), index, index+1), 0, bundles[index])
+	return slices.Concat(bundles[index:index+1], bundles[:index], bundles[index+1:])
 }
 
 // closest finds wanted, or what is most like it, or else the first.
