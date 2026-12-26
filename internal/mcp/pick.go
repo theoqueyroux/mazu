@@ -78,14 +78,12 @@ func (s *server) candidates(
 		p.seasons, p.episodes = []int{0}, ""
 	case len(in.Seasons) > 0:
 		p.seasons = []int{slices.Min(in.Seasons)}
+		p.more = in.others(p.seasons[0])
 	default:
 		p.seasons = openSeasons(p.titles)
-	}
-	if len(p.seasons) == 0 {
-		return pick{}, problem("this series needs a season; ask the user which one they want")
-	}
-	if len(p.seasons) == 1 && in.Kind == series {
-		p.more = in.others(p.seasons[0])
+		if len(p.seasons) == 0 {
+			return pick{}, problem("this series needs a season; ask the user which one they want")
+		}
 	}
 	return p, nil
 }
@@ -161,19 +159,8 @@ func (p pick) labels() []string {
 	return labels
 }
 
-// target is what the user picked. Season is nil if there was none to choose.
-func (p pick) target(label string, season *int) (target, error) {
-	at := slices.Index(p.labels(), label)
-	number := p.seasons[0]
-	if season != nil {
-		number = *season
-	}
-	if at < 0 || !slices.Contains(p.seasons, number) || season == nil && len(p.seasons) > 1 {
-		return target{}, problem("the answer is none of the choices, so nothing was started; " +
-			"copy the text of a choice exactly")
-	}
-	title := p.titles[at]
-	return target{kind: title.Kind, id: title.ID, season: number, episodes: p.episodes}, nil
+func (p pick) target(title match, season int) target {
+	return target{kind: title.Kind, id: title.ID, season: season, episodes: p.episodes}
 }
 
 // questions lets a choice of title or season be the yes. They cannot tell yet what the indexers
@@ -279,10 +266,16 @@ func (s *server) picked(ctx context.Context, in downloadInput, p pick) (download
 		s.picks.Delete(in.Confirm.Proposal)
 		return downloadOutput{State: declined, Next: noDownload}, nil
 	}
-	wanted, err := p.target(string(in.Confirm.Title), in.Confirm.Season)
-	if err != nil {
-		return downloadOutput{}, err
+	at := slices.Index(p.labels(), string(in.Confirm.Title))
+	season, number := in.Confirm.Season, p.seasons[0]
+	if season != nil {
+		number = *season
 	}
+	if at < 0 || !slices.Contains(p.seasons, number) || season == nil && len(p.seasons) > 1 {
+		return downloadOutput{}, problem("the answer is none of the choices, so nothing was started; " +
+			"copy the text of a choice exactly")
+	}
+	wanted := p.target(p.titles[at], number)
 	// What the question named counts as said: the user agreed to it.
 	said, err := downloadInput{
 		Quality:   cmp.Or(in.Confirm.Quality, servarr.ResolutionName(p.shown.Resolution)),

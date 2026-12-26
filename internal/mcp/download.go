@@ -123,10 +123,7 @@ func (s *server) download(ctx context.Context, in downloadInput) (downloadOutput
 	if len(pick.titles) > 1 || len(pick.seasons) > 1 {
 		return s.askWhich(ctx, pick)
 	}
-	wanted, err := pick.target(pick.labels()[0], nil)
-	if err != nil {
-		return downloadOutput{}, err
-	}
+	wanted := pick.target(pick.titles[0], pick.seasons[0])
 	// The user agreed to this season together with an earlier one.
 	took, ok := s.agreed.get(wanted)
 	for _, season := range pick.more {
