@@ -55,6 +55,12 @@ func newApp(baseURL, version, key string) app {
 	}}
 }
 
+func get[T any](ctx context.Context, a *app, path string) (T, error) {
+	var result T
+	err := a.api.Get(ctx, path, &result)
+	return result, err
+}
+
 // merge changes the given settings of the resource at path and keeps the others.
 func (a *app) merge(ctx context.Context, path string, settings map[string]any) error {
 	var current map[string]any

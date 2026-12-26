@@ -55,37 +55,23 @@ func (r *Radarr) Add(ctx context.Context, tmdbID, profileID int) (id int, added 
 
 // FindMovie returns the film of the library with this ID, or ErrNoTitle.
 func (r *Radarr) FindMovie(ctx context.Context, tmdbID int) (Movie, error) {
-	var found []Movie
-	err := r.api.Get(ctx, "/movie?tmdbId="+strconv.Itoa(tmdbID), &found)
-	if err == nil && len(found) == 0 {
-		err = ErrNoTitle
-	}
-	if err != nil {
-		return Movie{}, err
-	}
-	return found[0], nil
+	return findTitle[Movie](ctx, &r.app, "/movie?tmdbId="+strconv.Itoa(tmdbID))
 }
 
 // Movies returns every film of the library.
 func (r *Radarr) Movies(ctx context.Context) ([]Movie, error) {
-	var movies []Movie
-	err := r.api.Get(ctx, "/movie", &movies)
-	return movies, err
+	return get[[]Movie](ctx, &r.app, "/movie")
 }
 
 // Movie returns a film of the library.
 func (r *Radarr) Movie(ctx context.Context, movieID int) (Movie, error) {
-	var movie Movie
-	err := r.api.Get(ctx, "/movie/"+strconv.Itoa(movieID), &movie)
-	return movie, err
+	return get[Movie](ctx, &r.app, "/movie/"+strconv.Itoa(movieID))
 }
 
 // Releases asks every indexer what it has for the film, best first. It can take a minute,
 // and Prowlarr must be awake.
 func (r *Radarr) Releases(ctx context.Context, movieID int) ([]Release, error) {
-	var releases []Release
-	err := r.api.Get(ctx, "/release?movieId="+strconv.Itoa(movieID), &releases)
-	return releases, err
+	return get[[]Release](ctx, &r.app, "/release?movieId="+strconv.Itoa(movieID))
 }
 
 // Grab downloads a release that Releases listed. Whether Radarr looks for others stays the

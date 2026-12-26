@@ -286,9 +286,7 @@ func (q qualityProfile) isOurs() bool {
 }
 
 func (l *library) profiles(ctx context.Context) ([]qualityProfile, error) {
-	var profiles []qualityProfile
-	err := l.api.Get(ctx, "/qualityprofile", &profiles)
-	return profiles, err
+	return get[[]qualityProfile](ctx, &l.app, "/qualityprofile")
 }
 
 // findProfile returns nil if there is none.

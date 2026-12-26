@@ -165,53 +165,35 @@ func (s *Sonarr) monitor(
 
 // FindSeries returns the series of the library with this ID, or ErrNoTitle.
 func (s *Sonarr) FindSeries(ctx context.Context, tvdbID int) (Series, error) {
-	var found []Series
-	err := s.api.Get(ctx, "/series?tvdbId="+strconv.Itoa(tvdbID), &found)
-	if err == nil && len(found) == 0 {
-		err = ErrNoTitle
-	}
-	if err != nil {
-		return Series{}, err
-	}
-	return found[0], nil
+	return findTitle[Series](ctx, &s.app, "/series?tvdbId="+strconv.Itoa(tvdbID))
 }
 
 // AllSeries returns every series of the library.
 func (s *Sonarr) AllSeries(ctx context.Context) ([]Series, error) {
-	var series []Series
-	err := s.api.Get(ctx, "/series", &series)
-	return series, err
+	return get[[]Series](ctx, &s.app, "/series")
 }
 
 // Series returns a series of the library.
 func (s *Sonarr) Series(ctx context.Context, seriesID int) (Series, error) {
-	var series Series
-	err := s.api.Get(ctx, "/series/"+strconv.Itoa(seriesID), &series)
-	return series, err
+	return get[Series](ctx, &s.app, "/series/"+strconv.Itoa(seriesID))
 }
 
 // Episodes lists a season of a series in the library.
 func (s *Sonarr) Episodes(ctx context.Context, seriesID, season int) ([]Episode, error) {
-	var episodes []Episode
 	path := fmt.Sprintf("/episode?seriesId=%d&seasonNumber=%d", seriesID, season)
-	err := s.api.Get(ctx, path, &episodes)
-	return episodes, err
+	return get[[]Episode](ctx, &s.app, path)
 }
 
 // Releases asks every indexer what it has for the season, best first. It can take a
 // minute, and Prowlarr must be awake.
 func (s *Sonarr) Releases(ctx context.Context, seriesID, season int) ([]Release, error) {
-	var releases []Release
 	path := fmt.Sprintf("/release?seriesId=%d&seasonNumber=%d", seriesID, season)
-	err := s.api.Get(ctx, path, &releases)
-	return releases, err
+	return get[[]Release](ctx, &s.app, path)
 }
 
 // EpisodeReleases is Releases for one episode.
 func (s *Sonarr) EpisodeReleases(ctx context.Context, episodeID int) ([]Release, error) {
-	var releases []Release
-	err := s.api.Get(ctx, "/release?episodeId="+strconv.Itoa(episodeID), &releases)
-	return releases, err
+	return get[[]Release](ctx, &s.app, "/release?episodeId="+strconv.Itoa(episodeID))
 }
 
 // Grab downloads a release that search listed. Whether Sonarr looks for others stays the

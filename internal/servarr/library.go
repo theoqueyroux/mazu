@@ -89,6 +89,18 @@ func (l *library) lookup(ctx context.Context, term string, titles any) error {
 // ErrNoTitle means that no film or series has the ID.
 var ErrNoTitle = errors.New("no title has this ID")
 
+func findTitle[T any](ctx context.Context, a *app, path string) (T, error) {
+	found, err := get[[]T](ctx, a, path)
+	if err == nil && len(found) == 0 {
+		err = ErrNoTitle
+	}
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return found[0], nil
+}
+
 // add puts the only title that matches term in the library, unless it is there already,
 // and waits until the app knows everything about it. It reports whether the title is new.
 func (l *library) add(
