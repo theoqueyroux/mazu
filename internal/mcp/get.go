@@ -258,9 +258,9 @@ func labels(matches []match) []string {
 	return labels
 }
 
-// titled leaves out a year that nobody knows yet.
+// titled leaves out a year that nobody knows yet, or that the name ends with already.
 func titled(name string, year int) string {
-	if year == 0 {
+	if year == 0 || strings.HasSuffix(name, fmt.Sprintf("(%d)", year)) {
 		return name
 	}
 	return fmt.Sprintf("%s (%d)", name, year)
