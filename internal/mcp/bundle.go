@@ -219,18 +219,86 @@ func closest(bundles []bundle, wanted bundle) int {
 	return 0
 }
 
+// speaks reports whether all of it has this audio. Any will do if there is no name.
+func (b bundle) speaks(audio string) bool {
+	return audio == "" || !slices.ContainsFunc(b.offers, func(o offer) bool {
+		return !slices.Contains(o.Languages, servarr.Language{Name: audio})
+	})
+}
+
+// audioOf is the audio that the user takes with a bundle: still the one before, if it has that, or
+// the language of a dub.
+func (p proposal) audioOf(b bundle, before string) string {
+	if audioName(before) != "" && b.speaks(before) {
+		return before
+	}
+	for _, o := range b.offers {
+		if slices.Contains(o.Languages, p.title.original) {
+			return anyAudio
+		}
+	}
+	for _, language := range b.offers[0].Languages {
+		if b.speaks(language.Name) {
+			return language.Name
+		}
+	}
+	return anyAudio
+}
+
+// audioShown names the languages of a bundle, or nothing if it only has the original one.
+func (p proposal) audioShown(b bundle) string {
+	languages := spoken(b.offers)
+	if len(languages) == 1 && languages[0] == p.title.original.Name {
+		return ""
+	}
+	return strings.Join(languages, ", ")
+}
+
+// counts tells how many torrents there are of each resolution, so that nobody has to look for one
+// that does not exist.
+func (p proposal) counts(bundles []bundle, audio string) string {
+	pickable, refused, omitted := map[int]int{}, map[int]bool{}, map[int]int{}
+	for _, b := range bundles {
+		if b.refused != "" {
+			refused[b.resolution] = true
+		} else if len(b.offers) == 1 {
+			pickable[b.resolution]++
+		}
+	}
+	for _, o := range p.listed {
+		if _, reason := p.verdict(o, audio); reason != "" {
+			omitted[o.Quality.Resolution]++
+		}
+	}
+	var counts []string
+	for _, resolution := range slices.Backward(servarr.Resolutions) {
+		count := "none"
+		switch {
+		case pickable[resolution] > 0:
+			count = fmt.Sprint(pickable[resolution])
+		case refused[resolution]:
+			count = "only refused"
+		case omitted[resolution] > 0:
+			count = fmt.Sprintf("%d left out", omitted[resolution])
+		}
+		counts = append(counts, servarr.ResolutionName(resolution)+": "+count)
+	}
+	return strings.Join(counts, "   ")
+}
+
 // chooseBundle shows a few and, if the user wants, all. Typing filters all of them at once.
 func (p proposal) chooseBundle(
 	ctx context.Context, out io.Writer, bundles []bundle, audio string, choose Chooser,
 ) (int, error) {
-	const question = "torrent:"
+	question, lines := p.counts(bundles, audio)+"\ntorrent:", p.lines(bundles)
 	chooseFromAll := func() (int, error) {
 		label := "left out"
 		for _, o := range p.omissions(audio) {
 			fmt.Fprint(out, style.Fact(label, fmt.Sprintf("%d %s", o.count, o.reason)))
 			label = ""
 		}
-		return choose(ctx, question, p.lines(bundles))
+		picked, err := choose(ctx, question, lines, lines...)
+		return picked % len(lines), err
 	}
 	few := shortList(bundles)
 	if len(few) == len(bundles) {
@@ -242,7 +310,7 @@ func (p proposal) chooseBundle(
 	}
 	options := append(p.lines(shown), fmt.Sprintf("show all %d", len(bundles)))
 	for {
-		picked, err := choose(ctx, question, options, p.lines(bundles)...)
+		picked, err := choose(ctx, question, options, lines...)
 		switch {
 		case err != nil:
 			return 0, err
@@ -299,7 +367,7 @@ func shortList(bundles []bundle) []int {
 func (p proposal) facts(b bundle) []string {
 	name, codec, source := shown(b.name), b.codec, b.source
 	if b.lower {
-		name = "up to " + name
+		name += " or lower" // Typing the resolution finds it first.
 	}
 	if codec == "" {
 		codec = "codec ?"
@@ -351,20 +419,28 @@ func (p proposal) summary(b bundle) string {
 	if _, seeders := total(b.offers); seeders < fewSeeders {
 		facts = append(facts, fmt.Sprintf("seeders: %d", seeders))
 	}
+	if audio := p.audioShown(b); audio != "" {
+		facts = append(facts, audio)
+	}
 	return strings.Join(append(facts, b.indexers()), ", ")
 }
 
 // lines describes the bundles in aligned columns.
 func (p proposal) lines(bundles []bundle) []string {
 	var rows strings.Builder
+	spoken := slices.ContainsFunc(bundles, func(b bundle) bool { return p.audioShown(b) != "" })
 	for _, b := range bundles {
 		_, seeders := total(b.offers)
 		refused := ""
 		if b.refused != "" {
 			refused = "refused: " + b.refused
 		}
-		fmt.Fprintf(&rows, "%s\tseeders: %d\t%s\t%s\t%s\n",
-			strings.Join(p.facts(b), "\t"), seeders, b.indexers(), b.group(), refused)
+		facts := append(p.facts(b), fmt.Sprintf("seeders: %d", seeders))
+		if spoken {
+			facts = append(facts, p.audioShown(b))
+		}
+		facts = append(facts, b.indexers(), b.group(), refused)
+		rows.WriteString(strings.Join(facts, "\t") + "\n")
 	}
 	return aligned(rows.String())
 }

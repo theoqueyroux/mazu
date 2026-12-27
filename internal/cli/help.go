@@ -45,7 +45,8 @@ examples    mazu install --media /mnt/hdd/mazu
 	"get": `usage: mazu get <title> [options]
 
 Download a film or series. It shows what it found and asks before it starts.
-"change torrent" lists what the indexers have, with the indexer and who made each release.
+"change torrent" lists what the indexers have, with the indexer and who made each release. Quality,
+codec and audio are chosen there: type "4k", "x265" or "french" to see only those.
 
 Typing filters a list, such as "c411 x265", also by what only "show all" shows. The number of a
 line marks that line. Enter chooses it and Esc goes back.

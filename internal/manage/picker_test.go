@@ -11,6 +11,7 @@ func TestTypingMarksTheRightLine(t *testing.T) {
 	all := []string{few[0], few[1], "1080p  x265  Blu-ray  C411  refused: remux"}
 	for typed, want := range map[string]int{
 		"": 0, "2": 1, "1080": 3, "720p": 4, "x265": 4, "c411 x265": 5, "bluray remux": 5, "9999": -1,
+		"x265 bluray": 5, "x265 no blu-ray": 4,
 	} {
 		l := newPicker(io.Discard, "torrent:", few, all)
 		for _, letter := range typed {

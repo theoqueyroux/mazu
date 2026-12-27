@@ -173,6 +173,10 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   group. Radarr and Sonarr choose what is best; add no ranking of mazu's own. Show as unknown
   what a release does not tell. One line stands for several torrents only if no single one
   has as many episodes.
+- Quality, codec, source and audio have no menu in the terminal: typing in that list filters by
+  them. So a line names its audio unless that is only the original, and above the list stands how
+  many torrents 4K, 1080p and 720p have. A dub is never the one to start with, unless the user said
+  its audio, and picking it counts as asking for its language.
 - That list is short, with the best of each indexer and quality. "show all" adds the rest, and last
   what Radarr or Sonarr refuse but can import, with the reason. It says how many are left out and
   why. Typing filters all of them from the start.

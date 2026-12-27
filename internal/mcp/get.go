@@ -327,45 +327,42 @@ func (p proposal) confirm(
 	if reasons := p.reasons(); len(reasons) > 0 {
 		fmt.Fprintf(out, "every release has a drawback: %q\n", reasons)
 	}
-	audio, answer := p.audio(), p.complete(choice{})
-	bundles, asKept := p.bundles(audioName(answer.Audio))
+	answer := p.complete(choice{})
+	audio := "" // The list has every language, unless the user said one.
+	if p.said.Audio != "" {
+		audio = audioName(answer.Audio)
+	}
+	usual, asKept := p.bundles(audioName(answer.Audio))
 	if !asKept {
 		fmt.Fprintf(out, "nothing is %s, as you wanted this title before\n",
 			strings.Join(p.kept.Limits(), " and "))
 	}
-	wanted := bundles[0] // To return to once the audio allows it again.
+	bundles, _ := p.bundles(audio)
+	bundles = startWith(bundles, closest(bundles, usual[0]))
+	if !bundles[0].speaks(audioName(answer.Audio)) {
+		answer.Audio = anyAudio
+	}
 	for {
 		change, err := choose(ctx, "download "+p.name()+"?", []string{
 			"yes",
 			"change torrent    " + p.summary(bundles[0]),
-			"change audio      " + shown(answer.Audio),
 			"change subtitles  " + shown(p.shownSubtitles(answer.Subtitles)),
 			"no",
 		})
 		if err != nil {
 			return p, choice{}, err
 		}
-		picked := 0
 		switch change {
 		case 0:
 			answer.Quality = bundles[0].name
 			return p.only(bundles[0]), answer, nil
 		case 1:
-			audio := audioName(answer.Audio)
+			var picked int
 			if picked, err = p.chooseBundle(ctx, out, bundles, audio, choose); err == nil {
 				bundles = startWith(bundles, picked)
-				wanted = bundles[0]
+				answer.Audio = p.audioOf(bundles[0], answer.Audio)
 			}
 		case 2:
-			picked, err = choose(ctx, "audio, guessed from the names of the releases:",
-				append([]string{shown(anyAudio)}, audio[1:]...))
-			if err == nil {
-				answer.Audio = audio[picked]
-				// Only what exists with the audio.
-				others, _ := p.bundles(audioName(answer.Audio))
-				bundles = startWith(others, closest(others, wanted))
-			}
-		case 3:
 			var subtitles string
 			if subtitles, err = chooseSubtitles(ctx, choose); err == nil {
 				answer.Subtitles = subtitles

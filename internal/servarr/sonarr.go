@@ -56,6 +56,8 @@ type Series struct {
 	Type       string `json:"seriesType"`
 	Genres     []string
 	NewItems   string `json:"monitorNewItems"` // Whether seasons announced later are monitored.
+
+	OriginalLanguage Language
 }
 
 const (

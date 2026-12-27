@@ -33,7 +33,10 @@ const (
 	keyEnd      = "\x04" // Ctrl-D
 
 	pickerPage = 10
-	pickerKeys = "up/down move   enter choose   type to filter   esc back"
+	// A window that loses height, as when the keyboard of a phone opens, moves its first rows out of
+	// reach. So the list takes no more rows than most windows keep, or its top would stay behind.
+	pickerHeight = 16
+	pickerKeys   = "up/down move   enter choose   type to filter   esc back"
 	// In a line that is too long for the window, the terminal cuts wide letters instead of wrapping
 	// them, so that every row stays one row.
 	wrapOff, wrapOn = "\x1b[?7l", "\x1b[?7h"
@@ -121,10 +124,11 @@ func (p prompt) readKey() (string, error) {
 	}
 }
 
-// picker is the list on the screen. The cursor stays behind the question, so that each drawing
-// starts there.
+// picker is the list on the screen. The cursor stays behind the last line of the question, and each
+// drawing starts at the first one.
 type picker struct {
 	out      io.Writer
+	above    []string // The lines of the question before the last one.
 	question string
 	lines    []string // The options, and then all.
 	options  int      // How many of the lines show before anything is typed.
@@ -134,12 +138,15 @@ type picker struct {
 	filtered bool
 	found    []int // The lines that show.
 	at       int   // The marked one in found.
+	drawn    bool
 	closed   bool
 }
 
 func newPicker(out io.Writer, question string, options, all []string) *picker {
-	l := &picker{out: out, question: question, lines: slices.Concat(options, all),
-		options: len(options)}
+	asked := strings.Split(question, "\n")
+	last := len(asked) - 1
+	l := &picker{out: out, above: asked[:last], question: asked[last],
+		lines: slices.Concat(options, all), options: len(options)}
 	l.find()
 	return l
 }
@@ -186,7 +193,8 @@ func (l *picker) find() {
 		from, to = l.options, len(l.lines)
 	}
 	plain := func(text string) string {
-		return strings.ReplaceAll(strings.ToLower(text), "-", "") // "bluray" is Blu-ray.
+		text = strings.ReplaceAll(strings.ToLower(text), "-", "") // "bluray" is Blu-ray,
+		return strings.ReplaceAll(text, "no bluray", "noblu-ray") // but not "no Blu-ray".
 	}
 	typed, starts := plain(l.typed), false
 	for i := from; i < to; i++ {
@@ -220,19 +228,46 @@ func (l *picker) update(change func()) {
 			width, height = w, h
 		}
 	}
-	rows := l.rows(width, height)
+	rows := l.rows(width, min(height, pickerHeight)-len(l.above))
 	head := l.head(width)
-	text := "\r" + clearBelow + wrapOff + head
+	text := l.cleared() + wrapOff
+	for _, line := range l.above {
+		text += line + "\n"
+	}
+	text += head
+	l.drawn = true
 	if len(rows) > 0 {
 		text += "\n" + strings.Join(rows, "\n") + fmt.Sprintf("\x1b[%dA\r", len(rows)) + head
 	}
+	// The cursor goes back to where the typed text will be.
+	if hint := l.hint(); hint != "" && len([]rune(head+hint)) < width {
+		text += style.Dim(hint) + fmt.Sprintf("\x1b[%dD", len([]rune(hint)))
+	}
 	fmt.Fprint(l.out, text+wrapOn)
+}
+
+// hint says that typing also finds what the list does not show, until something is typed.
+func (l *picker) hint() string {
+	if l.typed != "" || len(l.lines) == l.options {
+		return ""
+	}
+	return " type to filter, such as 4k x265 french"
 }
 
 func (l *picker) erase() {
 	l.Lock()
 	defer l.Unlock()
-	fmt.Fprint(l.out, "\r"+clearBelow)
+	fmt.Fprint(l.out, l.cleared())
+}
+
+// cleared takes back what was drawn and leaves the cursor where the next drawing starts.
+func (l *picker) cleared() string {
+	text := "\r"
+	if l.drawn && len(l.above) > 0 {
+		text += fmt.Sprintf("\x1b[%dA", len(l.above))
+	}
+	l.drawn = false
+	return text + clearBelow
 }
 
 // close also takes back the empty line above the question.
@@ -240,7 +275,7 @@ func (l *picker) close() {
 	l.Lock()
 	defer l.Unlock()
 	l.closed = true
-	fmt.Fprint(l.out, "\r"+clearBelow+"\x1b[A")
+	fmt.Fprint(l.out, l.cleared()+"\x1b[A")
 }
 
 // head is the question and what is typed, of which the end shows if there is no room.

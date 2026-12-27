@@ -52,6 +52,7 @@ type title struct {
 	name       servarr.Untrusted
 	year       int
 	added      bool // It was not in the library before.
+	original   servarr.Language
 }
 
 // offer is a release and the episodes it brings. A film is its own episode 0.
@@ -185,7 +186,9 @@ func (f films) open(ctx context.Context, wanted target) (title, error) {
 		return title{id: id, added: added}, err
 	}
 	movie, err := f.Movie(ctx, id)
-	return title{id: id, name: movie.Title, year: movie.Year, added: added}, err
+	return title{
+		id: id, name: movie.Title, year: movie.Year, added: added, original: movie.OriginalLanguage,
+	}, err
 }
 
 func (f films) offers(
@@ -380,6 +383,7 @@ func (s shows) add(ctx context.Context, wanted target) (servarr.Series, title, e
 		err = s.MarkAnime(ctx, &show)
 	}
 	opened.name, opened.year = show.Title, show.Year
+	opened.original = show.OriginalLanguage
 	return show, opened, err
 }
 

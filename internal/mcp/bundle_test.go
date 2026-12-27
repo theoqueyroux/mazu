@@ -48,7 +48,7 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 			"1080p mixed no Blu-ray: one.x264.HDTV two.x265.HDTV",
 			"1080p x264 no Blu-ray: one.x264.HDTV", "1080p x265 no Blu-ray: two.x265.HDTV",
 			"1080p x264 Blu-ray: pack.x264.BluRay",
-			"up to 4K mixed no Blu-ray: two.x265.WEB-DL one.x264.HDTV",
+			"4K or lower mixed no Blu-ray: two.x265.WEB-DL one.x264.HDTV",
 			"4K x265 no Blu-ray: two.x265.WEB-DL",
 		}},
 		{"kept codec", target{kind: film}, []offer{
@@ -68,7 +68,7 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 					func(_ context.Context, question string, options []string, _ ...string) (int, error) {
 						next := answers[0]
 						answers = answers[1:]
-						if question != "torrent:" {
+						if !strings.HasSuffix(question, "\ntorrent:") {
 							return next, nil
 						}
 						if line == 0 {
@@ -104,6 +104,51 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 				t.Errorf("Enter starts %s, not %s", got[0], usual[0].GUID)
 			}
 		})
+	}
+}
+
+// The filter replaces a menu for the audio, so the list names a dub, which nobody gets unasked.
+func TestADubIsPickedFromTheList(t *testing.T) {
+	const isDub = "Original Language (English) is wanted, but found French"
+	original, dub := newOffer("original", false, 0), newOffer("dub", false, 0)
+	original.Languages = []servarr.Language{{Name: "English"}}
+	dub.Languages, dub.Rejections = []servarr.Language{{Name: "French"}}, []servarr.Untrusted{isDub}
+	dub.IndexerID = 2 // The short list has the best of each.
+	dead := newOffer("dead", true, 0)
+	dead.Quality.Resolution, dead.Seeders = 2160, 0
+	listed := []offer{dub, original, dead}
+	offers, _, err := choose(listed, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, last := range []string{"", "French"} {
+		p := proposal{wanted: target{kind: film}, offers: offers, listed: listed}
+		p.title.original, p.first.Audio = servarr.Language{Name: "English"}, last
+		for line, want := range []string{"original Any", "dub French"} {
+			answers := []int{1, line, 0}
+			agreed, answer, err := p.confirm(t.Context(), io.Discard,
+				func(_ context.Context, question string, options []string, _ ...string) (int, error) {
+					next := answers[0]
+					answers = answers[1:]
+					if counts, _, ok := strings.Cut(question, "\ntorrent:"); ok &&
+						(counts != "4K: 1 left out   1080p: 1   720p: none" ||
+							strings.Contains(options[0], "English") ||
+							!strings.Contains(options[1], "French")) {
+						t.Errorf("got %s\n%s", counts, strings.Join(options, "\n"))
+					}
+					return next, nil
+				})
+			if err != nil {
+				t.Fatal(err)
+			}
+			chosen, _, err := agreed.pick(answer)
+			if err != nil || len(chosen) != 1 {
+				t.Fatalf("got %v and error %v", chosen, err)
+			}
+			if got := chosen[0].GUID + " " + agreed.taken(answer).Audio; got != want {
+				t.Errorf("after %q, line %d starts %s, not %s", last, line+1, got, want)
+			}
+		}
 	}
 }
 

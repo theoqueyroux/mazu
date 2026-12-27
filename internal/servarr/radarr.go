@@ -35,6 +35,8 @@ type Movie struct {
 	Monitored   bool
 	HasFile     bool
 	IsAvailable bool // Whether it is released well enough to look for it.
+
+	OriginalLanguage Language
 }
 
 // Lookup searches all films by text.

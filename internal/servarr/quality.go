@@ -32,9 +32,9 @@ const (
 	noBluray = "no Blu-ray" // In the names of qualities and profiles.
 )
 
-// resolutions has one profile each. The best one wanted names it; lower ones are taken when that
+// Resolutions has one profile each. The best one wanted names it; lower ones are taken when that
 // is missing.
-var resolutions = []int{minResolution, DefaultResolution, maxResolution}
+var Resolutions = []int{minResolution, DefaultResolution, maxResolution}
 
 // Choice is what the user took for one title. Empty fields are open.
 type Choice struct {
@@ -180,7 +180,7 @@ func (l *library) profileFor(ctx context.Context, wanted Choice) (int, error) {
 // SetQuality makes the app keep to a resolution, source and codec for a title. That starts
 // no download. It ignores a resolution that has no profile, such as that of an old recording.
 func (l *library) SetQuality(ctx context.Context, titleID int, wanted Choice) error {
-	if !slices.Contains(resolutions, wanted.Resolution) {
+	if !slices.Contains(Resolutions, wanted.Resolution) {
 		return nil
 	}
 	id, err := l.profileFor(ctx, wanted)
@@ -306,7 +306,7 @@ func (l *library) AddProfiles(ctx context.Context, overwrite bool) error {
 		_, err = l.saveProfile(ctx, current, name, Choice{Resolution: resolution})
 		return err
 	}
-	for _, resolution := range resolutions {
+	for _, resolution := range Resolutions {
 		if err := save(ResolutionName(resolution)+profileSuffix, resolution); err != nil {
 			return err
 		}
