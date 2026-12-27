@@ -74,10 +74,10 @@ func (p proposal) limited(name string) string {
 const askDownload = "Download? To change something, type it."
 
 func total(offers []offer) (size int64, seeders int) {
-	seeders = offers[0].Seeders
+	seeders = offers[0].seeders()
 	for _, o := range offers {
 		size += o.Size
-		seeders = min(seeders, o.Seeders)
+		seeders = min(seeders, o.seeders())
 	}
 	return size, seeders
 }

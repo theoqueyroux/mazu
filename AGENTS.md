@@ -178,8 +178,11 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   many torrents 4K, 1080p and 720p have. A dub is never the one to start with, unless the user said
   its audio, and picking it counts as asking for its language.
 - That list is short, with the best of each indexer and quality. "show all" adds the rest, and last
-  what Radarr or Sonarr refuse but can import, with the reason. It says how many are left out and
-  why. Typing filters all of them from the start.
+  what Radarr or Sonarr refuse but can import, with the reason, and then what has no seeders. It
+  says how many are left out and why. Typing filters all of them from the start.
+- Indexers can tell old seeders. While that list is open, mazu asks the trackers about the lines on
+  the screen, and "now" marks their answers. No line moves and nothing waits for it. Prowlarr keeps
+  the pause that a site wants, so never go around it, and leave out private indexers.
 - An anime is one to Sonarr too, by its genre, or it finds only releases with a season in the name.
 - A codec or source picked there is for that download. What the title keeps to since a request of
   an assistant comes first.

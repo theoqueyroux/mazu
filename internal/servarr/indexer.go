@@ -36,6 +36,11 @@ type Setting struct {
 // Public reports whether the indexer works without an account.
 func (i Indexer) Public() bool { return i.Privacy == "public" }
 
+// LimitsGrabs reports whether the user set how many downloads Prowlarr may ask it for.
+func (i Indexer) LimitsGrabs() bool {
+	return i.entry.field("baseSettings.grabLimit")["value"] != nil
+}
+
 // Access is who a site takes: everybody, or only members. Empty means either.
 type Access string
 

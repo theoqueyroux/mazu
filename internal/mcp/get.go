@@ -25,11 +25,20 @@ type Order struct {
 }
 
 // Chooser lets the user pick one of the options and returns its index. The first is the usual one.
-// Where typing filters the list, it searches all instead, if given. Their indexes follow those of
-// the options.
+// At most one More is given.
 type Chooser func(
-	ctx context.Context, question string, options []string, all ...string,
+	ctx context.Context, question string, options []string, more ...More,
 ) (int, error)
+
+// More is for a long list.
+type More struct {
+	// All is what typing searches instead of the options. Its indexes follow theirs.
+	All []string
+	// Refresh can be nil. It runs while the list is open, until ctx ends, and gives show the new
+	// text of every line, the options and then all. Visible gets the lines on the screen whenever
+	// they change, with the marked one first.
+	Refresh func(ctx context.Context, visible <-chan []int, show func(lines []string))
+}
 
 // ErrBack is what a Chooser returns if the user wants the question before this one. If there is
 // none, they leave.
@@ -121,9 +130,9 @@ func (s *server) settleOrLeave(
 	settled := make(chan outcome, 1)
 	go func() {
 		agreed, answer, err := s.settleOrder(leaving, order, out, func(
-			ctx context.Context, question string, options []string, all ...string,
+			ctx context.Context, question string, options []string, more ...More,
 		) (int, error) {
-			index, err := choose(ctx, question, options, all...)
+			index, err := choose(ctx, question, options, more...)
 			if err != nil && !errors.Is(err, ErrBack) {
 				leave()
 			}
@@ -172,6 +181,7 @@ func (s *server) settleOrder(
 		return proposal{}, choice{}, err
 	}
 	proposed.usualSubtitles = s.usualLanguages(ctx, wanted.kind, proposed.title.id)
+	proposed.recount = s.recountShown
 	agreed, answer, err := proposed.confirm(ctx, out, choose)
 	if err == nil {
 		err = ctx.Err()

@@ -65,7 +65,7 @@ func TestWhatIsPickedFromTheListStarts(t *testing.T) {
 			for line := 0; line == 0 || line < len(got); line++ {
 				answers := []int{1, line, 0} // Change torrent, a line of the list, and yes.
 				agreed, answer, err := p.confirm(t.Context(), io.Discard,
-					func(_ context.Context, question string, options []string, _ ...string) (int, error) {
+					func(_ context.Context, question string, options []string, _ ...More) (int, error) {
 						next := answers[0]
 						answers = answers[1:]
 						if !strings.HasSuffix(question, "\ntorrent:") {
@@ -127,7 +127,7 @@ func TestADubIsPickedFromTheList(t *testing.T) {
 		for line, want := range []string{"original Any", "dub French"} {
 			answers := []int{1, line, 0}
 			agreed, answer, err := p.confirm(t.Context(), io.Discard,
-				func(_ context.Context, question string, options []string, _ ...string) (int, error) {
+				func(_ context.Context, question string, options []string, _ ...More) (int, error) {
 					next := answers[0]
 					answers = answers[1:]
 					if counts, _, ok := strings.Cut(question, "\ntorrent:"); ok &&
@@ -219,7 +219,7 @@ func TestTorrentsWithoutSeedersComeLast(t *testing.T) {
 	p := proposal{wanted: target{kind: film}, offers: offers, listed: listed}
 	answers := []int{1, 2, 0} // Change torrent, the last line, and yes.
 	agreed, answer, err := p.confirm(t.Context(), io.Discard,
-		func(_ context.Context, question string, options []string, _ ...string) (int, error) {
+		func(_ context.Context, question string, options []string, _ ...More) (int, error) {
 			next := answers[0]
 			answers = answers[1:]
 			if strings.HasSuffix(question, "\ntorrent:") &&

@@ -296,15 +296,34 @@ func (p proposal) counts(bundles []bundle, audio string) string {
 func (p proposal) chooseBundle(
 	ctx context.Context, out io.Writer, bundles []bundle, audio string, choose Chooser,
 ) (int, error) {
-	question, lines := p.counts(bundles, audio)+"\ntorrent:", p.lines(bundles)
+	question := p.counts(bundles, audio) + "\ntorrent:"
+	// pick shows the options, which text gives again once more is known about the seeders.
+	pick := func(options []bundle, text func() []string) (int, error) {
+		more := More{All: p.lines(bundles)}
+		if p.recount != nil {
+			more.Refresh = func(ctx context.Context, visible <-chan []int, show func([]string)) {
+				before := len(text())
+				p.recount(ctx, visible, func(line int) []offer {
+					switch {
+					case line >= before:
+						return bundles[line-before].offers
+					case line < len(options):
+						return options[line].offers
+					}
+					return nil // "show all"
+				}, func() { show(append(text(), p.lines(bundles)...)) })
+			}
+		}
+		return choose(ctx, question, text(), more)
+	}
 	chooseFromAll := func() (int, error) {
 		label := "left out"
 		for _, o := range p.omissions(audio) {
 			fmt.Fprint(out, style.Fact(label, fmt.Sprintf("%d %s", o.count, o.reason)))
 			label = ""
 		}
-		picked, err := choose(ctx, question, lines, lines...)
-		return picked % len(lines), err
+		picked, err := pick(bundles, func() []string { return p.lines(bundles) })
+		return picked % len(bundles), err
 	}
 	few := shortList(bundles)
 	if len(few) == len(bundles) {
@@ -314,16 +333,17 @@ func (p proposal) chooseBundle(
 	for i, index := range few {
 		shown[i] = bundles[index]
 	}
-	options := append(p.lines(shown), fmt.Sprintf("show all %d", len(bundles)))
 	for {
-		picked, err := choose(ctx, question, options, lines...)
+		picked, err := pick(shown, func() []string {
+			return append(p.lines(shown), fmt.Sprintf("show all %d", len(bundles)))
+		})
 		switch {
 		case err != nil:
 			return 0, err
 		case picked < len(few):
 			return few[picked], nil
-		case picked >= len(options):
-			return picked - len(options), nil
+		case picked > len(few):
+			return picked - len(few) - 1, nil
 		}
 		if picked, err = chooseFromAll(); !errors.Is(err, ErrBack) {
 			return picked, err
@@ -441,7 +461,13 @@ func (p proposal) lines(bundles []bundle) []string {
 		if b.refused != "" && b.refused != servarr.NoSeeders {
 			refused = "refused: " + b.refused
 		}
-		facts := append(p.facts(b), fmt.Sprintf("seeders: %d", seeders))
+		count := fmt.Sprintf("seeders: %d", seeders)
+		if !slices.ContainsFunc(b.offers, func(o offer) bool {
+			return o.recount == nil || !o.recount.known
+		}) {
+			count += " now"
+		}
+		facts := append(p.facts(b), count)
 		if spoken {
 			facts = append(facts, p.audioShown(b))
 		}

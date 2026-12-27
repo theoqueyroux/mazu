@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/theoqueyroux/mazu/internal/api"
@@ -15,18 +16,21 @@ import (
 
 // Release is one download that an indexer offers for a title.
 type Release struct {
-	GUID       string // Identifies the release within its indexer; opaque.
-	IndexerID  int
-	Indexer    Untrusted
-	Group      Untrusted `json:"releaseGroup"` // Who made it, or empty.
-	Title      Untrusted
-	Quality    Quality
-	Size       int64
-	Seeders    int
-	Languages  []Language
-	FullSeason bool        // Sonarr only.
-	Episodes   []int       `json:"mappedEpisodeNumbers"` // Sonarr only.
-	Rejections []Untrusted // Why an automatic search would not pick it.
+	GUID      string // Identifies the release within its indexer; opaque.
+	IndexerID int
+	Indexer   Untrusted
+	Group     Untrusted `json:"releaseGroup"` // Who made it, or empty.
+	Title     Untrusted
+	Quality   Quality
+	Size      int64
+	Seeders   int
+	InfoHash  string // Empty if the indexer does not tell it.
+	// DownloadURL has the key of Prowlarr, so it never shows.
+	DownloadURL string
+	Languages   []Language
+	FullSeason  bool        // Sonarr only.
+	Episodes    []int       `json:"mappedEpisodeNumbers"` // Sonarr only.
+	Rejections  []Untrusted // Why an automatic search would not pick it.
 
 	// The title that the app recognises in the release, zero for none. It can be another one
 	// than was searched for, and a download then goes there.
@@ -189,4 +193,12 @@ func (r Release) same(other Release) bool {
 	return r.GUID == other.GUID && r.IndexerID == other.IndexerID && r.Title == other.Title &&
 		r.Size == other.Size && r.MovieID == other.MovieID && r.SeriesID == other.SeriesID &&
 		r.SeasonNumber == other.SeasonNumber && slices.Equal(r.Episodes, other.Episodes)
+}
+
+// Site is the ID of the indexer in Prowlarr, or zero. IndexerID is the one in Radarr or Sonarr.
+func (r Release) Site() int {
+	path, _ := strings.CutPrefix(r.DownloadURL, prowlarrAddress+"/")
+	id, _, _ := strings.Cut(path, "/")
+	site, _ := strconv.Atoi(id)
+	return site
 }

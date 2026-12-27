@@ -2,7 +2,11 @@ package servarr
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"strings"
+	"time"
 )
 
 // prowlarrAddress is how Sonarr and Radarr reach it.
@@ -55,4 +59,40 @@ func application(name, address, key string) provider {
 		},
 		defaults: map[string]any{"name": name, "syncLevel": "fullSync"},
 	}
+}
+
+// magnetTimeout is long, as Prowlarr waits between requests to a site and may have to solve a
+// challenge first.
+const magnetTimeout = time.Minute
+
+// Magnet asks the site of a release for its magnet link, which is empty if it has a file instead.
+// Prowlarr notes it as a download in its history.
+func (p *Prowlarr) Magnet(ctx context.Context, release Release) (string, error) {
+	path, ok := strings.CutPrefix(release.DownloadURL, prowlarrAddress)
+	if !ok {
+		return "", errors.New("the release is not from Prowlarr")
+	}
+	ctx, cancel := context.WithTimeout(ctx, magnetTimeout)
+	defer cancel()
+	address := strings.TrimSuffix(p.api.BaseURL, "/api/v1") + path
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return "", errors.New("the link of the release is broken") // err repeats the key in it.
+	}
+	client := p.api.HTTP
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return "", errors.New("prowlarr did not answer") // The same goes for this one.
+	}
+	response.Body.Close()
+	if response.StatusCode >= http.StatusBadRequest {
+		return "", fmt.Errorf("prowlarr has no link for the release: %d", response.StatusCode)
+	}
+	if link := response.Header.Get("Location"); strings.HasPrefix(link, "magnet:") {
+		return link, nil
+	}
+	return "", nil
 }

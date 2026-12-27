@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/theoqueyroux/mazu/internal/mcp"
 	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
@@ -80,7 +81,7 @@ func (p prompt) wait(ctx context.Context, read func() (string, error)) (string, 
 // choose lists the options and returns the index of the one that the user takes, by its number or
 // its text. Enter takes the first. Only pick can search for the others.
 func (p prompt) choose(
-	ctx context.Context, question string, options []string, _ ...string,
+	ctx context.Context, question string, options []string, _ ...mcp.More,
 ) (int, error) {
 	fmt.Fprintf(p.out, "\n%s\n", question)
 	for i, option := range options {

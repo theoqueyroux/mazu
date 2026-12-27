@@ -94,6 +94,9 @@ type proposal struct {
 	kept   servarr.Choice // The quality that the title keeps to since before.
 
 	usualSubtitles string // What "As set in Bazarr" means for the title now, if known.
+
+	// recount is recountShown, or nil where nobody sees a list.
+	recount func(context.Context, <-chan []int, func(line int) []offer, func())
 }
 
 func (p proposal) output(state downloadState, next string) downloadOutput {

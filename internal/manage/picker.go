@@ -43,14 +43,13 @@ const (
 )
 
 // pick is choose with a list to move in, which leaves nothing on the screen. What is typed is the
-// number of an option if there is one, and otherwise words that a line must have. They are looked
-// for in all, if given, whose indexes follow those of the options. Esc returns mcp.ErrBack.
-// Without a terminal it is choose.
+// number of an option if there is one, and otherwise words that a line must have. Esc returns
+// mcp.ErrBack. Without a terminal it is choose.
 func (p prompt) pick(
-	ctx context.Context, question string, options []string, all ...string,
+	ctx context.Context, question string, options []string, more ...mcp.More,
 ) (picked int, err error) {
 	if !terminal.Hushed() || os.Getenv("TERM") == "dumb" {
-		return p.choose(ctx, question, options, all...)
+		return p.choose(ctx, question, options)
 	}
 	done, err := terminal.Listen(terminal.Keys)
 	if err != nil {
@@ -59,7 +58,11 @@ func (p prompt) pick(
 	defer func() { err = errors.Join(err, done()) }()
 	p.in.Discard(p.in.Buffered()) // Pasted lines must not answer the next question.
 
-	l := newPicker(p.out, question, options, all)
+	var extra mcp.More
+	if len(more) > 0 {
+		extra = more[0]
+	}
+	l := newPicker(p.out, question, options, extra.All)
 	if _, err := fmt.Fprintln(p.out); err != nil {
 		return 0, err // Nobody can answer what they did not see.
 	}
@@ -78,6 +81,17 @@ func (p prompt) pick(
 		terminal.OnPause(nil, nil)
 		l.close()
 	}()
+	if extra.Refresh != nil {
+		refreshing, stop := context.WithCancel(ctx)
+		var refresh sync.WaitGroup
+		refresh.Go(func() {
+			extra.Refresh(refreshing, l.visible, func(lines []string) {
+				l.update(func() { l.lines = lines }) // Those that show stay, whatever is typed.
+			})
+		})
+		defer refresh.Wait() // What it changes is the caller's again.
+		defer stop()
+	}
 	for {
 		key, err := p.wait(ctx, p.readKey)
 		switch {
@@ -140,13 +154,17 @@ type picker struct {
 	at       int   // The marked one in found.
 	drawn    bool
 	closed   bool
+
+	shown   []int      // The lines on the screen, with the marked one first.
+	visible chan []int // Has shown if it changed and nobody took it yet.
 }
 
 func newPicker(out io.Writer, question string, options, all []string) *picker {
 	asked := strings.Split(question, "\n")
 	last := len(asked) - 1
 	l := &picker{out: out, above: asked[:last], question: asked[last],
-		lines: slices.Concat(options, all), options: len(options)}
+		lines: slices.Concat(options, all), options: len(options),
+		visible: make(chan []int, 1)}
 	l.find()
 	return l
 }
@@ -229,6 +247,7 @@ func (l *picker) update(change func()) {
 		}
 	}
 	rows := l.rows(width, min(height, pickerHeight)-len(l.above))
+	l.tellVisible()
 	head := l.head(width)
 	text := l.cleared() + wrapOff
 	for _, line := range l.above {
@@ -244,6 +263,15 @@ func (l *picker) update(change func()) {
 		text += style.Dim(hint) + fmt.Sprintf("\x1b[%dD", len([]rune(hint)))
 	}
 	fmt.Fprint(l.out, text+wrapOn)
+}
+
+// tellVisible replaces what nobody took yet.
+func (l *picker) tellVisible() {
+	select {
+	case <-l.visible:
+	default:
+	}
+	l.visible <- l.shown
 }
 
 // hint says that typing also finds what the list does not show, until something is typed.
@@ -322,12 +350,13 @@ func (l *picker) rows(width, height int) []string {
 		total += len(blocks[i])
 	}
 	var rows []string
+	first, shown := 0, len(blocks)
 	if total <= room {
 		rows = slices.Concat(blocks...)
 	} else {
 		marked := blocks[l.at][:min(len(blocks[l.at]), room)]
-		shown := min(len(blocks), room-len(marked)+1)
-		first := max(0, min(l.at-shown/2, len(blocks)-shown))
+		shown = min(len(blocks), room-len(marked)+1)
+		first = max(0, min(l.at-shown/2, len(blocks)-shown))
 		for i := first; i < first+shown; i++ {
 			if i == l.at {
 				rows = append(rows, marked...)
@@ -336,7 +365,11 @@ func (l *picker) rows(width, height int) []string {
 			}
 		}
 	}
-	if len(l.found) == 0 {
+	l.shown = nil
+	if len(l.found) > 0 {
+		l.shown = append(l.shown, l.found[l.at])
+		l.shown = append(l.shown, l.found[first:first+shown]...)
+	} else {
 		rows = append(rows, indent+"nothing has this text")
 	}
 	if height > 4 {

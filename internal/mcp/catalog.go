@@ -61,7 +61,8 @@ type offer struct {
 	episodes []int
 	// dub is a film without its original language, while other offers have it. Only a user who names
 	// its audio gets it.
-	dub bool
+	dub     bool
+	recount *recount
 }
 
 // catalog is what the tools need from Radarr for films and from Sonarr for series.
@@ -198,7 +199,7 @@ func (f films) offers(
 	var offers []offer
 	for _, release := range releases {
 		if release.MovieID == wanted.id {
-			offers = append(offers, offer{Release: release, episodes: []int{0}})
+			offers = append(offers, offer{Release: release, episodes: []int{0}, recount: &recount{}})
 		}
 	}
 	return offers, err
@@ -413,7 +414,9 @@ func (s shows) offers(
 			})
 		})
 		if matchesSeason(release, wanted) && !other {
-			offers = append(offers, offer{Release: release, episodes: release.Episodes})
+			offers = append(offers, offer{
+				Release: release, episodes: release.Episodes, recount: &recount{},
+			})
 		}
 	}
 	return offers, err
