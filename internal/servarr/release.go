@@ -38,6 +38,9 @@ type Release struct {
 	QualityWeight, CustomFormatScore int // What the app compares first.
 }
 
+// NoSeeders is the refusal of a release that nobody shares, as far as its indexer knows.
+const NoSeeders = "no seeders"
+
 // Refusal says in short why the app would not pick a release that it can download and import all
 // the same. It is empty if there is no such reason, or another one too.
 func (r Release) Refusal() string {
@@ -46,6 +49,10 @@ func (r Release) Refusal() string {
 		text := string(rejection)
 		switch {
 		case WantsOriginal(rejection):
+		case strings.HasPrefix(text, "Not enough seeders: 0."):
+			if reason == "" {
+				reason = NoSeeders
+			}
 		case strings.Contains(text, " is larger than maximum allowed "):
 			reason = "too large"
 		case strings.Contains(text, " is smaller than minimum allowed "):

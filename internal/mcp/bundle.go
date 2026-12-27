@@ -95,18 +95,23 @@ func (p proposal) bundles(audio string) (kept []bundle, asKept bool) {
 	return append(kept, p.refused(audio)...), asKept
 }
 
-// refused has what Radarr or Sonarr would not pick, but can download and import.
+// refused has what Radarr or Sonarr would not pick, but can download and import. What nobody shares
+// comes last, and still shows: indexers can be wrong about it.
 func (p proposal) refused(audio string) []bundle {
-	var refused []bundle
+	var refused, dead []bundle
 	for _, o := range p.listed {
 		if reason, _ := p.verdict(o, audio); reason != "" {
 			name := servarr.ResolutionName(o.Quality.Resolution)
 			b := quality{name: name, resolution: o.Quality.Resolution}.bundle(o)
 			b.refused = reason
-			refused = append(refused, b)
+			if o.Seeders == 0 {
+				dead = append(dead, b)
+			} else {
+				refused = append(refused, b)
+			}
 		}
 	}
-	return refused
+	return append(refused, dead...)
 }
 
 // omission is how many torrents of the search are not in the list, for one reason.
@@ -145,11 +150,9 @@ func (p proposal) verdict(o offer, audio string) (refused, omitted string) {
 		return "", "without " + audio + " audio"
 	case len(o.Rejections) == 0:
 		return "", ""
-	case o.Seeders == 0:
-		return "", "without seeders"
 	case o.Quality.Resolution == 0:
 		return "", "of unknown quality, such as cinema recordings"
-	case p.beyond || audio != "" && o.IsDub():
+	case p.beyond && o.Seeders > 0 || audio != "" && o.IsDub():
 		return "", ""
 	case o.IsDub():
 		return "no original audio", ""
@@ -159,6 +162,9 @@ func (p proposal) verdict(o offer, audio string) (refused, omitted string) {
 	case p.wanted.kind == series && reason == "too large" && len(o.episodes) == 1:
 		return "", other
 	case audio == "" && slices.ContainsFunc(o.Rejections, servarr.WantsOriginal):
+		if reason == servarr.NoSeeders {
+			return "no original audio", ""
+		}
 		return "no original audio, " + reason, ""
 	default:
 		return reason, ""
@@ -259,7 +265,7 @@ func (p proposal) audioShown(b bundle) string {
 func (p proposal) counts(bundles []bundle, audio string) string {
 	pickable, refused, omitted := map[int]int{}, map[int]bool{}, map[int]int{}
 	for _, b := range bundles {
-		if b.refused != "" {
+		if b.refused != "" && b.refused != servarr.NoSeeders {
 			refused[b.resolution] = true
 		} else if len(b.offers) == 1 {
 			pickable[b.resolution]++
@@ -432,7 +438,7 @@ func (p proposal) lines(bundles []bundle) []string {
 	for _, b := range bundles {
 		_, seeders := total(b.offers)
 		refused := ""
-		if b.refused != "" {
+		if b.refused != "" && b.refused != servarr.NoSeeders {
 			refused = "refused: " + b.refused
 		}
 		facts := append(p.facts(b), fmt.Sprintf("seeders: %d", seeders))

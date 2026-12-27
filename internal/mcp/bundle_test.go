@@ -199,7 +199,39 @@ func TestEveryIndexerIsListed(t *testing.T) {
 		last.refused != "no original audio" {
 		t.Errorf("%d lines, and the short list ends with %+v", len(bundles), last)
 	}
-	if got := p.omissions(""); !slices.Equal(got, []omission{{"without seeders", 1}}) {
+	if got := p.omissions(""); !slices.Equal(got, []omission{{"refused for another reason", 1}}) {
 		t.Errorf("left out: %v", got)
+	}
+}
+
+// Indexers can be wrong about who shares a torrent, so one without seeders can still be picked.
+func TestTorrentsWithoutSeedersComeLast(t *testing.T) {
+	dead, remux := newOffer("dead", false, 0), newOffer("remux", false, 0)
+	dead.IndexerID, remux.IndexerID = 2, 3 // The short list has the best of each.
+	dead.Seeders, dead.Rejections = 0, []servarr.Untrusted{"Not enough seeders: 0. Minimum seeders: 1"}
+	remux.Quality.Name = "Remux-1080p"
+	remux.Rejections = []servarr.Untrusted{"Remux-1080p is not wanted in profile"}
+	listed := []offer{dead, remux, newOffer("usual", false, 0)}
+	offers, _, err := choose(listed, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := proposal{wanted: target{kind: film}, offers: offers, listed: listed}
+	answers := []int{1, 2, 0} // Change torrent, the last line, and yes.
+	agreed, answer, err := p.confirm(t.Context(), io.Discard,
+		func(_ context.Context, question string, options []string, _ ...string) (int, error) {
+			next := answers[0]
+			answers = answers[1:]
+			if strings.HasSuffix(question, "\ntorrent:") &&
+				(len(options) != 3 || !strings.Contains(options[2], "seeders: 0")) {
+				t.Errorf("got\n%s", strings.Join(options, "\n"))
+			}
+			return next, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chosen, _, err := agreed.pick(answer); err != nil || chosen[0].GUID != "dead" {
+		t.Errorf("starts %v, with error %v", chosen, err)
 	}
 }
