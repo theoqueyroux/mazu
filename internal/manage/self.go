@@ -19,6 +19,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/host"
 	"github.com/theoqueyroux/mazu/internal/releases"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 // The commands that one version of mazu runs of another. They have to stay as they are.
@@ -111,7 +112,7 @@ func (m *Manager) Update(ctx context.Context, development bool) error {
 	}
 	// The new version knows best how to update the services. This process ends here, and the lock
 	// with it.
-	return syscall.Exec(m.paths.binary, []string{m.paths.binary, ServicesCommand}, os.Environ())
+	return terminal.Exec(m.paths.binary, ServicesCommand)
 }
 
 // prepareUpdate downloads the new version and keeps what it takes to go back. It returns nil if

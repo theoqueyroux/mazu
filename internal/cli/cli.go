@@ -67,6 +67,9 @@ func Run(ctx context.Context, args []string, stdout io.Writer) error {
 	if run, ok := unitCommands[args[0]]; ok && len(args) == 2 {
 		return run(manager, ctx, args[1])
 	}
+	if args[0] == manage.ServicesCommand {
+		terminal.ExpectEcho()
+	}
 	if args[0] != "mcp" { // There, an assistant writes to standard input.
 		defer terminal.Hush(stdout)()
 	}

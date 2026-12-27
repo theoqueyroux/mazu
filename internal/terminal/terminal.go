@@ -30,6 +30,7 @@ var state struct {
 	mode          Mode
 	known         bool
 	original      unix.Termios // Only valid if known.
+	echo          bool         // ExpectEcho was called.
 	pause, resume func()
 }
 
@@ -65,6 +66,25 @@ func Hush(out io.Writer) (restore func()) {
 		_ = change(Shell) // It fails if the terminal is gone.
 		signal.Stop(signals)
 	}
+}
+
+// ExpectEcho makes the original modes show what is typed. Call it before Hush in a program that
+// mazu started in its own place: up to v0.1.3, mazu left the terminal hidden for that one.
+func ExpectEcho() {
+	state.Lock()
+	defer state.Unlock()
+	state.echo = true
+}
+
+// Exec replaces this process and gives the terminal back first, as no deferred restore runs and the
+// new program would take the hidden modes for the original ones. It only returns if it fails.
+func Exec(program string, args ...string) error {
+	state.Lock() // Until the end, so that no signal hides it again.
+	defer state.Unlock()
+	if state.known {
+		_ = change(Shell)
+	}
+	return syscall.Exec(program, append([]string{program}, args...), os.Environ())
 }
 
 // Hushed reports whether Hush had an effect. Then ^C shows only at a question.
@@ -114,6 +134,9 @@ func change(mode Mode) error {
 			return err
 		}
 		state.original, state.known = *original, true
+		if state.echo {
+			state.original.Lflag |= unix.ECHO
+		}
 	}
 	modes := state.original
 	switch mode {

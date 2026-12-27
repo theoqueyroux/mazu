@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/theoqueyroux/mazu/internal/agent"
@@ -22,6 +21,7 @@ import (
 	"github.com/theoqueyroux/mazu/internal/media"
 	"github.com/theoqueyroux/mazu/internal/stack"
 	"github.com/theoqueyroux/mazu/internal/supervisor"
+	"github.com/theoqueyroux/mazu/internal/terminal"
 )
 
 const (
@@ -67,7 +67,7 @@ func (m *Manager) Agent(ctx context.Context) error {
 	}
 	// The next one has the same process ID, which those that keep this Mac awake look at.
 	host.helpers.Wait()
-	return syscall.Exec(m.paths.binary, []string{m.paths.binary, "agent"}, os.Environ())
+	return terminal.Exec(m.paths.binary, "agent")
 }
 
 // listenForCommands may replace the socket, because the lock says that no other agent runs.
