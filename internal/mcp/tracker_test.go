@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// The highest count of the trackers that answer is what the list shows.
+// One tracker that is gone and one that exaggerates do not change what the list shows.
 func TestCountSeeders(t *testing.T) {
 	hash := strings.Repeat("ab", 20)
 	magnet := "magnet:?xt=urn:btih:" + hash + "&tr=udp%3A%2F%2F127.0.0.1%3A1%2Fannounce"
-	for _, count := range []uint32{7, 97} {
+	for _, count := range []uint32{7, 40, 449} {
 		tracker, err := net.ListenPacket("udp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
@@ -36,7 +36,7 @@ func TestCountSeeders(t *testing.T) {
 			}
 		}()
 	}
-	if got, known := countSeeders(t.Context(), magnet, net.Dialer{}); got != 97 || !known {
+	if got, known := countSeeders(t.Context(), magnet, net.Dialer{}); got != 40 || !known {
 		t.Errorf("got %d, known: %t", got, known)
 	}
 	if _, known := countSeeders(t.Context(), magnet, net.Dialer{Control: publicOnly}); known {

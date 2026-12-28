@@ -181,8 +181,9 @@ scripts/vm.sh down                         # then delete $MAZU_VM_DIR
   what Radarr or Sonarr refuse but can import, with the reason, and then what has no seeders. It
   says how many are left out and why. Typing filters all of them from the start.
 - Indexers can tell old seeders. While that list is open, mazu asks the trackers about the lines on
-  the screen, and "now" marks their answers. No line moves and nothing waits for it. Prowlarr keeps
-  the pause that a site wants, so never go around it, and leave out private indexers.
+  the screen, and "now" marks their answers. No line moves and nothing waits for it. Every
+  public indexer gets them, and no private one. Prowlarr keeps the pause that a site wants: never
+  go around it.
 - An anime is one to Sonarr too, by its genre, or it finds only releases with a season in the name.
 - A codec or source picked there is for that download. What the title keeps to since a request of
   an assistant comes first.

@@ -24,10 +24,11 @@ func (o offer) seeders() int {
 // visible before the others, and calls changed after each answer. What it cannot learn stays as it
 // is.
 //
-// An indexer that tells no hash has it on the page of the torrent, which Prowlarr opens with the
-// pause between requests that the site wants: 3 seconds for some. So each site gets one request at
-// a time, and none after a failure, for which Prowlarr could stop searching it. A private indexer
-// gets none, because it may count them as downloads. One that tells the hash knows its seeders.
+// Where the indexer tells the hash, all torrents are asked about at once. Others have it on their
+// page, which Prowlarr opens with the pause between requests that the site wants: 3 seconds for
+// some. So each site gets one request at a time, and none after a failure, for which Prowlarr could
+// stop searching it. Private indexers are left out: they may count a request as a download, and
+// public trackers do not know their torrents.
 func (s *server) recountShown(
 	ctx context.Context, visible <-chan []int, offers func(line int) []offer, changed func(),
 ) {
@@ -48,7 +49,8 @@ func (s *server) recountShown(
 	go func() { opened <- s.publicSites(ctx) }()
 
 	var lines []int
-	var free map[int]bool // The public sites without a request.
+	var public map[int]bool
+	busy := map[int]bool{} // The sites with a request, or that failed.
 	pending := map[*recount]bool{}
 	defer func() {
 		for unanswered := range pending {
@@ -59,11 +61,11 @@ func (s *server) recountShown(
 		select {
 		case <-ctx.Done():
 			return
-		case free = <-opened:
+		case public = <-opened:
 		case lines = <-visible:
 		case n := <-arrived:
 			if n.of == nil {
-				free[n.site] = !n.failed
+				busy[n.site] = n.failed
 				break
 			}
 			delete(pending, n.of)
@@ -75,16 +77,27 @@ func (s *server) recountShown(
 		for _, line := range lines {
 			for _, o := range offers(line) {
 				site := o.Site()
-				if !free[site] || o.InfoHash != "" || o.recount == nil || o.recount.asked {
+				opens := o.InfoHash == "" // The page of the torrent.
+				if !public[site] || opens && busy[site] || o.recount == nil || o.recount.asked {
 					continue
 				}
-				free[site], o.recount.asked, pending[o.recount] = false, true, true
+				o.recount.asked, pending[o.recount] = true, true
+				if opens {
+					busy[site] = true
+				}
 				go func() {
-					magnet, err := s.Prowlarr.Magnet(ctx, o.Release)
-					tell(news{site: site, failed: err != nil})
+					magnet := publicMagnet(o.InfoHash)
+					if opens {
+						var err error
+						magnet, err = s.Prowlarr.Magnet(ctx, o.Release)
+						tell(news{site: site, failed: err != nil})
+					}
 					count := recount{asked: true}
 					count.seeders, count.known = countSeeders(ctx, magnet,
 						net.Dialer{Control: publicOnly})
+					if !opens && count.seeders == 0 {
+						count.known = false // It can have other trackers than these.
+					}
 					tell(news{of: o.recount, count: count})
 				}()
 			}

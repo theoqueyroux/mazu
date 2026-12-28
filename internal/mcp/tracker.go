@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -21,10 +22,20 @@ const (
 	maxTrackers   = 30
 )
 
+// publicMagnet has the trackers that most public torrents are at, for one of which only the hash is
+// known.
+func publicMagnet(hash string) string {
+	return "magnet:?" + url.Values{"xt": {"urn:btih:" + hash}, "tr": {
+		"udp://tracker.opentrackr.org:1337/announce", "udp://open.stealth.si:80/announce",
+		"udp://tracker.torrent.eu.org:451/announce", "udp://exodus.desync.com:6969/announce",
+	}}.Encode()
+}
+
 // countSeeders asks the trackers in a magnet link how many seeders the torrent has now, without
-// joining it. They know different ones, so the highest count is the closest. It is not known if
-// none answers.
-func countSeeders(ctx context.Context, magnet string, dialer net.Dialer) (seeders int, known bool) {
+// joining it. They know different ones, so a high count is the closest. But one alone can be wrong,
+// such as 449 where the others said 40 at most: of three or more, the second highest counts. It is
+// not known if none answers.
+func countSeeders(ctx context.Context, magnet string, dialer net.Dialer) (int, bool) {
 	link, err := url.Parse(magnet)
 	if err != nil {
 		return 0, false
@@ -47,11 +58,21 @@ func countSeeders(ctx context.Context, magnet string, dialer net.Dialer) (seeder
 			counts <- count
 		}()
 	}
-	most := -1
+	var known []int
 	for range trackers {
-		most = max(most, <-counts)
+		if count := <-counts; count >= 0 {
+			known = append(known, count)
+		}
 	}
-	return max(most, 0), most >= 0
+	slices.Sort(known)
+	switch len(known) {
+	case 0:
+		return 0, false
+	case 1, 2:
+		return known[len(known)-1], true
+	default:
+		return known[len(known)-2], true
+	}
 }
 
 // publicOnly refuses the addresses of this machine and its network: a stranger wrote the link.
